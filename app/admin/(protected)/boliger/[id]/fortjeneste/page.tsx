@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import EiendomFaner from "@/components/admin/EiendomFaner";
 import { prisma } from "@/lib/prisma";
 import { beregnFortjenestefordeling } from "@/lib/fortjeneste";
 
@@ -25,29 +26,11 @@ export default async function FortjenestePage({ params }: { params: Promise<{ id
 
   return (
     <div>
-      <div className="flex items-center gap-3 mb-8">
-        <Link href={`/admin/boliger/${eiendomId}`} className="text-[var(--muted)] text-sm hover:text-[var(--foreground)]">
-          ← Tilbake
-        </Link>
-        <span className="text-[var(--muted)]">/</span>
-        <h1 className="text-2xl font-bold text-[var(--foreground)]">Fortjeneste – {eiendom.tittel}</h1>
-        <span className="text-[var(--muted)]">/</span>
-        <Link href={`/admin/boliger/${eiendomId}/delprosjekter`} className="text-sm text-[var(--primary)] hover:underline">
-          Delprosjekter
-        </Link>
-        <span className="text-[var(--muted)]">/</span>
-        <Link href={`/admin/boliger/${eiendomId}/kapital`} className="text-sm text-[var(--primary)] hover:underline">
-          Kapital
-        </Link>
-        <span className="text-[var(--muted)]">/</span>
+      <EiendomFaner eiendomId={eiendomId} tittel={eiendom.tittel} aktiv="fortjeneste">
         <Link href="/admin/innstillinger" className="text-sm text-[var(--primary)] hover:underline">
           Juster fordelingsnøkkel
         </Link>
-        <span className="text-[var(--muted)]">/</span>
-        <Link href={`/admin/boliger/${eiendomId}/dokumenter`} className="text-sm text-[var(--primary)] hover:underline">
-          Dokumenter
-        </Link>
-      </div>
+      </EiendomFaner>
 
       {!resultat.beregnet ? (
         <div className="bg-white rounded-xl border border-[var(--border)] p-6">
@@ -56,22 +39,31 @@ export default async function FortjenestePage({ params }: { params: Promise<{ id
       ) : (
         <>
           <div className="bg-white rounded-xl border border-[var(--border)] p-6 mb-8">
-            <h2 className="font-semibold text-[var(--foreground)] mb-5">Oppsummering</h2>
+            <h2 className="font-semibold text-[var(--foreground)] mb-2">Oppsummering</h2>
+            {resultat.estimert ? (
+              <p className="text-sm text-[var(--foreground)] bg-amber-50 border border-amber-200 rounded-md px-3 py-2 mb-5">
+                <strong>Estimat.</strong> Eiendommen er ikke solgt, så beregningen bruker forventet salgspris og det høyeste av
+                budsjett ({formatKr(resultat.budsjettert)}) og faktiske utgifter ({formatKr(resultat.totalUtgifter)}). Når
+                salgssummen er satt under Detaljer, brukes faktiske tall.
+              </p>
+            ) : (
+              <div className="mb-3" />
+            )}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
               <div>
                 <p className="text-xs text-[var(--muted)] mb-1">Kjøpesum</p>
                 <p className="text-sm font-medium text-[var(--foreground)]">{formatKr(resultat.kjopesum)}</p>
               </div>
               <div>
-                <p className="text-xs text-[var(--muted)] mb-1">Salgssum</p>
+                <p className="text-xs text-[var(--muted)] mb-1">{resultat.estimert ? "Forventet salgspris" : "Salgssum"}</p>
                 <p className="text-sm font-medium text-[var(--foreground)]">{formatKr(resultat.salgssum)}</p>
               </div>
               <div>
-                <p className="text-xs text-[var(--muted)] mb-1">Totale utgifter</p>
-                <p className="text-sm font-medium text-[var(--foreground)]">{formatKr(resultat.totalUtgifter)}</p>
+                <p className="text-xs text-[var(--muted)] mb-1">{resultat.estimert ? "Estimerte kostnader" : "Totale utgifter"}</p>
+                <p className="text-sm font-medium text-[var(--foreground)]">{formatKr(resultat.kostnadsgrunnlag)}</p>
               </div>
               <div>
-                <p className="text-xs text-[var(--muted)] mb-1">Fortjeneste</p>
+                <p className="text-xs text-[var(--muted)] mb-1">{resultat.estimert ? "Estimert fortjeneste" : "Fortjeneste"}</p>
                 <p className="text-lg font-bold text-[var(--foreground)]">{formatKr(resultat.fortjeneste)}</p>
               </div>
             </div>
@@ -87,7 +79,7 @@ export default async function FortjenestePage({ params }: { params: Promise<{ id
               <p className="text-xs text-[var(--muted)] mt-1">Ingen timer registrert — fordelt likt.</p>
             )}
             {resultat.kapitalFallbackBrukt && (
-              <p className="text-xs text-[var(--muted)] mt-1">Ingen kapitalinnskudd registrert — fordelt likt.</p>
+              <p className="text-xs text-[var(--muted)] mt-1">Ingen innskudd eller utlegg registrert, fordelt likt.</p>
             )}
           </div>
 

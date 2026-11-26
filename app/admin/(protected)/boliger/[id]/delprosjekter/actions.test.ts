@@ -136,7 +136,8 @@ describe("registrerUtgiftAction med innlogget sesjon", () => {
     if (!resultat.ok) expect(resultat.feilmelding).toBe("Ugyldig dato.");
   });
 
-  it.each([0, -500, 100.5, 2_147_483_648])("avviser et ugyldig beløp (%s)", async (belop) => {
+  // Øre er tillatt (100.5), men ikke mer enn to desimaler.
+  it.each([0, -500, 100.555, 2_147_483_648])("avviser et ugyldig beløp (%s)", async (belop) => {
     vi.mocked(getServerSession).mockResolvedValueOnce({ user: { id: "1", role: "eier" } } as never);
     const resultat = await registrerUtgiftAction({
       eiendomId: 1,
@@ -145,7 +146,7 @@ describe("registrerUtgiftAction med innlogget sesjon", () => {
       belop,
     });
     expect(resultat.ok).toBe(false);
-    if (!resultat.ok) expect(resultat.feilmelding).toBe("Beløp må være et positivt heltall.");
+    if (!resultat.ok) expect(resultat.feilmelding).toBe("Beløp må være større enn 0, med høyst to desimaler.");
   });
 
   it("avviser en tom kategori", async () => {

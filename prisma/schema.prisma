@@ -31,11 +31,16 @@ model Bolig {
   estimertVerdiNa              Int?
   estimertVerdiEtterOppussing  Int?
   salgssum                     Int?
+  budsjettRamme                Int?
+  estimerteTimer               Int?
+  prosjektStart                DateTime?
+  planlagtFerdig               DateTime?
   delprosjekter Delprosjekt[]
   kapitalinnskudd Kapitalinnskudd[]
   utgifter Utgift[]
   dokumenter Dokument[]
   arbeidshendelser Arbeidshendelse[]
+  tabeller Tabell[]
 }
 
 model Innstilling {
@@ -72,6 +77,36 @@ model Delprosjekt {
   timeregistreringer Timeregistrering[]
   utgifter Utgift[]
   dokumenter Dokument[]
+  budsjettposter Budsjettpost[]
+}
+
+// En linje i det detaljerte budsjettet for et delprosjekt (pris x antall).
+// Delprosjekt.budsjett holdes lik avrundet sum av postene når det finnes poster.
+model Budsjettpost {
+  id            Int         @id @default(autoincrement())
+  delprosjektId Int
+  delprosjekt   Delprosjekt @relation(fields: [delprosjektId], references: [id], onDelete: Cascade)
+  kategori      String
+  beskrivelse   String
+  pris          Float
+  antall        Float       @default(1)
+  opprettet     DateTime    @default(now())
+  oppdatert     DateTime    @updatedAt
+}
+
+// Fri tabell/liste per eiendom (handleliste, sjekkliste, prissammenligning, mål).
+// kolonner: JSON string[]; rader: JSON Array<{ ferdig: boolean; celler: string[] }>.
+model Tabell {
+  id         Int      @id @default(autoincrement())
+  eiendomId  Int
+  eiendom    Bolig    @relation(fields: [eiendomId], references: [id], onDelete: Cascade)
+  navn       String
+  kolonner   String   @default("[]")
+  rader      String   @default("[]")
+  avkrysning Boolean  @default(false)
+  versjon    Int      @default(1)
+  opprettet  DateTime @default(now())
+  oppdatert  DateTime @updatedAt
 }
 
 model Timeregistrering {
@@ -91,8 +126,9 @@ model Kapitalinnskudd {
   id          Int       @id @default(autoincrement())
   eiendomId   Int
   eiendom     Bolig     @relation(fields: [eiendomId], references: [id])
-  brukerId    Int
-  bruker      AdminUser @relation(fields: [brukerId], references: [id])
+  // null = ikke fra en eier (f.eks. lån satt inn på driftskontoen)
+  brukerId    Int?
+  bruker      AdminUser? @relation(fields: [brukerId], references: [id], onDelete: Restrict)
   dato        DateTime
   belop       Int
   beskrivelse String?
@@ -104,14 +140,15 @@ model Utgift {
   eiendomId           Int
   eiendom             Bolig        @relation(fields: [eiendomId], references: [id])
   delprosjektId       Int?
-  delprosjekt         Delprosjekt? @relation(fields: [delprosjektId], references: [id])
+  delprosjekt         Delprosjekt? @relation(fields: [delprosjektId], references: [id], onDelete: Restrict)
   dato                DateTime
   kategori            String
   beskrivelse         String?
   leverandor          String?
-  belop               Int
+  // Kroner med inntil to desimaler (øre).
+  belop               Float
   betaltAvBrukerId    Int?
-  betaltAvBruker      AdminUser?   @relation("UtgiftBetaltAv", fields: [betaltAvBrukerId], references: [id])
+  betaltAvBruker      AdminUser?   @relation("UtgiftBetaltAv", fields: [betaltAvBrukerId], references: [id], onDelete: Restrict)
   kvitteringBilde     Bytes?
   kvitteringMimeType  String?
   opprettet           DateTime     @default(now())
@@ -122,7 +159,7 @@ model Dokument {
   eiendomId           Int
   eiendom             Bolig        @relation(fields: [eiendomId], references: [id])
   delprosjektId       Int?
-  delprosjekt         Delprosjekt? @relation(fields: [delprosjektId], references: [id])
+  delprosjekt         Delprosjekt? @relation(fields: [delprosjektId], references: [id], onDelete: Restrict)
   kategori            String
   navn                String
   blobPathname        String

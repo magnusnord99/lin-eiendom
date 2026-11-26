@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@/app/generated/prisma/client";
+import { rundTilOre } from "./penger";
 
 export type EiendomOversiktRad = {
   id: number;
@@ -26,12 +27,19 @@ export function manedsgrenserOslo(naa: Date = new Date()): { start: Date; sluttE
 
 export async function hentTotalInvestert(prisma: PrismaClient): Promise<number> {
   // Samme definisjon av "investert" som `beregnEierandeler` i lib/kapitalinnskudd.ts:
-  // kun kapitalinnskudd fra brukere med rolle "eier" teller.
-  const resultat = await prisma.kapitalinnskudd.aggregate({
-    where: { bruker: { rolle: "eier" } },
-    _sum: { belop: true },
-  });
-  return resultat._sum.belop ?? 0;
+  // kapitalinnskudd fra brukere med rolle "eier", pluss utgifter en eier har lagt
+  // ut for selv (ikke betalt fra driftskontoen).
+  const [innskudd, utlegg] = await Promise.all([
+    prisma.kapitalinnskudd.aggregate({
+      where: { bruker: { rolle: "eier" } },
+      _sum: { belop: true },
+    }),
+    prisma.utgift.aggregate({
+      where: { betaltAvBruker: { rolle: "eier" } },
+      _sum: { belop: true },
+    }),
+  ]);
+  return rundTilOre((innskudd._sum.belop ?? 0) + (utlegg._sum.belop ?? 0));
 }
 
 export async function hentTotalUtgifterDenneManeden(prisma: PrismaClient, naa?: Date): Promise<number> {
@@ -42,7 +50,7 @@ export async function hentTotalUtgifterDenneManeden(prisma: PrismaClient, naa?: 
     _sum: { belop: true },
   });
 
-  return resultat._sum.belop ?? 0;
+  return rundTilOre(resultat._sum.belop ?? 0);
 }
 
 export async function hentEiendomOversikt(prisma: PrismaClient): Promise<EiendomOversiktRad[]> {
@@ -56,7 +64,7 @@ export async function hentEiendomOversikt(prisma: PrismaClient): Promise<Eiendom
     _sum: { belop: true },
   });
   const utgiftMap = new Map<number, number>(
-    utgiftPerEiendom.map((rad) => [rad.eiendomId, rad._sum.belop ?? 0])
+    utgiftPerEiendom.map((rad) => [rad.eiendomId, rundTilOre(rad._sum.belop ?? 0)])
   );
 
   const delprosjekter = await prisma.delprosjekt.findMany({

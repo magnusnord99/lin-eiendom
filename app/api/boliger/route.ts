@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { krevInnloggetSesjon } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/app/generated/prisma/client";
-import { hentOffentligSynligeBoliger, plukkSkrivbareBoligFelter, validerBoligPengefelt } from "@/lib/eiendom";
+import { hentOffentligSynligeBoliger, plukkSkrivbareBoligFelter, validerBoligPengefelt, normaliserBoligDatoer } from "@/lib/eiendom";
 import { resolverEffektivStatus, validerStatusForSkriving } from "@/lib/eiendom-status";
 
 export async function GET(req: NextRequest) {
@@ -24,6 +24,9 @@ export async function POST(req: NextRequest) {
 
   const pengefeil = validerBoligPengefelt(data);
   if (pengefeil) return NextResponse.json({ error: pengefeil }, { status: 400 });
+
+  const datofeil = normaliserBoligDatoer(data);
+  if (datofeil) return NextResponse.json({ error: datofeil }, { status: 400 });
 
   let effektiv: { status: unknown; type: string };
   try {

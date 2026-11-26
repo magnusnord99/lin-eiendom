@@ -12,10 +12,12 @@ interface KapitalPanelProps {
     dato: string;
     belop: number;
     beskrivelse: string | null;
-    brukerId: number;
+    brukerId: number | null;
     brukerNavn: string;
   }[];
 }
+
+const UTEN_EIER = "ingen";
 
 function dagensDatoOslo(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Oslo" }).format(new Date());
@@ -40,9 +42,8 @@ export default function KapitalPanel({ eiendomId, eiere, innskudd }: KapitalPane
   const inputKlasse = "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-white";
   const labelKlasse = "block text-sm font-medium text-[var(--foreground)] mb-1";
 
-  const effectiveBrukerId = eiere.some((e) => String(e.id) === brukerId)
-    ? brukerId
-    : String(eiere[0]?.id ?? "");
+  const effectiveBrukerId =
+    brukerId === UTEN_EIER || eiere.some((e) => String(e.id) === brukerId) ? brukerId : String(eiere[0]?.id ?? "");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -52,7 +53,7 @@ export default function KapitalPanel({ eiendomId, eiere, innskudd }: KapitalPane
     try {
       const resultat = await registrerInnskuddAction({
         eiendomId,
-        brukerId: Number(effectiveBrukerId),
+        brukerId: effectiveBrukerId === UTEN_EIER ? null : Number(effectiveBrukerId),
         dato,
         belop: Number(belop),
         beskrivelse: beskrivelse || undefined,
@@ -105,7 +106,7 @@ export default function KapitalPanel({ eiendomId, eiere, innskudd }: KapitalPane
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div>
-            <label className={labelKlasse}>Eier *</label>
+            <label className={labelKlasse}>Innbetalt av *</label>
             <select
               required
               value={effectiveBrukerId}
@@ -117,6 +118,7 @@ export default function KapitalPanel({ eiendomId, eiere, innskudd }: KapitalPane
                   {e.navn}
                 </option>
               ))}
+              <option value={UTEN_EIER}>Lån / annet (ingen eier)</option>
             </select>
           </div>
           <div>

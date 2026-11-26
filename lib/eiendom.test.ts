@@ -124,3 +124,31 @@ describe("hentOffentligSynligBolig", () => {
     expect(resultat).not.toHaveProperty("kjopesum");
   });
 });
+
+describe("prosjektfelt på eiendommen", () => {
+  it("gjør om datoer fra skjemaet til UTC-midnatt og tomme verdier til null", async () => {
+    const { normaliserBoligDatoer } = await import("./eiendom");
+    const data: Record<string, unknown> = { prosjektStart: "2025-08-15", planlagtFerdig: "2026-07-17", kjopsdato: "" };
+    expect(normaliserBoligDatoer(data)).toBeNull();
+    expect((data.prosjektStart as Date).toISOString()).toBe("2025-08-15T00:00:00.000Z");
+    expect((data.planlagtFerdig as Date).toISOString()).toBe("2026-07-17T00:00:00.000Z");
+    expect(data.kjopsdato).toBeNull();
+  });
+
+  it("avviser ugyldige datoer og en ferdig-dato som ikke er etter start", async () => {
+    const { normaliserBoligDatoer } = await import("./eiendom");
+    expect(normaliserBoligDatoer({ prosjektStart: "2026-02-30" })).toBe("Ugyldig dato.");
+    expect(normaliserBoligDatoer({ prosjektStart: "15.08.2025" })).toBe("Ugyldig dato.");
+    expect(normaliserBoligDatoer({ prosjektStart: 5 })).toBe("Ugyldig dato.");
+    expect(normaliserBoligDatoer({ prosjektStart: "2026-01-01", planlagtFerdig: "2026-01-01" })).toContain("etter prosjektstart");
+  });
+
+  it("slipper de nye feltene gjennom allowlisten og validerer heltallene", () => {
+    const plukket = plukkSkrivbareBoligFelter({ budsjettRamme: 1_000_000, estimerteTimer: 800, prosjektStart: "2025-08-15", delprosjekter: {} });
+    expect(Object.keys(plukket).sort()).toEqual(["budsjettRamme", "estimerteTimer", "prosjektStart"]);
+    expect(validerBoligPengefelt({ budsjettRamme: 1_000_000, estimerteTimer: 800, estimertVerdiEtterOppussing: 7_000_000 })).toBeNull();
+    expect(validerBoligPengefelt({ budsjettRamme: -1 })).toBe("Ugyldig kostnadsramme.");
+    expect(validerBoligPengefelt({ estimerteTimer: 1.5 })).toBe("Ugyldig antall estimerte timer.");
+    expect(validerBoligPengefelt({ estimertVerdiEtterOppussing: "7000000" })).toBe("Ugyldig forventet salgspris.");
+  });
+});

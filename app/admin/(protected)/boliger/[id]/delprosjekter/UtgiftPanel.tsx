@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { registrerUtgiftAction, slettUtgiftAction } from "./actions";
+import { registrerUtgiftAction, oppdaterUtgiftAction, slettUtgiftAction } from "./actions";
+import { formatKr, summerBelop, tolkBelop } from "@/lib/penger";
 
 interface UtgiftPanelProps {
   eiendomId: number;
@@ -21,7 +22,12 @@ interface UtgiftPanelProps {
     betaltAvBrukerId: number | null;
     betaltAvNavn: string | null;
   }[];
+  kategoriforslag: string[];
 }
+
+type Utgift = UtgiftPanelProps["utgifter"][number];
+const ALLE = "alle";
+const SIDE = 50;
 
 const INGEN_DELPROSJEKT = "";
 const DRIFTSKONTO = "";
@@ -35,7 +41,7 @@ function formaterDatoNorsk(iso: string): string {
   return `${dag}.${maaned}.${aar}`;
 }
 
-export default function UtgiftPanel({ eiendomId, delprosjekter, eiere, utgifter }: UtgiftPanelProps) {
+export default function UtgiftPanel({ eiendomId, delprosjekter, eiere, utgifter, kategoriforslag }: UtgiftPanelProps) {
   const router = useRouter();
   const [delprosjektId, setDelprosjektId] = useState(INGEN_DELPROSJEKT);
   const [dato, setDato] = useState(dagensDatoOslo);
@@ -49,9 +55,34 @@ export default function UtgiftPanel({ eiendomId, delprosjekter, eiere, utgifter 
   const [feil, setFeil] = useState("");
   const [slettendeId, setSlettendeId] = useState<number | null>(null);
   const [sletteFeil, setSletteFeil] = useState("");
+  const [redigerId, setRedigerId] = useState<number | null>(null);
+  const [sok, setSok] = useState("");
+  const [filterDelprosjekt, setFilterDelprosjekt] = useState(ALLE);
+  const [filterBetaler, setFilterBetaler] = useState(ALLE);
+  const [antallVist, setAntallVist] = useState(SIDE);
 
   const inputKlasse = "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-white";
   const labelKlasse = "block text-sm font-medium text-[var(--foreground)] mb-1";
+
+  function startRedigering(rad: Utgift) {
+    setRedigerId(rad.id);
+    setDelprosjektId(rad.delprosjektId != null ? String(rad.delprosjektId) : INGEN_DELPROSJEKT);
+    setDato(rad.dato);
+    setKategori(rad.kategori);
+    setLeverandor(rad.leverandor ?? "");
+    setBelop(String(rad.belop).replace(".", ","));
+    setBeskrivelse(rad.beskrivelse ?? "");
+    setBetaltAvBrukerId(rad.betaltAvBrukerId != null ? String(rad.betaltAvBrukerId) : DRIFTSKONTO);
+    setFil(null);
+    setFeil("");
+    document.getElementById("utgift-skjema")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function avbrytRedigering() {
+    setRedigerId(null);
+    resetFormFelter();
+    setFeil("");
+  }
 
   function resetFormFelter() {
     setDelprosjektId(INGEN_DELPROSJEKT);
@@ -80,17 +111,38 @@ export default function UtgiftPanel({ eiendomId, delprosjekter, eiere, utgifter 
     setLaster(true);
     setFeil("");
 
+    const tolketBelop = tolkBelop(belop);
+    if (tolketBelop == null) {
+      setFeil("Beløp må være et tall, f.eks. 1234,50.");
+      setLaster(false);
+      return;
+    }
+
+    const felter = {
+      eiendomId,
+      delprosjektId: delprosjektId ? Number(delprosjektId) : undefined,
+      dato,
+      kategori,
+      beskrivelse: beskrivelse || undefined,
+      leverandor: leverandor || undefined,
+      belop: tolketBelop,
+      betaltAvBrukerId: betaltAvBrukerId ? Number(betaltAvBrukerId) : undefined,
+    };
+
     try {
-      const resultat = await registrerUtgiftAction({
-        eiendomId,
-        delprosjektId: delprosjektId ? Number(delprosjektId) : undefined,
-        dato,
-        kategori,
-        beskrivelse: beskrivelse || undefined,
-        leverandor: leverandor || undefined,
-        belop: Number(belop),
-        betaltAvBrukerId: betaltAvBrukerId ? Number(betaltAvBrukerId) : undefined,
-      });
+      if (redigerId != null) {
+        const resultat = await oppdaterUtgiftAction(redigerId, felter);
+        if (!resultat.ok) {
+          setFeil(resultat.feilmelding);
+          return;
+        }
+        setRedigerId(null);
+        resetFormFelter();
+        router.refresh();
+        return;
+      }
+
+      const resultat = await registrerUtgiftAction(felter);
 
       if (!resultat.ok) {
         setFeil(resultat.feilmelding);
@@ -159,9 +211,23 @@ export default function UtgiftPanel({ eiendomId, delprosjekter, eiere, utgifter 
     }
   }
 
+  const sokeord = sok.trim().toLocaleLowerCase("nb-NO");
+  const filtrert = utgifter.filter((rad) => {
+    if (filterDelprosjekt !== ALLE && String(rad.delprosjektId ?? "") !== filterDelprosjekt) return false;
+    if (filterBetaler !== ALLE && String(rad.betaltAvBrukerId ?? "") !== filterBetaler) return false;
+    if (!sokeord) return true;
+    return [rad.kategori, rad.beskrivelse, rad.leverandor, rad.delprosjektNavn, rad.betaltAvNavn ?? "Driftskonto"]
+      .filter(Boolean)
+      .some((tekst) => (tekst as string).toLocaleLowerCase("nb-NO").includes(sokeord));
+  });
+  const sumFiltrert = summerBelop(filtrert.map((rad) => rad.belop));
+  const erFiltrert = sokeord !== "" || filterDelprosjekt !== ALLE || filterBetaler !== ALLE;
+  const viste = filtrert.slice(0, antallVist);
+
   return (
     <div className="space-y-6">
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form id="utgift-skjema" onSubmit={handleSubmit} className={`space-y-4 ${redigerId != null ? "ring-2 ring-[var(--primary)] rounded-lg p-4" : ""}`}>
+        {redigerId != null && <p className="text-sm font-semibold text-[var(--primary)]">Endrer utgift</p>}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div>
             <label className={labelKlasse}>Delprosjekt</label>
@@ -186,8 +252,14 @@ export default function UtgiftPanel({ eiendomId, delprosjekter, eiere, utgifter 
               value={kategori}
               onChange={(e) => setKategori(e.target.value)}
               className={inputKlasse}
-              placeholder="F.eks. Materialer"
+              placeholder="F.eks. Gulv"
+              list="utgift-kategorier"
             />
+            <datalist id="utgift-kategorier">
+              {kategoriforslag.map((forslag) => (
+                <option key={forslag} value={forslag} />
+              ))}
+            </datalist>
           </div>
           <div>
             <label className={labelKlasse}>Leverandør</label>
@@ -202,14 +274,13 @@ export default function UtgiftPanel({ eiendomId, delprosjekter, eiere, utgifter 
           <div>
             <label className={labelKlasse}>Beløp (kr) *</label>
             <input
-              type="number"
+              type="text"
+              inputMode="decimal"
               required
-              step="1"
-              min="0"
               value={belop}
               onChange={(e) => setBelop(e.target.value)}
               className={inputKlasse}
-              placeholder="0"
+              placeholder="0,00"
             />
           </div>
           <div>
@@ -233,7 +304,7 @@ export default function UtgiftPanel({ eiendomId, delprosjekter, eiere, utgifter 
               ))}
             </select>
           </div>
-          <div>
+          <div className={redigerId != null ? "hidden" : ""}>
             <label className={labelKlasse}>Kvittering</label>
             <input
               type="file"
@@ -251,8 +322,13 @@ export default function UtgiftPanel({ eiendomId, delprosjekter, eiere, utgifter 
           disabled={laster}
           className="px-4 py-2 bg-[var(--primary)] text-white rounded-md text-sm font-semibold hover:bg-[var(--primary-light)] transition-colors disabled:opacity-50"
         >
-          {laster ? "Lagrer..." : "Registrer utgift"}
+          {laster ? "Lagrer..." : redigerId != null ? "Lagre endringer" : "Registrer utgift"}
         </button>
+        {redigerId != null && (
+          <button type="button" onClick={avbrytRedigering} className="ml-3 text-sm text-[var(--muted)] hover:text-[var(--foreground)]">
+            Avbryt
+          </button>
+        )}
       </form>
 
       {sletteFeil && <p className="text-red-600 text-sm">{sletteFeil}</p>}
@@ -260,42 +336,100 @@ export default function UtgiftPanel({ eiendomId, delprosjekter, eiere, utgifter 
       {utgifter.length === 0 ? (
         <p className="text-sm text-[var(--muted)]">Ingen utgifter registrert.</p>
       ) : (
-        <ul className="divide-y divide-[var(--border)]">
-          {utgifter.map((rad) => (
-            <li key={rad.id} className="py-3 flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-[var(--foreground)]">
-                  {formaterDatoNorsk(rad.dato)} – {rad.kategori} – {rad.delprosjektNavn ?? "Eiendom"}
-                </p>
-                <p className="text-xs text-[var(--muted)]">
-                  {new Intl.NumberFormat("nb-NO").format(rad.belop)} kr – {rad.betaltAvNavn ?? "Driftskonto"}
-                  {rad.beskrivelse ? ` – ${rad.beskrivelse}` : ""}
-                  {rad.harKvittering && (
-                    <>
-                      {" – "}
-                      <a
-                        href={`/api/utgifter/${rad.id}/kvittering`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[var(--primary)] hover:underline"
-                      >
-                        Kvittering
-                      </a>
-                    </>
-                  )}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleSlett(rad.id)}
-                disabled={slettendeId === rad.id}
-                className="text-sm text-red-600 hover:text-red-700 disabled:opacity-50"
-              >
-                {slettendeId === rad.id ? "Sletter..." : "Slett"}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-[2fr_1fr_1fr] gap-3 pt-4 border-t border-[var(--border)]">
+            <input
+              type="search"
+              aria-label="Søk i utgifter"
+              value={sok}
+              onChange={(e) => { setSok(e.target.value); setAntallVist(SIDE); }}
+              className={inputKlasse}
+              placeholder="Søk i kategori, beskrivelse, leverandør…"
+            />
+            <select aria-label="Filtrer på delprosjekt" value={filterDelprosjekt} onChange={(e) => { setFilterDelprosjekt(e.target.value); setAntallVist(SIDE); }} className={inputKlasse}>
+              <option value={ALLE}>Alle delprosjekter</option>
+              <option value="">Uten delprosjekt</option>
+              {delprosjekter.map((d) => (
+                <option key={d.id} value={d.id}>{d.navn}</option>
+              ))}
+            </select>
+            <select aria-label="Filtrer på betalt av" value={filterBetaler} onChange={(e) => { setFilterBetaler(e.target.value); setAntallVist(SIDE); }} className={inputKlasse}>
+              <option value={ALLE}>Betalt av: alle</option>
+              <option value="">Driftskonto</option>
+              {eiere.map((e) => (
+                <option key={e.id} value={e.id}>{e.navn}</option>
+              ))}
+            </select>
+          </div>
+          <p className="text-sm text-[var(--foreground)]">
+            <strong className="tabular-nums">{formatKr(sumFiltrert)}</strong>{" "}
+            <span className="text-[var(--muted)]">
+              {erFiltrert ? `i ${filtrert.length} av ${utgifter.length} utgifter` : `totalt, ${utgifter.length} utgifter`}
+            </span>
+          </p>
+
+          {filtrert.length === 0 ? (
+            <p className="text-sm text-[var(--muted)]">Ingen utgifter passer søket.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-[var(--muted)] border-b border-[var(--border)]">
+                    <th className="py-2 pr-3 font-medium">Dato</th>
+                    <th className="py-2 pr-3 font-medium">Delprosjekt</th>
+                    <th className="py-2 pr-3 font-medium">Kategori</th>
+                    <th className="py-2 pr-3 font-medium">Beskrivelse</th>
+                    <th className="py-2 pr-3 font-medium">Leverandør</th>
+                    <th className="py-2 pr-3 font-medium text-right">Beløp</th>
+                    <th className="py-2 pr-3 font-medium">Betalt av</th>
+                    <th className="py-2 font-medium"><span className="sr-only">Handlinger</span></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {viste.map((rad) => (
+                    <tr key={rad.id} className={redigerId === rad.id ? "bg-[var(--surface)]" : ""}>
+                      <td className="py-2 pr-3 whitespace-nowrap tabular-nums">{formaterDatoNorsk(rad.dato)}</td>
+                      <td className="py-2 pr-3">{rad.delprosjektNavn ?? <span className="text-[var(--muted)]">Eiendom</span>}</td>
+                      <td className="py-2 pr-3">{rad.kategori}</td>
+                      <td className="py-2 pr-3 text-[var(--muted)]">
+                        {rad.beskrivelse}
+                        {rad.harKvittering && (
+                          <>
+                            {rad.beskrivelse ? " · " : ""}
+                            <a href={`/api/utgifter/${rad.id}/kvittering`} target="_blank" rel="noopener noreferrer" className="text-[var(--primary)] hover:underline">
+                              Kvittering
+                            </a>
+                          </>
+                        )}
+                      </td>
+                      <td className="py-2 pr-3 text-[var(--muted)]">{rad.leverandor}</td>
+                      <td className="py-2 pr-3 text-right whitespace-nowrap tabular-nums font-medium">{formatKr(rad.belop)}</td>
+                      <td className="py-2 pr-3 whitespace-nowrap">{rad.betaltAvNavn ?? "Driftskonto"}</td>
+                      <td className="py-2 text-right whitespace-nowrap">
+                        <button type="button" onClick={() => startRedigering(rad)} className="text-sm text-[var(--primary)] hover:underline mr-3">
+                          Endre
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSlett(rad.id)}
+                          disabled={slettendeId === rad.id}
+                          className="text-sm text-red-600 hover:text-red-700 disabled:opacity-50"
+                        >
+                          {slettendeId === rad.id ? "Sletter..." : "Slett"}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {filtrert.length > antallVist && (
+            <button type="button" onClick={() => setAntallVist(antallVist + 200)} className="text-sm text-[var(--primary)] hover:underline">
+              Vis flere ({filtrert.length - antallVist} til)
+            </button>
+          )}
+        </>
       )}
     </div>
   );

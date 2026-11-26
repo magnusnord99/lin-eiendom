@@ -139,7 +139,7 @@ export default async function AdminDashboard() {
           {eiendomOversikt.map((eiendom) => (
             <div key={eiendom.id} className="flex items-center justify-between px-6 py-4">
               <Link
-                href={`/admin/boliger/${eiendom.id}`}
+                href={`/admin/boliger/${eiendom.id}/oversikt`}
                 className="font-medium text-sm text-[var(--foreground)] hover:underline"
               >
                 {eiendom.tittel}

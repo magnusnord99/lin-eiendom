@@ -9,6 +9,7 @@ import {
   beregnFaktiskPerDelprosjekt,
   beregnTotalUtgifter,
   slettUtgift,
+  oppdaterUtgift,
   harUtgifter,
   UTGIFT_FEIL,
   UTGIFT_KVITTERING_FOR_STOR,
@@ -317,5 +318,47 @@ describe("harUtgifter", () => {
     await opprettUtgift(prisma, { eiendomId: eiendom.id, dato: new Date(), kategori: "A", belop: 100 });
 
     expect(await harUtgifter(prisma, eiendom.id)).toBe(true);
+  });
+});
+
+describe("øre og oppdatering", () => {
+  it("lagrer og summerer beløp med øre uten flyttallsstøy", async () => {
+    const prisma = await createTestDb();
+    const eiendom = await prisma.bolig.create({ data: { tittel: "A", adresse: "A", by: "Ålesund", type: "salg", beskrivelse: "" } });
+    const dato = new Date("2025-08-19T00:00:00.000Z");
+    for (const belop of [770.5, 119.6, 129.8, 0.1, 0.2]) {
+      await opprettUtgift(prisma, { eiendomId: eiendom.id, dato, kategori: "Hus bruksting", belop });
+    }
+    expect(await beregnTotalUtgifter(prisma, eiendom.id)).toBe(1020.2);
+    expect((await hentUtgifterForEiendom(prisma, eiendom.id)).map((u) => u.belop).sort((a, b) => a - b)).toEqual([0.1, 0.2, 119.6, 129.8, 770.5]);
+  });
+
+  it("oppdaterUtgift endrer feltene og lar kvitteringen stå", async () => {
+    const prisma = await createTestDb();
+    const eiendom = await prisma.bolig.create({ data: { tittel: "A", adresse: "A", by: "Ålesund", type: "salg", beskrivelse: "" } });
+    const bad = await prisma.delprosjekt.create({ data: { eiendomId: eiendom.id, navn: "Bad" } });
+    const utgift = await opprettUtgift(prisma, { eiendomId: eiendom.id, dato: new Date("2026-01-01T00:00:00.000Z"), kategori: "Feil", belop: 100 });
+    await prisma.utgift.update({ where: { id: utgift.id }, data: { kvitteringMimeType: "image/png", kvitteringBilde: new Uint8Array([1, 2, 3]) } });
+
+    await oppdaterUtgift(prisma, utgift.id, {
+      delprosjektId: bad.id,
+      dato: new Date("2026-02-02T00:00:00.000Z"),
+      kategori: "Fliser",
+      beskrivelse: "Rettet",
+      leverandor: "Megaflis",
+      belop: 25865.5,
+      betaltAvBrukerId: null,
+    });
+
+    const rad = (await hentUtgifterForEiendom(prisma, eiendom.id))[0];
+    expect(rad).toMatchObject({ kategori: "Fliser", belop: 25865.5, delprosjektNavn: "Bad", leverandor: "Megaflis", harKvittering: true });
+    expect(rad.dato.toISOString().slice(0, 10)).toBe("2026-02-02");
+  });
+
+  it("oppdaterUtgift kaster UTGIFT_FEIL når utgiften ikke finnes", async () => {
+    const prisma = await createTestDb();
+    await expect(
+      oppdaterUtgift(prisma, 999, { delprosjektId: null, dato: new Date(), kategori: "x", beskrivelse: null, leverandor: null, belop: 1, betaltAvBrukerId: null })
+    ).rejects.toThrow(UTGIFT_FEIL);
   });
 });

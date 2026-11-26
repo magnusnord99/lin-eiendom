@@ -43,6 +43,7 @@ export default function TimeregistreringPanel({
   const [feil, setFeil] = useState("");
   const [slettendeId, setSlettendeId] = useState<number | null>(null);
   const [sletteFeil, setSletteFeil] = useState("");
+  const [visAlle, setVisAlle] = useState(false);
 
   const inputKlasse = "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-white";
   const labelKlasse = "block text-sm font-medium text-[var(--foreground)] mb-1";
@@ -98,6 +99,12 @@ export default function TimeregistreringPanel({
       setSlettendeId(null);
     }
   }
+
+  const timerPerPerson = new Map<string, number>();
+  for (const rad of timer) timerPerPerson.set(rad.brukerNavn, (timerPerPerson.get(rad.brukerNavn) ?? 0) + rad.antallTimer);
+  const totaltTimer = timer.reduce((sum, rad) => sum + rad.antallTimer, 0);
+  const visteTimer = visAlle ? timer : timer.slice(0, 20);
+  const timerFormat = new Intl.NumberFormat("nb-NO", { maximumFractionDigits: 1 });
 
   if (delprosjekter.length === 0) {
     return <p className="text-sm text-[var(--muted)]">Ingen delprosjekter registrert.</p>;
@@ -161,8 +168,19 @@ export default function TimeregistreringPanel({
       {timer.length === 0 ? (
         <p className="text-sm text-[var(--muted)]">Ingen timer registrert.</p>
       ) : (
+        <>
+        <p className="text-sm text-[var(--foreground)] pt-4 border-t border-[var(--border)]">
+          <strong className="tabular-nums">{timerFormat.format(totaltTimer)} timer</strong>{" "}
+          <span className="text-[var(--muted)]">
+            totalt ·{" "}
+            {[...timerPerPerson.entries()]
+              .sort((a, b) => b[1] - a[1])
+              .map(([navn, sum]) => `${navn} ${timerFormat.format(sum)}`)
+              .join(" · ")}
+          </span>
+        </p>
         <ul className="divide-y divide-[var(--border)]">
-          {timer.map((rad) => (
+          {visteTimer.map((rad) => (
             <li key={rad.id} className="py-3 flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-[var(--foreground)]">
@@ -186,6 +204,12 @@ export default function TimeregistreringPanel({
             </li>
           ))}
         </ul>
+        {timer.length > 20 && (
+          <button type="button" onClick={() => setVisAlle(!visAlle)} className="text-sm text-[var(--primary)] hover:underline">
+            {visAlle ? "Vis færre" : `Vis alle ${timer.length} registreringer`}
+          </button>
+        )}
+        </>
       )}
     </div>
   );

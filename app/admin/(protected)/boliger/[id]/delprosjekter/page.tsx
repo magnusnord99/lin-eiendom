@@ -1,11 +1,12 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import EiendomFaner from "@/components/admin/EiendomFaner";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hentTimerForEiendom } from "@/lib/timeregistrering";
-import { hentUtgifterForEiendom, beregnFaktiskPerDelprosjekt } from "@/lib/utgift";
-import NyttDelprosjektSkjema from "./NyttDelprosjektSkjema";
+import { hentUtgifterForEiendom } from "@/lib/utgift";
+import { hentKategoriforslag } from "@/lib/budsjett";
 import TimeregistreringPanel from "./TimeregistreringPanel";
 import UtgiftPanel from "./UtgiftPanel";
 
@@ -17,7 +18,7 @@ export default async function DelprosjekterPage({ params }: { params: Promise<{ 
 
   const eiendom = await prisma.bolig.findUnique({
     where: { id: eiendomId },
-    include: { delprosjekter: { orderBy: { opprettet: "desc" } } },
+    include: { delprosjekter: { orderBy: { id: "asc" } } },
   });
 
   if (!eiendom) notFound();
@@ -54,59 +55,33 @@ export default async function DelprosjekterPage({ params }: { params: Promise<{ 
     betaltAvBrukerId: u.betaltAvBrukerId,
     betaltAvNavn: u.betaltAvNavn,
   }));
-  const faktiskMap = await beregnFaktiskPerDelprosjekt(prisma, eiendomId);
+  const kategoriforslag = await hentKategoriforslag(prisma, eiendomId);
 
   return (
     <div>
-      <div className="flex items-center gap-3 mb-8">
-        <Link href={`/admin/boliger/${eiendomId}`} className="text-[var(--muted)] text-sm hover:text-[var(--foreground)]">
-          ← Tilbake
-        </Link>
-        <span className="text-[var(--muted)]">/</span>
-        <h1 className="text-2xl font-bold text-[var(--foreground)]">Delprosjekter – {eiendom.tittel}</h1>
-        <span className="text-[var(--muted)]">/</span>
-        <Link href={`/admin/boliger/${eiendomId}/kapital`} className="text-sm text-[var(--primary)] hover:underline">
-          Kapital
-        </Link>
-        <span className="text-[var(--muted)]">/</span>
-        <Link href={`/admin/boliger/${eiendomId}/fortjeneste`} className="text-sm text-[var(--primary)] hover:underline">
-          Fortjeneste
-        </Link>
-        <span className="text-[var(--muted)]">/</span>
-        <Link href={`/admin/boliger/${eiendomId}/dokumenter`} className="text-sm text-[var(--primary)] hover:underline">
-          Dokumenter
-        </Link>
-      </div>
+      <EiendomFaner eiendomId={eiendomId} tittel={eiendom.tittel} aktiv="delprosjekter" />
 
-      <div className="bg-white rounded-xl border border-[var(--border)] p-6 mb-8">
-        <h2 className="font-semibold text-[var(--foreground)] mb-5">Nytt delprosjekt</h2>
-        <NyttDelprosjektSkjema eiendomId={eiendomId} />
-      </div>
+      {eiendom.delprosjekter.length === 0 && (
+        <div className="bg-white rounded-xl border border-[var(--border)] p-6 mb-8">
+          <p className="text-sm text-[var(--muted)]">
+            Ingen delprosjekter ennå.{" "}
+            <Link href={`/admin/boliger/${eiendomId}/budsjett`} className="text-[var(--primary)] hover:underline">
+              Opprett delprosjekter under Budsjett
+            </Link>{" "}
+            for å kunne føre timer og fordele utgifter.
+          </p>
+        </div>
+      )}
 
       <div className="bg-white rounded-xl border border-[var(--border)] p-6">
-        <h2 className="font-semibold text-[var(--foreground)] mb-5">Eksisterende delprosjekter</h2>
-        {eiendom.delprosjekter.length === 0 ? (
-          <p className="text-sm text-[var(--muted)]">Ingen delprosjekter registrert.</p>
-        ) : (
-          <ul className="divide-y divide-[var(--border)]">
-            {eiendom.delprosjekter.map((d) => {
-              const faktisk = faktiskMap.get(d.id) ?? 0;
-              return (
-                <li key={d.id} className="py-3 flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-[var(--foreground)]">{d.navn}</p>
-                    <p className="text-xs text-[var(--muted)]">{d.status}</p>
-                  </div>
-                  <p className="text-sm text-[var(--foreground)]">
-                    {d.budsjett != null
-                      ? `${new Intl.NumberFormat("nb-NO").format(faktisk)} / ${new Intl.NumberFormat("nb-NO").format(d.budsjett)} kr`
-                      : "–"}
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        <h2 className="font-semibold text-[var(--foreground)] mb-5">Utgifter</h2>
+        <UtgiftPanel
+          eiendomId={eiendomId}
+          delprosjekter={eiendom.delprosjekter.map((d) => ({ id: d.id, navn: d.navn }))}
+          eiere={eiere.map((e) => ({ id: e.id, navn: e.navn }))}
+          utgifter={utgifter}
+          kategoriforslag={kategoriforslag}
+        />
       </div>
 
       <div className="bg-white rounded-xl border border-[var(--border)] p-6 mt-8">
@@ -119,15 +94,6 @@ export default async function DelprosjekterPage({ params }: { params: Promise<{ 
         />
       </div>
 
-      <div className="bg-white rounded-xl border border-[var(--border)] p-6 mt-8">
-        <h2 className="font-semibold text-[var(--foreground)] mb-5">Utgifter</h2>
-        <UtgiftPanel
-          eiendomId={eiendomId}
-          delprosjekter={eiendom.delprosjekter.map((d) => ({ id: d.id, navn: d.navn }))}
-          eiere={eiere.map((e) => ({ id: e.id, navn: e.navn }))}
-          utgifter={utgifter}
-        />
-      </div>
     </div>
   );
 }

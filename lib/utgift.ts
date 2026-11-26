@@ -1,4 +1,5 @@
 import type { PrismaClient, Utgift } from "@/app/generated/prisma/client";
+import { rundTilOre } from "./penger";
 
 export const UTGIFT_FEIL = "Fant ikke utgiften.";
 export const UTGIFT_KVITTERING_FOR_STOR = "Kvitteringsbildet er for stort (maks 4 MB).";
@@ -169,6 +170,10 @@ export async function beregnFaktiskPerDelprosjekt(
     sumPerDelprosjekt.set(rad.delprosjektId, (sumPerDelprosjekt.get(rad.delprosjektId) ?? 0) + rad.belop);
   }
 
+  for (const [delprosjektId, sum] of sumPerDelprosjekt) {
+    sumPerDelprosjekt.set(delprosjektId, rundTilOre(sum));
+  }
+
   return sumPerDelprosjekt;
 }
 
@@ -178,7 +183,43 @@ export async function beregnTotalUtgifter(prisma: PrismaClient, eiendomId: numbe
     _sum: { belop: true },
   });
 
-  return resultat._sum.belop ?? 0;
+  return rundTilOre(resultat._sum.belop ?? 0);
+}
+
+// Oppdaterer feltene på en eksisterende utgift. Kvitteringen røres ikke.
+export async function oppdaterUtgift(
+  prisma: PrismaClient,
+  id: number,
+  input: {
+    delprosjektId: number | null;
+    dato: Date;
+    kategori: string;
+    beskrivelse: string | null;
+    leverandor: string | null;
+    belop: number;
+    betaltAvBrukerId: number | null;
+  }
+): Promise<void> {
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new Error(UTGIFT_FEIL);
+  }
+
+  const resultat = await prisma.utgift.updateMany({
+    where: { id },
+    data: {
+      delprosjektId: input.delprosjektId,
+      dato: input.dato,
+      kategori: input.kategori,
+      beskrivelse: input.beskrivelse,
+      leverandor: input.leverandor,
+      belop: input.belop,
+      betaltAvBrukerId: input.betaltAvBrukerId,
+    },
+  });
+
+  if (resultat.count === 0) {
+    throw new Error(UTGIFT_FEIL);
+  }
 }
 
 export async function slettUtgift(prisma: PrismaClient, id: number): Promise<void> {

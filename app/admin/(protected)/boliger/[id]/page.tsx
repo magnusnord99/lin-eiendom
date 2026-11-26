@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
+import EiendomFaner from "@/components/admin/EiendomFaner";
 import { prisma } from "@/lib/prisma";
 import BoligSkjema from "@/components/admin/BoligSkjema";
-import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -16,29 +16,7 @@ export default async function RedigerBoligPage({ params }: { params: Promise<{ i
 
   return (
     <div>
-      <div className="flex items-center gap-3 mb-8">
-        <Link href="/admin/boliger" className="text-[var(--muted)] text-sm hover:text-[var(--foreground)]">
-          ← Tilbake
-        </Link>
-        <span className="text-[var(--muted)]">/</span>
-        <h1 className="text-2xl font-bold text-[var(--foreground)]">Rediger bolig</h1>
-        <span className="text-[var(--muted)]">/</span>
-        <Link href={`/admin/boliger/${bolig.id}/delprosjekter`} className="text-sm text-[var(--primary)] hover:underline">
-          Delprosjekter
-        </Link>
-        <span className="text-[var(--muted)]">/</span>
-        <Link href={`/admin/boliger/${bolig.id}/kapital`} className="text-sm text-[var(--primary)] hover:underline">
-          Kapital
-        </Link>
-        <span className="text-[var(--muted)]">/</span>
-        <Link href={`/admin/boliger/${bolig.id}/fortjeneste`} className="text-sm text-[var(--primary)] hover:underline">
-          Fortjeneste
-        </Link>
-        <span className="text-[var(--muted)]">/</span>
-        <Link href={`/admin/boliger/${bolig.id}/dokumenter`} className="text-sm text-[var(--primary)] hover:underline">
-          Dokumenter
-        </Link>
-      </div>
+      <EiendomFaner eiendomId={bolig.id} tittel={bolig.tittel} aktiv="detaljer" />
       <BoligSkjema
         initial={{
           id: bolig.id,
@@ -57,6 +35,11 @@ export default async function RedigerBoligPage({ params }: { params: Promise<{ i
           status: bolig.status,
           kjopesum: bolig.kjopesum?.toString() ?? "",
           salgssum: bolig.salgssum?.toString() ?? "",
+          estimertVerdiEtterOppussing: bolig.estimertVerdiEtterOppussing?.toString() ?? "",
+          budsjettRamme: bolig.budsjettRamme?.toString() ?? "",
+          estimerteTimer: bolig.estimerteTimer?.toString() ?? "",
+          prosjektStart: bolig.prosjektStart?.toISOString().slice(0, 10) ?? "",
+          planlagtFerdig: bolig.planlagtFerdig?.toISOString().slice(0, 10) ?? "",
         }}
       />
     </div>
