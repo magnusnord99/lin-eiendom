@@ -25,7 +25,7 @@ export default function InnloggingSkjema() {
       router.push("/admin");
       router.refresh();
     } else {
-      setFeil("Feil brukernavn eller passord");
+      setFeil("Feil e-post eller passord");
     }
     setLaster(false);
   }
@@ -33,7 +33,7 @@ export default function InnloggingSkjema() {
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
-        <label className="block text-sm font-medium text-[var(--foreground)] mb-1">Brukernavn</label>
+        <label className="block text-sm font-medium text-[var(--foreground)] mb-1">E-post</label>
         <input
           type="text"
           required
@@ -41,7 +41,7 @@ export default function InnloggingSkjema() {
           value={form.username}
           onChange={(e) => setForm({ ...form, username: e.target.value })}
           className="w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent"
-          placeholder="ditt brukernavn"
+          placeholder="navn@yappucci.no"
         />
       </div>
       <div>

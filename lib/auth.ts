@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { PrismaClient } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { verifyPassword } from "@/lib/password";
+import { verifyPassword, harBrukeligPassord } from "@/lib/password";
 
 export const AUTH_VERSION = 2;
 
@@ -13,10 +13,13 @@ export function buildAuthorize(prismaClient: PrismaClient) {
   ): Promise<{ id: string; name: string; role: string } | null> {
     if (!credentials?.username || !credentials?.password) return null;
 
+    // Brukernavnet er e-postadressen for inviterte brukere; den lagres med små bokstaver.
     const bruker = await prismaClient.adminUser.findUnique({
-      where: { brukernavn: credentials.username },
+      where: { brukernavn: credentials.username.trim().toLowerCase() },
     });
     if (!bruker) return null;
+    // En invitert bruker som ikke har satt passord ennå kan ikke logge inn.
+    if (!harBrukeligPassord(bruker.passord)) return null;
 
     const gyldig = await verifyPassword(credentials.password, bruker.passord);
     if (!gyldig) return null;
