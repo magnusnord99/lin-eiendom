@@ -2,6 +2,7 @@ import Link from "next/link";
 
 export type EiendomFane =
   | "oversikt"
+  | "oppgaver"
   | "budsjett"
   | "delprosjekter"
   | "kapital"
@@ -12,6 +13,7 @@ export type EiendomFane =
 
 const FANER: Array<{ id: EiendomFane; label: string; sti: string }> = [
   { id: "oversikt", label: "Oversikt", sti: "/oversikt" },
+  { id: "oppgaver", label: "Oppgaver", sti: "/oppgaver" },
   { id: "budsjett", label: "Budsjett", sti: "/budsjett" },
   { id: "delprosjekter", label: "Utgifter og timer", sti: "/delprosjekter" },
   { id: "kapital", label: "Kapital", sti: "/kapital" },

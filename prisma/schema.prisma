@@ -41,6 +41,7 @@ model Bolig {
   dokumenter Dokument[]
   arbeidshendelser Arbeidshendelse[]
   tabeller Tabell[]
+  oppgaver Oppgave[]
 }
 
 model Innstilling {
@@ -61,6 +62,7 @@ model AdminUser {
   utgifterBetalt Utgift[] @relation("UtgiftBetaltAv")
   dokumenter Dokument[]
   tilgjengelighet Tilgjengelighet[]
+  oppgaveAnsvar OppgaveAnsvarlig[]
   arbeidshendelser Arbeidshendelse[]
 }
 
@@ -78,6 +80,7 @@ model Delprosjekt {
   utgifter Utgift[]
   dokumenter Dokument[]
   budsjettposter Budsjettpost[]
+  oppgaver Oppgave[]
 }
 
 // En linje i det detaljerte budsjettet for et delprosjekt (pris x antall).
@@ -208,4 +211,33 @@ model Henvendelse {
   melding   String
   lest      Boolean  @default(false)
   opprettet DateTime @default(now())
+}
+
+// En oppgave på en eiendom: noe som mangler eller skal gjøres, med ansvarlige,
+// estimat og frist.
+model Oppgave {
+  id              Int          @id @default(autoincrement())
+  eiendomId       Int
+  eiendom         Bolig        @relation(fields: [eiendomId], references: [id], onDelete: Cascade)
+  delprosjektId   Int?
+  delprosjekt     Delprosjekt? @relation(fields: [delprosjektId], references: [id], onDelete: SetNull)
+  tittel          String
+  beskrivelse     String?
+  estimerteTimer  Float?
+  estimertKostnad Int?
+  frist           DateTime?
+  status          String       @default("apen")
+  ferdigDato      DateTime?
+  opprettet       DateTime     @default(now())
+  oppdatert       DateTime     @updatedAt
+  ansvarlige      OppgaveAnsvarlig[]
+}
+
+model OppgaveAnsvarlig {
+  oppgaveId Int
+  oppgave   Oppgave   @relation(fields: [oppgaveId], references: [id], onDelete: Cascade)
+  brukerId  Int
+  bruker    AdminUser @relation(fields: [brukerId], references: [id], onDelete: Restrict)
+
+  @@id([oppgaveId, brukerId])
 }

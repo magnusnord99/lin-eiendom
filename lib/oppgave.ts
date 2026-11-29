@@ -1,0 +1,214 @@
+import type { PrismaClient } from "@/app/generated/prisma/client";
+import { MAKS_BELOP } from "./penger";
+
+// Oppgaver på en eiendom: ting som mangler eller skal gjøres, med én eller flere
+// ansvarlige, estimat (timer og kostnad) og en frist som gjerne ligger frem i tid.
+
+export const OPPGAVE_FEIL = "Fant ikke oppgaven.";
+
+export const OPPGAVE_STATUSER = ["apen", "pagar", "ferdig"] as const;
+export type OppgaveStatus = (typeof OPPGAVE_STATUSER)[number];
+
+export const OPPGAVE_STATUS_LABELS: Record<OppgaveStatus, string> = {
+  apen: "Ikke startet",
+  pagar: "Pågår",
+  ferdig: "Ferdig",
+};
+
+export function erGyldigOppgaveStatus(status: unknown): status is OppgaveStatus {
+  return typeof status === "string" && (OPPGAVE_STATUSER as readonly string[]).includes(status);
+}
+
+export type OppgaveInput = {
+  tittel: string;
+  beskrivelse: string | null;
+  delprosjektId: number | null;
+  ansvarligIder: number[];
+  estimerteTimer: number | null;
+  estimertKostnad: number | null;
+  // åååå-mm-dd eller null
+  frist: string | null;
+  status: OppgaveStatus;
+};
+
+function tilDato(iso: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const dato = new Date(`${iso}T00:00:00.000Z`);
+  return !Number.isNaN(dato.getTime()) && dato.toISOString().slice(0, 10) === iso ? dato : null;
+}
+
+// Returnerer en norsk feilmelding, eller null når feltene er gyldige. Sjekker ikke
+// at ansvarlige og delprosjekt finnes; det gjør handlingen mot databasen.
+export function validerOppgave(input: OppgaveInput): string | null {
+  if (typeof input.tittel !== "string" || !input.tittel.trim()) return "Oppgaven må ha en tittel.";
+  if (input.tittel.trim().length > 200) return "Tittelen er for lang.";
+  if (input.beskrivelse != null && (typeof input.beskrivelse !== "string" || input.beskrivelse.length > 4000)) {
+    return "Beskrivelsen er for lang.";
+  }
+  if (input.delprosjektId != null && !Number.isInteger(input.delprosjektId)) return "Ugyldig delprosjekt.";
+  if (!Array.isArray(input.ansvarligIder) || input.ansvarligIder.some((id) => !Number.isInteger(id))) {
+    return "Ugyldig ansvarlig.";
+  }
+  if (
+    input.estimerteTimer != null &&
+    (typeof input.estimerteTimer !== "number" || !Number.isFinite(input.estimerteTimer) || input.estimerteTimer < 0 || input.estimerteTimer > 10_000)
+  ) {
+    return "Estimerte timer må være 0 eller mer.";
+  }
+  if (
+    input.estimertKostnad != null &&
+    (!Number.isInteger(input.estimertKostnad) || input.estimertKostnad < 0 || input.estimertKostnad > MAKS_BELOP)
+  ) {
+    return "Estimert kostnad må være et heltall på 0 eller mer.";
+  }
+  if (input.frist != null && tilDato(input.frist) == null) return "Ugyldig dato.";
+  if (!erGyldigOppgaveStatus(input.status)) return "Ugyldig status.";
+  return null;
+}
+
+export type OppgaveVisning = {
+  id: number;
+  tittel: string;
+  beskrivelse: string | null;
+  delprosjektId: number | null;
+  delprosjektNavn: string | null;
+  ansvarlige: Array<{ id: number; navn: string }>;
+  estimerteTimer: number | null;
+  estimertKostnad: number | null;
+  frist: Date | null;
+  status: OppgaveStatus;
+  ferdigDato: Date | null;
+};
+
+const STATUS_REKKEFOLGE: Record<string, number> = { pagar: 0, apen: 1, ferdig: 2 };
+
+// Uferdige oppgaver først (nærmeste frist øverst, uten frist til slutt), deretter
+// ferdige med sist fullførte øverst.
+export async function hentOppgaverForEiendom(prisma: PrismaClient, eiendomId: number): Promise<OppgaveVisning[]> {
+  const rader = await prisma.oppgave.findMany({
+    where: { eiendomId },
+    include: {
+      delprosjekt: { select: { navn: true } },
+      ansvarlige: { include: { bruker: { select: { id: true, navn: true } } } },
+    },
+  });
+
+  const oppgaver = rader.map((rad) => ({
+    id: rad.id,
+    tittel: rad.tittel,
+    beskrivelse: rad.beskrivelse,
+    delprosjektId: rad.delprosjektId,
+    delprosjektNavn: rad.delprosjekt?.navn ?? null,
+    ansvarlige: rad.ansvarlige
+      .map((a) => ({ id: a.bruker.id, navn: a.bruker.navn }))
+      .sort((a, b) => a.navn.localeCompare(b.navn, "nb-NO")),
+    estimerteTimer: rad.estimerteTimer,
+    estimertKostnad: rad.estimertKostnad,
+    frist: rad.frist,
+    status: (erGyldigOppgaveStatus(rad.status) ? rad.status : "apen") as OppgaveStatus,
+    ferdigDato: rad.ferdigDato,
+  }));
+
+  return oppgaver.sort((a, b) => {
+    const aFerdig = a.status === "ferdig";
+    const bFerdig = b.status === "ferdig";
+    if (aFerdig !== bFerdig) return aFerdig ? 1 : -1;
+    if (aFerdig) return (b.ferdigDato?.getTime() ?? 0) - (a.ferdigDato?.getTime() ?? 0) || b.id - a.id;
+    const aFrist = a.frist?.getTime() ?? Number.POSITIVE_INFINITY;
+    const bFrist = b.frist?.getTime() ?? Number.POSITIVE_INFINITY;
+    return aFrist - bFrist || STATUS_REKKEFOLGE[a.status] - STATUS_REKKEFOLGE[b.status] || a.id - b.id;
+  });
+}
+
+function felter(input: OppgaveInput, forrige: { status: string; ferdigDato: Date | null } | null, naa: Date) {
+  // ferdigDato settes når oppgaven blir ferdig, beholdes mens den er ferdig, og
+  // nullstilles hvis den åpnes igjen.
+  const ferdigDato =
+    input.status === "ferdig" ? (forrige?.status === "ferdig" && forrige.ferdigDato ? forrige.ferdigDato : naa) : null;
+  return {
+    tittel: input.tittel.trim(),
+    beskrivelse: input.beskrivelse?.trim() || null,
+    delprosjektId: input.delprosjektId,
+    estimerteTimer: input.estimerteTimer,
+    estimertKostnad: input.estimertKostnad,
+    frist: input.frist ? tilDato(input.frist) : null,
+    status: input.status,
+    ferdigDato,
+  };
+}
+
+export async function opprettOppgave(
+  prisma: PrismaClient,
+  eiendomId: number,
+  input: OppgaveInput,
+  naa: Date = new Date()
+): Promise<{ id: number }> {
+  return prisma.oppgave.create({
+    data: {
+      eiendomId,
+      ...felter(input, null, naa),
+      ansvarlige: { create: [...new Set(input.ansvarligIder)].map((brukerId) => ({ brukerId })) },
+    },
+    select: { id: true },
+  });
+}
+
+export async function oppdaterOppgave(
+  prisma: PrismaClient,
+  id: number,
+  input: OppgaveInput,
+  naa: Date = new Date()
+): Promise<void> {
+  if (!Number.isInteger(id) || id <= 0) throw new Error(OPPGAVE_FEIL);
+
+  await prisma.$transaction(async (tx) => {
+    const forrige = await tx.oppgave.findUnique({ where: { id }, select: { status: true, ferdigDato: true } });
+    if (!forrige) throw new Error(OPPGAVE_FEIL);
+
+    await tx.oppgaveAnsvarlig.deleteMany({ where: { oppgaveId: id } });
+    await tx.oppgave.update({
+      where: { id },
+      data: {
+        ...felter(input, forrige, naa),
+        ansvarlige: { create: [...new Set(input.ansvarligIder)].map((brukerId) => ({ brukerId })) },
+      },
+    });
+  });
+}
+
+// Rask statusendring fra listen, uten å røre resten av oppgaven.
+export async function settOppgaveStatus(
+  prisma: PrismaClient,
+  id: number,
+  status: OppgaveStatus,
+  naa: Date = new Date()
+): Promise<void> {
+  if (!Number.isInteger(id) || id <= 0) throw new Error(OPPGAVE_FEIL);
+
+  const forrige = await prisma.oppgave.findUnique({ where: { id }, select: { status: true, ferdigDato: true } });
+  if (!forrige) throw new Error(OPPGAVE_FEIL);
+
+  const ferdigDato = status === "ferdig" ? (forrige.status === "ferdig" && forrige.ferdigDato ? forrige.ferdigDato : naa) : null;
+  await prisma.oppgave.update({ where: { id }, data: { status, ferdigDato } });
+}
+
+export async function slettOppgave(prisma: PrismaClient, id: number): Promise<void> {
+  if (!Number.isInteger(id) || id <= 0) throw new Error(OPPGAVE_FEIL);
+  const resultat = await prisma.oppgave.deleteMany({ where: { id } });
+  if (resultat.count === 0) throw new Error(OPPGAVE_FEIL);
+}
+
+// Sum av estimatene for oppgaver som ikke er ferdige. `iDag` er UTC-midnatt for
+// dagens dato; en frist i dag regnes ikke som forfalt.
+export function summerGjenstaaendePer(
+  oppgaver: OppgaveVisning[],
+  iDag: Date
+): { antall: number; timer: number; kostnad: number; forfalt: number } {
+  const aapne = oppgaver.filter((o) => o.status !== "ferdig");
+  return {
+    antall: aapne.length,
+    timer: aapne.reduce((sum, o) => sum + (o.estimerteTimer ?? 0), 0),
+    kostnad: aapne.reduce((sum, o) => sum + (o.estimertKostnad ?? 0), 0),
+    forfalt: aapne.filter((o) => o.frist != null && o.frist.getTime() < iDag.getTime()).length,
+  };
+}
