@@ -57,6 +57,14 @@ export default function AdminNavbar({ brukerNavn }: { brukerNavn: string }) {
                 Brukere
               </Link>
               <Link
+                href="/admin/claude"
+                className={`px-3 py-1.5 rounded text-sm transition-colors ${
+                  pathname.startsWith("/admin/claude") ? "bg-white/20" : "hover:bg-white/10"
+                }`}
+              >
+                Claude
+              </Link>
+              <Link
                 href="/admin/innstillinger"
                 className={`px-3 py-1.5 rounded text-sm transition-colors ${
                   pathname.startsWith("/admin/innstillinger") ? "bg-white/20" : "hover:bg-white/10"
