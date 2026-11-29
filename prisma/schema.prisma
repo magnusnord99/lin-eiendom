@@ -63,6 +63,7 @@ model AdminUser {
   dokumenter Dokument[]
   tilgjengelighet Tilgjengelighet[]
   oppgaveAnsvar OppgaveAnsvarlig[]
+  invitasjoner Invitasjon[]
   arbeidshendelser Arbeidshendelse[]
 }
 
@@ -240,4 +241,16 @@ model OppgaveAnsvarlig {
   bruker    AdminUser @relation(fields: [brukerId], references: [id], onDelete: Restrict)
 
   @@id([oppgaveId, brukerId])
+}
+
+// Engangslenke som lar en bruker sette sitt eget passord (ny bruker eller nytt
+// passord). Kun en SHA-256-hash av tokenet lagres.
+model Invitasjon {
+  id             Int       @id @default(autoincrement())
+  brukerId       Int
+  bruker         AdminUser @relation(fields: [brukerId], references: [id], onDelete: Cascade)
+  tokenHash      String    @unique
+  utloper        DateTime
+  bruktTidspunkt DateTime?
+  opprettet      DateTime  @default(now())
 }
