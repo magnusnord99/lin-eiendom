@@ -34,7 +34,7 @@ export default async function AdminBoliger() {
             {boliger.map((bolig) => (
               <tr key={bolig.id} className="hover:bg-[var(--surface)] transition-colors">
                 <td className="px-6 py-4">
-                  <p className="font-medium text-[var(--foreground)]">{bolig.tittel}</p>
+                  <Link href={`/admin/boliger/${bolig.id}/oversikt`} className="font-medium text-[var(--foreground)] hover:underline">{bolig.tittel}</Link>
                   <p className="text-xs text-[var(--muted)]">{bolig.adresse}, {bolig.by}</p>
                 </td>
                 <td className="px-6 py-4">
@@ -57,6 +57,12 @@ export default async function AdminBoliger() {
                   </span>
                 </td>
                 <td className="px-6 py-4 text-right">
+                  <Link
+                    href={`/admin/boliger/${bolig.id}/oversikt`}
+                    className="text-[var(--primary)] hover:underline text-sm mr-4"
+                  >
+                    Oversikt
+                  </Link>
                   <Link
                     href={`/admin/boliger/${bolig.id}`}
                     className="text-[var(--primary)] hover:underline text-sm"

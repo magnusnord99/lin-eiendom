@@ -23,6 +23,11 @@ interface BoligData {
   status: string;
   kjopesum: string;
   salgssum: string;
+  estimertVerdiEtterOppussing: string;
+  budsjettRamme: string;
+  estimerteTimer: string;
+  prosjektStart: string;
+  planlagtFerdig: string;
 }
 
 interface BoligSkjemaProps {
@@ -47,6 +52,11 @@ export default function BoligSkjema({ initial }: BoligSkjemaProps) {
     status: initial?.status ?? ((initial?.type ?? "salg") === "leie" ? "klar_for_utleie" : "til_salgs"),
     kjopesum: initial?.kjopesum?.toString() ?? "",
     salgssum: initial?.salgssum?.toString() ?? "",
+    estimertVerdiEtterOppussing: initial?.estimertVerdiEtterOppussing ?? "",
+    budsjettRamme: initial?.budsjettRamme ?? "",
+    estimerteTimer: initial?.estimerteTimer ?? "",
+    prosjektStart: initial?.prosjektStart ?? "",
+    planlagtFerdig: initial?.planlagtFerdig ?? "",
   });
 
   const [laster, setLaster] = useState(false);
@@ -113,6 +123,11 @@ export default function BoligSkjema({ initial }: BoligSkjemaProps) {
       beskrivelse: form.beskrivelse,
       kjopesum: form.kjopesum ? Number(form.kjopesum) : null,
       salgssum: form.salgssum ? Number(form.salgssum) : null,
+      estimertVerdiEtterOppussing: form.estimertVerdiEtterOppussing ? Number(form.estimertVerdiEtterOppussing) : null,
+      budsjettRamme: form.budsjettRamme ? Number(form.budsjettRamme) : null,
+      estimerteTimer: form.estimerteTimer ? Number(form.estimerteTimer) : null,
+      prosjektStart: form.prosjektStart || null,
+      planlagtFerdig: form.planlagtFerdig || null,
       bilder: JSON.stringify(form.bilder),
       lat: form.lat ? parseFloat(form.lat) : null,
       lng: form.lng ? parseFloat(form.lng) : null,
@@ -228,6 +243,30 @@ export default function BoligSkjema({ initial }: BoligSkjemaProps) {
             <label className={labelKlasse}>Salgssum (kr)</label>
             <input type="number" value={form.salgssum} onChange={(e) => oppdater("salgssum", e.target.value)} className={inputKlasse} placeholder="0" />
             <p className="text-xs text-[var(--muted)] mt-1">Internt felt. Vises aldri på den offentlige siden.</p>
+          </div>
+          <div>
+            <label className={labelKlasse}>Forventet salgspris (kr)</label>
+            <input type="number" value={form.estimertVerdiEtterOppussing} onChange={(e) => oppdater("estimertVerdiEtterOppussing", e.target.value)} className={inputKlasse} placeholder="0" />
+            <p className="text-xs text-[var(--muted)] mt-1">Brukes til estimert fortjeneste frem til salgssummen er satt.</p>
+          </div>
+          <div>
+            <label className={labelKlasse}>Kostnadsramme for oppussing (kr)</label>
+            <input type="number" value={form.budsjettRamme} onChange={(e) => oppdater("budsjettRamme", e.target.value)} className={inputKlasse} placeholder="0" />
+            <p className="text-xs text-[var(--muted)] mt-1">Totalrammen det detaljerte budsjettet måles mot.</p>
+          </div>
+          <div>
+            <label className={labelKlasse}>Estimerte arbeidstimer</label>
+            <input type="number" value={form.estimerteTimer} onChange={(e) => oppdater("estimerteTimer", e.target.value)} className={inputKlasse} placeholder="0" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelKlasse}>Prosjektstart</label>
+              <input type="date" value={form.prosjektStart} onChange={(e) => oppdater("prosjektStart", e.target.value)} className={inputKlasse} />
+            </div>
+            <div>
+              <label className={labelKlasse}>Planlagt ferdig</label>
+              <input type="date" value={form.planlagtFerdig} onChange={(e) => oppdater("planlagtFerdig", e.target.value)} className={inputKlasse} />
+            </div>
           </div>
         </div>
       </div>

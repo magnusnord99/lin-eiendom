@@ -2,14 +2,25 @@ import type { PrismaClient } from "@/app/generated/prisma/client";
 import { beregnEierandeler } from "./kapitalinnskudd";
 import { beregnTotalUtgifter } from "./utgift";
 import { hentInnstilling } from "./innstilling";
+import { rundTilOre } from "./penger";
 
 export type FortjenesteResultat =
   | { beregnet: false; grunn: string }
   | {
       beregnet: true;
+      // true når eiendommen ikke er solgt ennå og beregningen bygger på forventet
+      // salgspris (Bolig.estimertVerdiEtterOppussing) i stedet for faktisk salgssum.
+      estimert: boolean;
       kjopesum: number;
+      // Faktisk salgssum, eller forventet salgspris når `estimert` er true.
       salgssum: number;
+      // Faktisk påløpte utgifter.
       totalUtgifter: number;
+      // Sum av delprosjektenes budsjett.
+      budsjettert: number;
+      // Kostnaden som trekkes fra: faktiske utgifter ved salg; ved estimat det
+      // høyeste av budsjett og faktiske utgifter (resten av budsjettet antas brukt).
+      kostnadsgrunnlag: number;
       fortjeneste: number;
       likedelProsent: number;
       arbeidstimerAndelProsent: number;
@@ -65,29 +76,40 @@ export async function beregnFortjenestefordeling(
 ): Promise<FortjenesteResultat> {
   const bolig = await prisma.bolig.findUnique({
     where: { id: eiendomId },
-    select: { kjopesum: true, salgssum: true },
+    select: { kjopesum: true, salgssum: true, estimertVerdiEtterOppussing: true },
   });
 
   if (!bolig) {
     return { beregnet: false, grunn: "Fant ikke eiendommen." };
   }
 
-  if (bolig.kjopesum == null || bolig.salgssum == null) {
-    return { beregnet: false, grunn: "Kjøpesum og salgssum må være satt for å beregne fortjenestefordeling." };
+  const estimert = bolig.salgssum == null;
+  const salgssum = bolig.salgssum ?? bolig.estimertVerdiEtterOppussing;
+
+  if (bolig.kjopesum == null || salgssum == null) {
+    return {
+      beregnet: false,
+      grunn:
+        "Kjøpesum og salgssum må være satt for å beregne fortjenestefordeling. Før salget kan du sette forventet salgspris for å få et estimat.",
+    };
   }
 
-  const { kjopesum, salgssum } = bolig;
+  const { kjopesum } = bolig;
 
-  const [totalUtgifter, kapitalandeler, arbeidstimerAndeler, innstilling] = await Promise.all([
+  const [totalUtgifter, budsjettAggregat, kapitalandeler, arbeidstimerAndeler, innstilling] = await Promise.all([
     beregnTotalUtgifter(prisma, eiendomId),
+    prisma.delprosjekt.aggregate({ where: { eiendomId }, _sum: { budsjett: true } }),
     beregnEierandeler(prisma, eiendomId),
     beregnArbeidstimerAndeler(prisma, eiendomId),
     hentInnstilling(prisma),
   ]);
 
+  const budsjettert = budsjettAggregat._sum.budsjett ?? 0;
+  const kostnadsgrunnlag = estimert ? Math.max(totalUtgifter, budsjettert) : totalUtgifter;
+
   const { arbeidstimerAndelProsent, kapitalAndelProsent } = innstilling;
   const likedelProsent = 100 - arbeidstimerAndelProsent - kapitalAndelProsent;
-  const fortjeneste = salgssum - kjopesum - totalUtgifter;
+  const fortjeneste = rundTilOre(salgssum - kjopesum - kostnadsgrunnlag);
 
   const totalKapital = kapitalandeler.reduce((sum, e) => sum + e.belop, 0);
   const totalTimer = arbeidstimerAndeler.reduce((sum, e) => sum + e.timer, 0);
@@ -122,9 +144,12 @@ export async function beregnFortjenestefordeling(
 
   return {
     beregnet: true,
+    estimert,
     kjopesum,
     salgssum,
     totalUtgifter,
+    budsjettert,
+    kostnadsgrunnlag,
     fortjeneste,
     likedelProsent,
     arbeidstimerAndelProsent,

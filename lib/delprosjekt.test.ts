@@ -43,3 +43,24 @@ describe("harDelprosjekter", () => {
     expect(await harDelprosjekter(prisma, eiendom.id)).toBe(false);
   });
 });
+
+describe("oppdaterDelprosjekt", () => {
+  it("endrer navn, status og manuelt budsjett, men lar budsjettet være når det finnes poster", async () => {
+    const { oppdaterDelprosjekt, DELPROSJEKT_FEIL, erGyldigDelprosjektStatus, delprosjektStatusLabel } = await import("./delprosjekt");
+    const prisma = await createTestDb();
+    const eiendom = await prisma.bolig.create({ data: { tittel: "A", adresse: "A", by: "Ålesund", type: "salg", beskrivelse: "" } });
+    const d = await opprettDelprosjekt(prisma, { eiendomId: eiendom.id, navn: "Bad", budsjett: 1000 });
+
+    await oppdaterDelprosjekt(prisma, d.id, { navn: " Bad nede ", status: "pagar", budsjett: 2000 });
+    expect(await prisma.delprosjekt.findUnique({ where: { id: d.id } })).toMatchObject({ navn: "Bad nede", status: "pagar", budsjett: 2000 });
+
+    await prisma.budsjettpost.create({ data: { delprosjektId: d.id, kategori: "Fliser", beskrivelse: "Fliser", pris: 500, antall: 1 } });
+    await oppdaterDelprosjekt(prisma, d.id, { navn: "Bad nede", status: "ferdig", budsjett: 9999 });
+    expect(await prisma.delprosjekt.findUnique({ where: { id: d.id } })).toMatchObject({ status: "ferdig", budsjett: 2000 });
+
+    await expect(oppdaterDelprosjekt(prisma, 999, { navn: "x", status: "ferdig" })).rejects.toThrow(DELPROSJEKT_FEIL);
+    expect(erGyldigDelprosjektStatus("pagar")).toBe(true);
+    expect(erGyldigDelprosjektStatus("avlyst")).toBe(false);
+    expect(delprosjektStatusLabel("pagar")).toBe("Pågår");
+  });
+});

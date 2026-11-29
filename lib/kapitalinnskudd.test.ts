@@ -6,6 +6,8 @@ import {
   beregnEierandeler,
   harKapitalinnskudd,
   slettKapitalinnskudd,
+  beregnDriftskonto,
+  INNSKUDD_UTEN_EIER_NAVN,
 } from "./kapitalinnskudd";
 
 describe("opprettKapitalinnskudd og hentInnskuddForEiendom", () => {
@@ -147,5 +149,71 @@ describe("slettKapitalinnskudd", () => {
     await expect(slettKapitalinnskudd(prisma, undefined as unknown as number)).rejects.toThrow();
     await expect(slettKapitalinnskudd(prisma, { gt: 0 } as unknown as number)).rejects.toThrow();
     expect(await prisma.kapitalinnskudd.count()).toBe(2);
+  });
+});
+
+describe("utlegg og innskudd uten eier", () => {
+  async function oppsett() {
+    const prisma = await createTestDb();
+    const eiendom = await prisma.bolig.create({ data: { tittel: "A", adresse: "A", by: "Ålesund", type: "salg", beskrivelse: "" } });
+    const magnus = await prisma.adminUser.create({ data: { brukernavn: "magnus", passord: "x", navn: "Magnus", rolle: "eier" } });
+    const oskar = await prisma.adminUser.create({ data: { brukernavn: "oskar", passord: "x", navn: "Oskar", rolle: "eier" } });
+    const dato = new Date("2026-03-01T00:00:00.000Z");
+    return { prisma, eiendom, magnus, oskar, dato };
+  }
+
+  it("regner egne utlegg med i eierens investering og kapitalandel", async () => {
+    const { prisma, eiendom, magnus, oskar, dato } = await oppsett();
+    await opprettKapitalinnskudd(prisma, { eiendomId: eiendom.id, brukerId: magnus.id, dato, belop: 60000 });
+    await prisma.utgift.createMany({
+      data: [
+        { eiendomId: eiendom.id, dato, kategori: "Gulv", belop: 34044.37, betaltAvBrukerId: oskar.id },
+        { eiendomId: eiendom.id, dato, kategori: "Fliser", belop: 5955.63, betaltAvBrukerId: oskar.id },
+        { eiendomId: eiendom.id, dato, kategori: "Strøm", belop: 9999 }, // fra driftskonto: ingen krediteres
+      ],
+    });
+
+    const andeler = await beregnEierandeler(prisma, eiendom.id);
+    expect(andeler.find((a) => a.brukerId === magnus.id)).toMatchObject({ innskudd: 60000, utlegg: 0, belop: 60000 });
+    expect(andeler.find((a) => a.brukerId === oskar.id)).toMatchObject({ innskudd: 0, utlegg: 40000, belop: 40000 });
+    expect(andeler.find((a) => a.brukerId === magnus.id)?.andelProsent).toBeCloseTo(60);
+    expect(andeler.find((a) => a.brukerId === oskar.id)?.andelProsent).toBeCloseTo(40);
+  });
+
+  it("lar et innskudd uten eier øke saldoen uten å gi noen eierandel", async () => {
+    const { prisma, eiendom, magnus, dato } = await oppsett();
+    await opprettKapitalinnskudd(prisma, { eiendomId: eiendom.id, brukerId: magnus.id, dato, belop: 100000 });
+    await opprettKapitalinnskudd(prisma, { eiendomId: eiendom.id, brukerId: null, dato, belop: 300000, beskrivelse: "Lån" });
+
+    const innskudd = await hentInnskuddForEiendom(prisma, eiendom.id);
+    expect(innskudd.find((i) => i.brukerId === null)?.brukerNavn).toBe(INNSKUDD_UTEN_EIER_NAVN);
+
+    const andeler = await beregnEierandeler(prisma, eiendom.id);
+    expect(andeler.find((a) => a.brukerId === magnus.id)?.andelProsent).toBeCloseTo(100);
+    expect(andeler.reduce((sum, a) => sum + a.belop, 0)).toBe(100000);
+  });
+
+  it("beregner saldo på driftskontoen: alt innbetalt minus utgifter betalt fra kontoen", async () => {
+    const { prisma, eiendom, magnus, oskar, dato } = await oppsett();
+    await opprettKapitalinnskudd(prisma, { eiendomId: eiendom.id, brukerId: magnus.id, dato, belop: 100000 });
+    await opprettKapitalinnskudd(prisma, { eiendomId: eiendom.id, brukerId: null, dato, belop: 300000 });
+    await prisma.utgift.createMany({
+      data: [
+        { eiendomId: eiendom.id, dato, kategori: "Strøm", belop: 215.84 },
+        { eiendomId: eiendom.id, dato, kategori: "Søppel", belop: 309.4 },
+        { eiendomId: eiendom.id, dato, kategori: "Gulv", belop: 34044.37, betaltAvBrukerId: oskar.id },
+      ],
+    });
+
+    expect(await beregnDriftskonto(prisma, eiendom.id)).toEqual({
+      innbetalt: 400000,
+      betaltFraDriftskonto: 525.24,
+      saldo: 399474.76,
+    });
+  });
+
+  it("gir saldo 0 for en eiendom uten bevegelser", async () => {
+    const { prisma, eiendom } = await oppsett();
+    expect(await beregnDriftskonto(prisma, eiendom.id)).toEqual({ innbetalt: 0, betaltFraDriftskonto: 0, saldo: 0 });
   });
 });

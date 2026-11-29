@@ -10,7 +10,8 @@ export type HandlingResultat<T> = { ok: true; data: T } | { ok: false; feilmeldi
 
 export async function registrerInnskuddAction(input: {
   eiendomId: number;
-  brukerId: number;
+  // null = ikke fra en eier (f.eks. lån satt inn på driftskontoen)
+  brukerId: number | null;
   dato: string;
   belop: number;
   beskrivelse?: string;
@@ -38,12 +39,14 @@ export async function registrerInnskuddAction(input: {
     return { ok: false, feilmelding: "Fant ikke eiendommen." };
   }
 
-  if (!Number.isInteger(input.brukerId)) {
-    return { ok: false, feilmelding: "Ugyldig eier." };
-  }
-  const bruker = await prisma.adminUser.findUnique({ where: { id: input.brukerId } });
-  if (!bruker || bruker.rolle !== "eier") {
-    return { ok: false, feilmelding: "Ugyldig eier." };
+  if (input.brukerId !== null) {
+    if (!Number.isInteger(input.brukerId)) {
+      return { ok: false, feilmelding: "Ugyldig eier." };
+    }
+    const bruker = await prisma.adminUser.findUnique({ where: { id: input.brukerId } });
+    if (!bruker || bruker.rolle !== "eier") {
+      return { ok: false, feilmelding: "Ugyldig eier." };
+    }
   }
 
   try {

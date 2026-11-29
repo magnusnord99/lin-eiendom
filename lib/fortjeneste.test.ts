@@ -323,3 +323,50 @@ describe("beregnFortjenestefordeling", () => {
     expect(sum).toBeCloseTo(400_000);
   });
 });
+
+describe("beregnFortjenestefordeling – estimat før salg", () => {
+  it("bruker forventet salgspris og det høyeste av budsjett og faktiske utgifter når salgssum mangler", async () => {
+    const prisma = await createTestDb();
+    const eiendom = await prisma.bolig.create({
+      data: { tittel: "A", adresse: "A", by: "Ålesund", type: "salg", beskrivelse: "", kjopesum: 4_060_000, estimertVerdiEtterOppussing: 7_000_000 },
+    });
+    for (const navn of ["Magnus", "Øystein", "Oskar", "Simen"]) {
+      await prisma.adminUser.create({ data: { brukernavn: navn.toLowerCase(), passord: "x", navn, rolle: "eier" } });
+    }
+    const bad = await prisma.delprosjekt.create({ data: { eiendomId: eiendom.id, navn: "Bad", budsjett: 964_568 } });
+    await prisma.utgift.create({
+      data: { eiendomId: eiendom.id, delprosjektId: bad.id, dato: new Date("2026-01-01T00:00:00.000Z"), kategori: "Fliser", belop: 588_065.31 },
+    });
+
+    const resultat = await beregnFortjenestefordeling(prisma, eiendom.id);
+
+    expect(resultat.beregnet).toBe(true);
+    if (!resultat.beregnet) return;
+    expect(resultat.estimert).toBe(true);
+    expect(resultat.salgssum).toBe(7_000_000);
+    expect(resultat.totalUtgifter).toBe(588_065.31);
+    expect(resultat.budsjettert).toBe(964_568);
+    expect(resultat.kostnadsgrunnlag).toBe(964_568);
+    // Samme tall som «Estimert fortjeneste» i regnearket: 7 000 000 − 4 060 000 − 964 568.
+    expect(resultat.fortjeneste).toBe(1_975_432);
+    // 80 % likt på fire: 395 086,40 – «Fortjeneste per pers u a/k» i regnearket.
+    expect(resultat.perEier[0].likedel).toBeCloseTo(395_086.4);
+  });
+
+  it("bruker faktisk salgssum og faktiske utgifter når eiendommen er solgt, selv om budsjettet er høyere", async () => {
+    const prisma = await createTestDb();
+    const eiendom = await prisma.bolig.create({
+      data: { tittel: "A", adresse: "A", by: "Ålesund", type: "salg", beskrivelse: "", kjopesum: 1_000_000, salgssum: 1_500_000, estimertVerdiEtterOppussing: 9_000_000 },
+    });
+    await prisma.adminUser.create({ data: { brukernavn: "magnus", passord: "x", navn: "Magnus", rolle: "eier" } });
+    await prisma.delprosjekt.create({ data: { eiendomId: eiendom.id, navn: "Bad", budsjett: 400_000 } });
+    await prisma.utgift.create({ data: { eiendomId: eiendom.id, dato: new Date(), kategori: "x", belop: 100_000 } });
+
+    const resultat = await beregnFortjenestefordeling(prisma, eiendom.id);
+    expect(resultat.beregnet).toBe(true);
+    if (!resultat.beregnet) return;
+    expect(resultat.estimert).toBe(false);
+    expect(resultat.kostnadsgrunnlag).toBe(100_000);
+    expect(resultat.fortjeneste).toBe(400_000);
+  });
+});

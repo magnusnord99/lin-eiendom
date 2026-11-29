@@ -33,7 +33,7 @@ export const SKRIVBARE_BOLIG_SKALARFELTER = [
   "tittel", "adresse", "by", "pris", "type", "storrelse", "rom", "bad",
   "beskrivelse", "bilder", "lat", "lng", "aktiv", "status",
   "kjopesum", "kjopsdato", "finansiering", "estimertVerdiNa", "estimertVerdiEtterOppussing",
-  "salgssum",
+  "salgssum", "budsjettRamme", "estimerteTimer", "prosjektStart", "planlagtFerdig",
 ] as const;
 
 export function plukkSkrivbareBoligFelter(input: Record<string, unknown>): Record<string, unknown> {
@@ -47,7 +47,38 @@ export function plukkSkrivbareBoligFelter(input: Record<string, unknown>): Recor
 const PENGEFELT_FEILMELDINGER: Record<string, string> = {
   kjopesum: "Ugyldig kjøpesum.",
   salgssum: "Ugyldig salgssum.",
+  estimertVerdiEtterOppussing: "Ugyldig forventet salgspris.",
+  budsjettRamme: "Ugyldig kostnadsramme.",
+  estimerteTimer: "Ugyldig antall estimerte timer.",
 };
+
+const HELTALLSFELT = ["kjopesum", "salgssum", "estimertVerdiEtterOppussing", "budsjettRamme", "estimerteTimer"] as const;
+const DATOFELT = ["kjopsdato", "prosjektStart", "planlagtFerdig"] as const;
+
+// Gjør om datofeltene fra skjemaets "åååå-mm-dd" til Date (UTC-midnatt, som alle
+// andre datoer i systemet). Endrer `data` på stedet. Returnerer en feilmelding
+// hvis en dato er ugyldig eller prosjektperioden er baklengs.
+export function normaliserBoligDatoer(data: Record<string, unknown>): string | null {
+  for (const felt of DATOFELT) {
+    if (!(felt in data)) continue;
+    const verdi = data[felt];
+    if (verdi === null || verdi === "") {
+      data[felt] = null;
+      continue;
+    }
+    if (typeof verdi !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(verdi)) return "Ugyldig dato.";
+    const dato = new Date(`${verdi}T00:00:00.000Z`);
+    if (Number.isNaN(dato.getTime()) || dato.toISOString().slice(0, 10) !== verdi) return "Ugyldig dato.";
+    data[felt] = dato;
+  }
+
+  const start = data.prosjektStart;
+  const ferdig = data.planlagtFerdig;
+  if (start instanceof Date && ferdig instanceof Date && ferdig.getTime() <= start.getTime()) {
+    return "Planlagt ferdig-dato må være etter prosjektstart.";
+  }
+  return null;
+}
 
 // Validerer de pengefeltene på Bolig som ikke kan tillate korrupte verdier
 // (f.eks. flyttall eller overløp) å nå databasen. Et syntaktisk gyldig
@@ -55,7 +86,7 @@ const PENGEFELT_FEILMELDINGER: Record<string, string> = {
 // denne funksjonen kan ikke oppdage *hvordan* et tall ble regnet ut, bare om
 // det endelige resultatet er et gyldig heltall i riktig område.
 export function validerBoligPengefelt(data: Record<string, unknown>): string | null {
-  for (const felt of ["kjopesum", "salgssum"] as const) {
+  for (const felt of HELTALLSFELT) {
     if (!(felt in data)) continue;
     const verdi = data[felt];
     if (verdi === null) continue;
