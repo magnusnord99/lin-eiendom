@@ -3,6 +3,7 @@ import { beregnEierandeler } from "./kapitalinnskudd";
 import { beregnTotalUtgifter } from "./utgift";
 import { hentInnstilling } from "./innstilling";
 import { rundTilOre } from "./penger";
+import { planlagtKostnad } from "./budsjett";
 
 export type FortjenesteResultat =
   | { beregnet: false; grunn: string }
@@ -16,7 +17,8 @@ export type FortjenesteResultat =
       salgssum: number;
       // Faktisk påløpte utgifter.
       totalUtgifter: number;
-      // Sum av delprosjektenes budsjett.
+      // Sum av delprosjektenes budsjett, eller eiendommens kostnadsramme når
+      // ingen delprosjekter er budsjettert.
       budsjettert: number;
       // Kostnaden som trekkes fra: faktiske utgifter ved salg; ved estimat det
       // høyeste av budsjett og faktiske utgifter (resten av budsjettet antas brukt).
@@ -76,7 +78,7 @@ export async function beregnFortjenestefordeling(
 ): Promise<FortjenesteResultat> {
   const bolig = await prisma.bolig.findUnique({
     where: { id: eiendomId },
-    select: { kjopesum: true, salgssum: true, estimertVerdiEtterOppussing: true },
+    select: { kjopesum: true, salgssum: true, estimertVerdiEtterOppussing: true, budsjettRamme: true },
   });
 
   if (!bolig) {
@@ -104,7 +106,7 @@ export async function beregnFortjenestefordeling(
     hentInnstilling(prisma),
   ]);
 
-  const budsjettert = budsjettAggregat._sum.budsjett ?? 0;
+  const budsjettert = planlagtKostnad(budsjettAggregat._sum.budsjett ?? 0, bolig.budsjettRamme);
   const kostnadsgrunnlag = estimert ? Math.max(totalUtgifter, budsjettert) : totalUtgifter;
 
   const { arbeidstimerAndelProsent, kapitalAndelProsent } = innstilling;
