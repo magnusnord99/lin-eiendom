@@ -1,0 +1,745 @@
+"use client";
+
+import { useOptimistic, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import {
+  OPPGAVE_STATUSER,
+  OPPGAVE_STATUS_LABELS,
+  tellFremdrift,
+  type OppgaveInput,
+  type OppgaveKort,
+  type OppgaveStatus,
+} from "@/lib/oppgave";
+import { formatHeleKr, tolkBelop } from "@/lib/penger";
+import {
+  opprettOppgaveAction,
+  oppdaterOppgaveAction,
+  settOppgaveStatusAction,
+  slettOppgaveAction,
+} from "@/app/admin/(protected)/oppgaver/actions";
+
+// Oppgaver som tavle (kolonner per status) eller liste, med fremdrift per hus og
+// per prosjekt (delprosjekt). Brukes både for alle hus samlet og for ett hus.
+
+export type TavleEiendom = { id: number; tittel: string; delprosjekter: { id: number; navn: string }[] };
+export type Visning = "tavle" | "liste";
+export type TavleStart = { hus?: string; prosjekt?: string; ansvarlig?: string; visning?: string };
+
+type Skjema = {
+  eiendomId: string;
+  tittel: string;
+  beskrivelse: string;
+  delprosjektId: string;
+  ansvarligIder: number[];
+  estimerteTimer: string;
+  estimertKostnad: string;
+  frist: string;
+  status: OppgaveStatus;
+};
+
+const ALLE = "alle";
+const INGEN = "ingen";
+const UVENTET = "Noe gikk galt. Prøv igjen.";
+const inputKlasse =
+  "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-white";
+const filterKlasse = "px-3 py-2 border border-[var(--border)] rounded-md text-sm bg-white disabled:opacity-50";
+const labelKlasse = "block text-sm font-medium text-[var(--foreground)] mb-1";
+const timerFormat = new Intl.NumberFormat("nb-NO", { maximumFractionDigits: 1 });
+
+const KOLONNE_FARGE: Record<OppgaveStatus, string> = {
+  apen: "bg-gray-400",
+  pagar: "bg-blue-500",
+  ferdig: "bg-green-600",
+};
+
+function formaterDato(iso: string): string {
+  const [aar, maaned, dag] = iso.split("-");
+  return `${dag}.${maaned}.${aar}`;
+}
+
+function tilInput(skjema: Skjema): OppgaveInput | string {
+  const timer = skjema.estimerteTimer.trim() === "" ? null : tolkBelop(skjema.estimerteTimer);
+  if (skjema.estimerteTimer.trim() !== "" && timer == null) return "Estimerte timer må være et tall.";
+  const kostnad = skjema.estimertKostnad.trim() === "" ? null : tolkBelop(skjema.estimertKostnad);
+  if (skjema.estimertKostnad.trim() !== "" && (kostnad == null || !Number.isInteger(kostnad))) {
+    return "Estimert kostnad må være et helt kronebeløp.";
+  }
+  return {
+    tittel: skjema.tittel,
+    beskrivelse: skjema.beskrivelse.trim() || null,
+    delprosjektId: skjema.delprosjektId ? Number(skjema.delprosjektId) : null,
+    ansvarligIder: skjema.ansvarligIder,
+    estimerteTimer: timer,
+    estimertKostnad: kostnad,
+    frist: skjema.frist || null,
+    status: skjema.status,
+  };
+}
+
+function Fremdriftslinje({ oppgaver, className = "" }: { oppgaver: OppgaveKort[]; className?: string }) {
+  const f = tellFremdrift(oppgaver);
+  const andel = (antall: number) => (f.totalt === 0 ? "0%" : `${(antall / f.totalt) * 100}%`);
+  return (
+    <div
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={f.prosent}
+      aria-label={`${f.ferdig} av ${f.totalt} oppgaver ferdig`}
+      className={`flex h-2 rounded-full overflow-hidden bg-gray-200 ${className}`}
+    >
+      <div className="bg-green-600" style={{ width: andel(f.ferdig) }} />
+      <div className="bg-blue-400" style={{ width: andel(f.pagar) }} />
+    </div>
+  );
+}
+
+export default function OppgaveTavle({
+  eiendommer,
+  laastEiendomId,
+  brukere,
+  oppgaver,
+  iDag,
+  start = {},
+}: {
+  eiendommer: TavleEiendom[];
+  // Satt på siden til ett hus: husvelgeren skjules og alt gjelder dette huset.
+  laastEiendomId?: number;
+  brukere: { id: number; navn: string }[];
+  oppgaver: OppgaveKort[];
+  iDag: string;
+  start?: TavleStart;
+}) {
+  const router = useRouter();
+  const [, startOvergang] = useTransition();
+  const [synkrone, settOptimistiskStatus] = useOptimistic(
+    oppgaver,
+    (liste, endring: { id: number; status: OppgaveStatus }) =>
+      liste.map((o) => (o.id === endring.id ? { ...o, status: endring.status } : o))
+  );
+
+  const laast = laastEiendomId != null;
+  const gyldigHus = (verdi?: string) => (verdi && eiendommer.some((e) => String(e.id) === verdi) ? verdi : ALLE);
+  const [hus, setHus] = useState(laast ? String(laastEiendomId) : gyldigHus(start.hus));
+  const valgtEiendom = eiendommer.find((e) => String(e.id) === hus) ?? null;
+  const gyldigProsjekt = (verdi: string | undefined, eiendom: TavleEiendom | null) =>
+    verdi === INGEN || (verdi && eiendom?.delprosjekter.some((d) => String(d.id) === verdi)) ? verdi : ALLE;
+  const [prosjekt, setProsjekt] = useState(gyldigProsjekt(start.prosjekt, valgtEiendom));
+  const [ansvarlig, setAnsvarlig] = useState(
+    start.ansvarlig === INGEN || brukere.some((b) => String(b.id) === start.ansvarlig) ? (start.ansvarlig as string) : ALLE
+  );
+  const [visning, setVisning] = useState<Visning>(start.visning === "liste" ? "liste" : "tavle");
+  const [visFerdige, setVisFerdige] = useState(false);
+
+  const [skjema, setSkjema] = useState<Skjema | null>(null);
+  const [redigerId, setRedigerId] = useState<number | null>(null);
+  const [laster, setLaster] = useState(false);
+  const [feil, setFeil] = useState("");
+  const [listeFeil, setListeFeil] = useState("");
+  const fortsettEtterLagring = useRef(false);
+  const [drattId, setDrattId] = useState<number | null>(null);
+  const [overKolonne, setOverKolonne] = useState<OppgaveStatus | null>(null);
+
+  // Filtrene ligger i adressen, så en lenke eller oppfrisking viser samme utvalg.
+  function oppdaterAdresse(neste: { hus: string; prosjekt: string; ansvarlig: string; visning: Visning }) {
+    const params = new URLSearchParams();
+    if (!laast && neste.hus !== ALLE) params.set("hus", neste.hus);
+    if (neste.prosjekt !== ALLE) params.set("prosjekt", neste.prosjekt);
+    if (neste.ansvarlig !== ALLE) params.set("ansvarlig", neste.ansvarlig);
+    if (neste.visning !== "tavle") params.set("visning", neste.visning);
+    const sok = params.toString();
+    window.history.replaceState(null, "", sok ? `?${sok}` : window.location.pathname);
+  }
+
+  function velg(endring: Partial<{ hus: string; prosjekt: string; ansvarlig: string; visning: Visning }>) {
+    const neste = { hus, prosjekt, ansvarlig, visning, ...endring };
+    // Et prosjekt hører til ett hus, så prosjektvalget nullstilles når huset byttes.
+    if (endring.hus !== undefined && endring.hus !== hus && endring.prosjekt === undefined) neste.prosjekt = ALLE;
+    setHus(neste.hus);
+    setProsjekt(neste.prosjekt);
+    setAnsvarlig(neste.ansvarlig);
+    setVisning(neste.visning);
+    oppdaterAdresse(neste);
+  }
+
+  const iHus = synkrone.filter((o) => hus === ALLE || String(o.eiendomId) === hus);
+  const synlige = iHus.filter((o) => {
+    if (prosjekt === INGEN && o.delprosjektId != null) return false;
+    if (prosjekt !== ALLE && prosjekt !== INGEN && String(o.delprosjektId) !== prosjekt) return false;
+    if (ansvarlig === INGEN) return o.ansvarlige.length === 0;
+    return ansvarlig === ALLE || o.ansvarlige.some((a) => String(a.id) === ansvarlig);
+  });
+  const erForfalt = (o: OppgaveKort) => o.status !== "ferdig" && o.frist != null && o.frist < iDag;
+
+  // Fremdriftskort: per hus når alle hus vises, ellers per prosjekt i det valgte huset.
+  type Gruppe = { nokkel: string; navn: string; oppgaver: OppgaveKort[] };
+  function grupper(kilde: OppgaveKort[]): Gruppe[] {
+    if (!valgtEiendom) {
+      return eiendommer
+        .map((e) => ({ nokkel: String(e.id), navn: e.tittel, oppgaver: kilde.filter((o) => o.eiendomId === e.id) }))
+        .filter((g) => g.oppgaver.length > 0);
+    }
+    return [
+      ...valgtEiendom.delprosjekter.map((d) => ({
+        nokkel: String(d.id),
+        navn: d.navn,
+        oppgaver: kilde.filter((o) => o.delprosjektId === d.id),
+      })),
+      { nokkel: INGEN, navn: "Uten prosjekt", oppgaver: kilde.filter((o) => o.delprosjektId == null) },
+    ].filter((g) => g.oppgaver.length > 0);
+  }
+  const fremdriftGrupper = grupper(iHus);
+  const samlet = tellFremdrift(iHus);
+
+  function byttStatus(oppgave: OppgaveKort, status: OppgaveStatus) {
+    if (oppgave.status === status) return;
+    setListeFeil("");
+    startOvergang(async () => {
+      settOptimistiskStatus({ id: oppgave.id, status });
+      try {
+        const resultat = await settOppgaveStatusAction(oppgave.eiendomId, oppgave.id, status);
+        if (resultat.ok) router.refresh();
+        else setListeFeil(resultat.feilmelding);
+      } catch {
+        setListeFeil(UVENTET);
+      }
+    });
+  }
+
+  function tomtSkjema(forrige?: Skjema): Skjema {
+    const eiendomId = forrige?.eiendomId ?? (valgtEiendom ? String(valgtEiendom.id) : eiendommer.length === 1 ? String(eiendommer[0].id) : "");
+    return {
+      eiendomId,
+      tittel: "",
+      beskrivelse: "",
+      // Behold prosjekt og ansvarlige: oppgaver legges ofte inn flere på rad.
+      delprosjektId: forrige?.delprosjektId ?? (prosjekt !== ALLE && prosjekt !== INGEN ? prosjekt : ""),
+      ansvarligIder: forrige?.ansvarligIder ?? [],
+      estimerteTimer: "",
+      estimertKostnad: "",
+      frist: "",
+      status: "apen",
+    };
+  }
+
+  function nyOppgave(status: OppgaveStatus = "apen") {
+    setRedigerId(null);
+    setSkjema({ ...tomtSkjema(), status });
+    setFeil("");
+  }
+
+  function startRedigering(oppgave: OppgaveKort) {
+    setRedigerId(oppgave.id);
+    setSkjema({
+      eiendomId: String(oppgave.eiendomId),
+      tittel: oppgave.tittel,
+      beskrivelse: oppgave.beskrivelse ?? "",
+      delprosjektId: oppgave.delprosjektId != null ? String(oppgave.delprosjektId) : "",
+      ansvarligIder: oppgave.ansvarlige.map((a) => a.id),
+      estimerteTimer: oppgave.estimerteTimer != null ? String(oppgave.estimerteTimer).replace(".", ",") : "",
+      estimertKostnad: oppgave.estimertKostnad != null ? String(oppgave.estimertKostnad) : "",
+      frist: oppgave.frist ?? "",
+      status: oppgave.status,
+    });
+    setFeil("");
+  }
+
+  function lukkSkjema() {
+    setSkjema(null);
+    setRedigerId(null);
+    setFeil("");
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!skjema) return;
+    const fortsett = fortsettEtterLagring.current;
+    fortsettEtterLagring.current = false;
+    if (!skjema.eiendomId) return setFeil("Velg hvilket hus oppgaven gjelder.");
+    const input = tilInput(skjema);
+    if (typeof input === "string") return setFeil(input);
+
+    setLaster(true);
+    setFeil("");
+    try {
+      const eiendomId = Number(skjema.eiendomId);
+      const resultat =
+        redigerId != null ? await oppdaterOppgaveAction(eiendomId, redigerId, input) : await opprettOppgaveAction(eiendomId, input);
+      if (resultat.ok) {
+        if (fortsett && redigerId == null) setSkjema(tomtSkjema(skjema));
+        else lukkSkjema();
+        router.refresh();
+      } else {
+        setFeil(resultat.feilmelding);
+      }
+    } catch {
+      setFeil(UVENTET);
+    } finally {
+      setLaster(false);
+    }
+  }
+
+  async function slett(oppgave: OppgaveKort) {
+    if (!window.confirm(`Slette oppgaven «${oppgave.tittel}»?`)) return;
+    setLaster(true);
+    try {
+      const resultat = await slettOppgaveAction(oppgave.eiendomId, oppgave.id);
+      if (resultat.ok) {
+        lukkSkjema();
+        router.refresh();
+      } else {
+        setFeil(resultat.feilmelding);
+      }
+    } catch {
+      setFeil(UVENTET);
+    } finally {
+      setLaster(false);
+    }
+  }
+
+  function Merkelapper({ oppgave, visProsjekt = true }: { oppgave: OppgaveKort; visProsjekt?: boolean }) {
+    const forfalt = erForfalt(oppgave);
+    return (
+      <p className="text-xs text-[var(--muted)] flex flex-wrap gap-x-3 gap-y-1">
+        {!valgtEiendom && <span className="font-medium text-[var(--foreground)]">{oppgave.eiendomTittel}</span>}
+        {visProsjekt && oppgave.delprosjektNavn && <span>{oppgave.delprosjektNavn}</span>}
+        {oppgave.frist && (
+          <span className={forfalt ? "text-red-600 font-semibold" : ""}>
+            {forfalt ? "Forfalt" : "Frist"} {formaterDato(oppgave.frist)}
+          </span>
+        )}
+        {oppgave.ansvarlige.length > 0 && <span>{oppgave.ansvarlige.map((a) => a.navn).join(", ")}</span>}
+        {oppgave.estimerteTimer != null && <span>{timerFormat.format(oppgave.estimerteTimer)} t</span>}
+        {oppgave.estimertKostnad != null && <span>{formatHeleKr(oppgave.estimertKostnad)}</span>}
+      </p>
+    );
+  }
+
+  function Statusvelger({ oppgave }: { oppgave: OppgaveKort }) {
+    return (
+      <select
+        aria-label={`Status for «${oppgave.tittel}»`}
+        value={oppgave.status}
+        onChange={(e) => byttStatus(oppgave, e.target.value as OppgaveStatus)}
+        className="px-2 py-1 border border-[var(--border)] rounded-md text-xs bg-white"
+      >
+        {OPPGAVE_STATUSER.map((s) => (
+          <option key={s} value={s}>{OPPGAVE_STATUS_LABELS[s]}</option>
+        ))}
+      </select>
+    );
+  }
+
+  function Tavle() {
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+        {OPPGAVE_STATUSER.map((status) => {
+          const kort = synlige.filter((o) => o.status === status);
+          return (
+            <section
+              key={status}
+              aria-label={OPPGAVE_STATUS_LABELS[status]}
+              onDragOver={(e) => {
+                if (drattId == null) return;
+                e.preventDefault();
+                setOverKolonne(status);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOverKolonne(null);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const oppgave = synkrone.find((o) => o.id === drattId);
+                setDrattId(null);
+                setOverKolonne(null);
+                if (oppgave) byttStatus(oppgave, status);
+              }}
+              className={`rounded-xl border p-3 min-h-40 transition-colors ${
+                overKolonne === status ? "border-[var(--primary)] bg-[var(--surface)]" : "border-[var(--border)] bg-gray-100/70"
+              }`}
+            >
+              <div className="flex items-center justify-between px-1 mb-3">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--foreground)]">
+                  <span className={`w-2.5 h-2.5 rounded-full ${KOLONNE_FARGE[status]}`} aria-hidden />
+                  {OPPGAVE_STATUS_LABELS[status]}
+                  <span className="font-normal text-[var(--muted)] tabular-nums">{kort.length}</span>
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => nyOppgave(status)}
+                  aria-label={`Ny oppgave i «${OPPGAVE_STATUS_LABELS[status]}»`}
+                  className="w-7 h-7 rounded-md text-[var(--muted)] hover:bg-white hover:text-[var(--foreground)]"
+                >
+                  +
+                </button>
+              </div>
+              <ul className="space-y-2">
+                {kort.map((oppgave) => (
+                  <li
+                    key={oppgave.id}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", String(oppgave.id));
+                      setDrattId(oppgave.id);
+                    }}
+                    onDragEnd={() => {
+                      setDrattId(null);
+                      setOverKolonne(null);
+                    }}
+                    className={`bg-white rounded-lg border border-[var(--border)] p-3 shadow-sm cursor-grab active:cursor-grabbing space-y-2 ${
+                      drattId === oppgave.id ? "opacity-40" : ""
+                    } ${erForfalt(oppgave) ? "border-l-4 border-l-red-500" : ""}`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => startRedigering(oppgave)}
+                      className={`block w-full text-left text-sm font-medium hover:text-[var(--primary)] ${
+                        status === "ferdig" ? "text-[var(--muted)] line-through" : "text-[var(--foreground)]"
+                      }`}
+                    >
+                      {oppgave.tittel}
+                    </button>
+                    <Merkelapper oppgave={oppgave} />
+                    <Statusvelger oppgave={oppgave} />
+                  </li>
+                ))}
+              </ul>
+              {kort.length === 0 && <p className="text-xs text-[var(--muted)] px-1 py-4">Ingen oppgaver her.</p>}
+            </section>
+          );
+        })}
+      </div>
+    );
+  }
+
+  function Liste() {
+    const listeGrupper = grupper(synlige);
+    return (
+      <div className="space-y-4">
+        <label className="flex items-center gap-2 text-sm text-[var(--foreground)]">
+          <input type="checkbox" checked={visFerdige} onChange={(e) => setVisFerdige(e.target.checked)} className="w-4 h-4" />
+          Vis ferdige oppgaver
+        </label>
+        {listeGrupper.map((gruppe) => {
+          const f = tellFremdrift(gruppe.oppgaver);
+          const rader = gruppe.oppgaver.filter((o) => visFerdige || o.status !== "ferdig");
+          return (
+            <section key={gruppe.nokkel} className="bg-white rounded-xl border border-[var(--border)]">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 border-b border-[var(--border)]">
+                <h2 className="font-semibold text-[var(--foreground)]">{gruppe.navn}</h2>
+                <span className="text-sm text-[var(--muted)] tabular-nums">
+                  {f.ferdig} av {f.totalt} ferdig
+                </span>
+                <Fremdriftslinje oppgaver={gruppe.oppgaver} className="w-32 ml-auto" />
+              </div>
+              {rader.length === 0 ? (
+                <p className="text-sm text-[var(--muted)] px-5 py-3">Alt er ferdig her.</p>
+              ) : (
+                <ul className="divide-y divide-[var(--border)]">
+                  {rader.map((oppgave) => {
+                    const ferdig = oppgave.status === "ferdig";
+                    return (
+                      <li key={oppgave.id} className="px-5 py-3 flex items-start gap-3">
+                        <input
+                          type="checkbox"
+                          aria-label={`Marker «${oppgave.tittel}» som ${ferdig ? "ikke ferdig" : "ferdig"}`}
+                          checked={ferdig}
+                          onChange={(e) => byttStatus(oppgave, e.target.checked ? "ferdig" : "apen")}
+                          className="w-5 h-5 mt-0.5 shrink-0"
+                        />
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <button
+                            type="button"
+                            onClick={() => startRedigering(oppgave)}
+                            className={`text-left text-sm font-medium hover:text-[var(--primary)] ${
+                              ferdig ? "text-[var(--muted)] line-through" : "text-[var(--foreground)]"
+                            }`}
+                          >
+                            {oppgave.tittel}
+                          </button>
+                          {oppgave.beskrivelse && <p className="text-sm text-[var(--muted)] whitespace-pre-line">{oppgave.beskrivelse}</p>}
+                          <Merkelapper oppgave={oppgave} visProsjekt={!valgtEiendom} />
+                        </div>
+                        <div className="shrink-0">
+                          <Statusvelger oppgave={oppgave} />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          );
+        })}
+        {listeGrupper.length === 0 && (
+          <p className="bg-white rounded-xl border border-[var(--border)] px-5 py-4 text-sm text-[var(--muted)]">Ingen oppgaver i dette utvalget.</p>
+        )}
+      </div>
+    );
+  }
+
+  const skjemaEiendom = skjema ? eiendommer.find((e) => String(e.id) === skjema.eiendomId) ?? null : null;
+  const redigert = redigerId != null ? synkrone.find((o) => o.id === redigerId) ?? null : null;
+
+  return (
+    <div className="space-y-6">
+      <section aria-label="Fremdrift" className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-semibold text-[var(--foreground)]">
+            {valgtEiendom ? (laast ? "Fremdrift per prosjekt" : `Fremdrift per prosjekt i ${valgtEiendom.tittel}`) : "Fremdrift per hus"}
+          </h2>
+          <p className="text-sm text-[var(--muted)] tabular-nums">
+            {samlet.ferdig} av {samlet.totalt} oppgaver ferdig ({samlet.prosent} %)
+          </p>
+        </div>
+        {fremdriftGrupper.length === 0 ? (
+          <p className="text-sm text-[var(--muted)]">Ingen oppgaver ennå. Legg inn det som mangler med «Ny oppgave».</p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {fremdriftGrupper.map((gruppe) => {
+              const f = tellFremdrift(gruppe.oppgaver);
+              const forfalt = gruppe.oppgaver.filter(erForfalt).length;
+              const valgt = valgtEiendom != null && prosjekt === gruppe.nokkel;
+              return (
+                <button
+                  key={gruppe.nokkel}
+                  type="button"
+                  aria-pressed={valgtEiendom ? valgt : undefined}
+                  onClick={() => (valgtEiendom ? velg({ prosjekt: valgt ? ALLE : gruppe.nokkel }) : velg({ hus: gruppe.nokkel }))}
+                  className={`text-left bg-white rounded-xl border p-4 transition-colors hover:border-[var(--primary)] ${
+                    valgt ? "border-[var(--primary)] ring-1 ring-[var(--primary)]" : "border-[var(--border)]"
+                  }`}
+                >
+                  <div className="flex items-baseline justify-between gap-2 mb-2">
+                    <span className="text-sm font-semibold text-[var(--foreground)] truncate">{gruppe.navn}</span>
+                    <span className="text-sm font-bold tabular-nums text-[var(--foreground)]">{f.prosent} %</span>
+                  </div>
+                  <Fremdriftslinje oppgaver={gruppe.oppgaver} />
+                  <p className="text-xs text-[var(--muted)] mt-2 tabular-nums">
+                    {f.ferdig} av {f.totalt} ferdig · {f.pagar} pågår
+                    {forfalt > 0 && <span className="text-red-600 font-semibold"> · {forfalt} forfalt</span>}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <div className="flex flex-wrap items-center gap-3">
+        {!laast && (
+          <select aria-label="Hus" value={hus} onChange={(e) => velg({ hus: e.target.value })} className={filterKlasse}>
+            <option value={ALLE}>Alle hus</option>
+            {eiendommer.map((e) => (
+              <option key={e.id} value={e.id}>{e.tittel}</option>
+            ))}
+          </select>
+        )}
+        <select
+          aria-label="Prosjekt"
+          value={prosjekt}
+          disabled={!valgtEiendom}
+          title={valgtEiendom ? undefined : "Velg et hus for å filtrere på prosjekt"}
+          onChange={(e) => velg({ prosjekt: e.target.value })}
+          className={filterKlasse}
+        >
+          <option value={ALLE}>Alle prosjekter</option>
+          {valgtEiendom?.delprosjekter.map((d) => (
+            <option key={d.id} value={d.id}>{d.navn}</option>
+          ))}
+          <option value={INGEN}>Uten prosjekt</option>
+        </select>
+        <select aria-label="Ansvarlig" value={ansvarlig} onChange={(e) => velg({ ansvarlig: e.target.value })} className={filterKlasse}>
+          <option value={ALLE}>Alle ansvarlige</option>
+          {brukere.map((b) => (
+            <option key={b.id} value={b.id}>{b.navn}</option>
+          ))}
+          <option value={INGEN}>Uten ansvarlig</option>
+        </select>
+
+        <div className="ml-auto flex items-center gap-3">
+          <div role="group" aria-label="Visning" className="inline-flex rounded-md border border-[var(--border)] bg-white p-0.5">
+            {(["tavle", "liste"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={visning === v}
+                onClick={() => velg({ visning: v })}
+                className={`px-3 py-1.5 rounded text-sm ${
+                  visning === v ? "bg-[var(--primary)] text-white font-semibold" : "text-[var(--muted)] hover:text-[var(--foreground)]"
+                }`}
+              >
+                {v === "tavle" ? "Tavle" : "Liste"}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => nyOppgave()}
+            disabled={eiendommer.length === 0}
+            className="px-4 py-2 bg-[var(--primary)] text-white rounded-md text-sm font-semibold hover:bg-[var(--primary-light)] transition-colors disabled:opacity-50"
+          >
+            + Ny oppgave
+          </button>
+        </div>
+      </div>
+
+      {listeFeil && <p role="alert" className="text-red-600 text-sm">{listeFeil}</p>}
+
+      {visning === "tavle" ? Tavle() : Liste()}
+
+      {skjema && (
+        <div
+          className="fixed inset-0 z-50 bg-black/40 flex items-start justify-center overflow-y-auto p-4 sm:py-12"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) lukkSkjema();
+          }}
+        >
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="oppgave-skjema-tittel"
+            onSubmit={handleSubmit}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") lukkSkjema();
+            }}
+            className="bg-white rounded-xl shadow-xl w-full max-w-2xl p-6 space-y-4"
+          >
+            <h2 id="oppgave-skjema-tittel" className="font-semibold text-lg text-[var(--foreground)]">
+              {redigerId != null ? "Endre oppgave" : "Ny oppgave"}
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="sm:col-span-2">
+                <label className={labelKlasse} htmlFor="oppgave-tittel">Hva mangler / skal gjøres? *</label>
+                <input
+                  id="oppgave-tittel"
+                  required
+                  autoFocus
+                  value={skjema.tittel}
+                  onChange={(e) => setSkjema({ ...skjema, tittel: e.target.value })}
+                  className={inputKlasse}
+                  placeholder="F.eks. Lister rundt vinduet i stua"
+                />
+              </div>
+              {!laast && (
+                <div>
+                  <label className={labelKlasse} htmlFor="oppgave-hus">Hus *</label>
+                  <select
+                    id="oppgave-hus"
+                    required
+                    // En oppgave flyttes ikke mellom hus; da ville prosjektet også måtte byttes.
+                    disabled={redigerId != null}
+                    value={skjema.eiendomId}
+                    onChange={(e) => setSkjema({ ...skjema, eiendomId: e.target.value, delprosjektId: "" })}
+                    className={`${inputKlasse} disabled:bg-gray-50 disabled:text-[var(--muted)]`}
+                  >
+                    <option value="">Velg hus</option>
+                    {eiendommer.map((e) => (
+                      <option key={e.id} value={e.id}>{e.tittel}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div>
+                <label className={labelKlasse} htmlFor="oppgave-delprosjekt">Prosjekt</label>
+                <select
+                  id="oppgave-delprosjekt"
+                  value={skjema.delprosjektId}
+                  onChange={(e) => setSkjema({ ...skjema, delprosjektId: e.target.value })}
+                  className={inputKlasse}
+                >
+                  <option value="">Ingen</option>
+                  {skjemaEiendom?.delprosjekter.map((d) => (
+                    <option key={d.id} value={d.id}>{d.navn}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelKlasse} htmlFor="oppgave-frist">Når skal det gjøres?</label>
+                <input id="oppgave-frist" type="date" value={skjema.frist} onChange={(e) => setSkjema({ ...skjema, frist: e.target.value })} className={inputKlasse} />
+              </div>
+              <div>
+                <label className={labelKlasse} htmlFor="oppgave-status">Status</label>
+                <select id="oppgave-status" value={skjema.status} onChange={(e) => setSkjema({ ...skjema, status: e.target.value as OppgaveStatus })} className={inputKlasse}>
+                  {OPPGAVE_STATUSER.map((s) => (
+                    <option key={s} value={s}>{OPPGAVE_STATUS_LABELS[s]}</option>
+                  ))}
+                </select>
+              </div>
+              <fieldset className="sm:col-span-2">
+                <legend className={labelKlasse}>Ansvarlig (én eller flere)</legend>
+                <div className="flex flex-wrap gap-2">
+                  {brukere.map((bruker) => {
+                    const valgt = skjema.ansvarligIder.includes(bruker.id);
+                    return (
+                      <label
+                        key={bruker.id}
+                        className={`px-3 py-1.5 rounded-full border text-sm cursor-pointer select-none ${
+                          valgt ? "bg-[var(--primary)] border-[var(--primary)] text-white" : "border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface)]"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          className="sr-only"
+                          checked={valgt}
+                          onChange={() =>
+                            setSkjema({
+                              ...skjema,
+                              ansvarligIder: valgt ? skjema.ansvarligIder.filter((id) => id !== bruker.id) : [...skjema.ansvarligIder, bruker.id],
+                            })
+                          }
+                        />
+                        {bruker.navn}
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+              <div>
+                <label className={labelKlasse} htmlFor="oppgave-timer">Estimerte timer</label>
+                <input id="oppgave-timer" inputMode="decimal" value={skjema.estimerteTimer} onChange={(e) => setSkjema({ ...skjema, estimerteTimer: e.target.value })} className={inputKlasse} placeholder="F.eks. 2,5" />
+              </div>
+              <div>
+                <label className={labelKlasse} htmlFor="oppgave-kostnad">Estimert kostnad (kr)</label>
+                <input id="oppgave-kostnad" inputMode="numeric" value={skjema.estimertKostnad} onChange={(e) => setSkjema({ ...skjema, estimertKostnad: e.target.value })} className={inputKlasse} placeholder="Materialer o.l." />
+              </div>
+              <div className="sm:col-span-2">
+                <label className={labelKlasse} htmlFor="oppgave-beskrivelse">Detaljer</label>
+                <textarea id="oppgave-beskrivelse" rows={3} value={skjema.beskrivelse} onChange={(e) => setSkjema({ ...skjema, beskrivelse: e.target.value })} className={inputKlasse} placeholder="Valgfritt" />
+              </div>
+            </div>
+
+            {feil && <p role="alert" className="text-red-600 text-sm">{feil}</p>}
+
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <button type="submit" disabled={laster} className="px-4 py-2 bg-[var(--primary)] text-white rounded-md text-sm font-semibold hover:bg-[var(--primary-light)] transition-colors disabled:opacity-50">
+                {laster ? "Lagrer..." : redigerId != null ? "Lagre endringer" : "Legg til oppgave"}
+              </button>
+              {redigerId == null && (
+                <button
+                  type="submit"
+                  disabled={laster}
+                  onClick={() => {
+                    fortsettEtterLagring.current = true;
+                  }}
+                  className="px-4 py-2 border border-[var(--border)] rounded-md text-sm font-medium text-[var(--foreground)] hover:bg-[var(--surface)] disabled:opacity-50"
+                >
+                  Legg til og lag en til
+                </button>
+              )}
+              <button type="button" onClick={lukkSkjema} className="text-sm text-[var(--muted)] hover:text-[var(--foreground)]">
+                Avbryt
+              </button>
+              {redigert && (
+                <button type="button" disabled={laster} onClick={() => void slett(redigert)} className="ml-auto text-sm text-red-600 hover:text-red-700 disabled:opacity-50">
+                  Slett oppgave
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

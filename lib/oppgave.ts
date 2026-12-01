@@ -68,6 +68,8 @@ export function validerOppgave(input: OppgaveInput): string | null {
 
 export type OppgaveVisning = {
   id: number;
+  eiendomId: number;
+  eiendomTittel: string;
   tittel: string;
   beskrivelse: string | null;
   delprosjektId: number | null;
@@ -85,9 +87,15 @@ const STATUS_REKKEFOLGE: Record<string, number> = { pagar: 0, apen: 1, ferdig: 2
 // Uferdige oppgaver først (nærmeste frist øverst, uten frist til slutt), deretter
 // ferdige med sist fullførte øverst.
 export async function hentOppgaverForEiendom(prisma: PrismaClient, eiendomId: number): Promise<OppgaveVisning[]> {
+  return hentOppgaver(prisma, eiendomId);
+}
+
+// Samme rekkefølge som over, men for alle eiendommer når `eiendomId` utelates.
+export async function hentOppgaver(prisma: PrismaClient, eiendomId?: number): Promise<OppgaveVisning[]> {
   const rader = await prisma.oppgave.findMany({
-    where: { eiendomId },
+    where: eiendomId != null ? { eiendomId } : undefined,
     include: {
+      eiendom: { select: { tittel: true } },
       delprosjekt: { select: { navn: true } },
       ansvarlige: { include: { bruker: { select: { id: true, navn: true } } } },
     },
@@ -95,6 +103,8 @@ export async function hentOppgaverForEiendom(prisma: PrismaClient, eiendomId: nu
 
   const oppgaver = rader.map((rad) => ({
     id: rad.id,
+    eiendomId: rad.eiendomId,
+    eiendomTittel: rad.eiendom.tittel,
     tittel: rad.tittel,
     beskrivelse: rad.beskrivelse,
     delprosjektId: rad.delprosjektId,
@@ -211,4 +221,24 @@ export function summerGjenstaaendePer(
     kostnad: aapne.reduce((sum, o) => sum + (o.estimertKostnad ?? 0), 0),
     forfalt: aapne.filter((o) => o.frist != null && o.frist.getTime() < iDag.getTime()).length,
   };
+}
+
+// Oppgaven slik tavla og lista i nettleseren får den: frist som åååå-mm-dd.
+export type OppgaveKort = Omit<OppgaveVisning, "frist" | "ferdigDato"> & { frist: string | null };
+
+export function tilOppgaveKort(oppgave: OppgaveVisning): OppgaveKort {
+  const { frist, ...resten } = oppgave;
+  const kort: OppgaveKort & { ferdigDato?: Date | null } = { ...resten, frist: frist?.toISOString().slice(0, 10) ?? null };
+  delete kort.ferdigDato;
+  return kort;
+}
+
+export type Fremdrift = { totalt: number; apen: number; pagar: number; ferdig: number; prosent: number };
+
+// Fremdrift målt i antall oppgaver: andel ferdige, avrundet til hele prosent.
+export function tellFremdrift(oppgaver: Array<{ status: OppgaveStatus }>): Fremdrift {
+  const antall = { apen: 0, pagar: 0, ferdig: 0 };
+  for (const oppgave of oppgaver) antall[oppgave.status] += 1;
+  const totalt = oppgaver.length;
+  return { totalt, ...antall, prosent: totalt === 0 ? 0 : Math.round((antall.ferdig / totalt) * 100) };
 }
