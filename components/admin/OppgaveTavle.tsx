@@ -480,6 +480,9 @@ export default function OppgaveTavle({
   }
 
   const skjemaEiendom = skjema ? eiendommer.find((e) => String(e.id) === skjema.eiendomId) ?? null : null;
+  // Huset velges bare når det ikke allerede er gitt: en ny oppgave mens alle hus vises.
+  // Inne på et hus hører oppgaven til det huset, og en oppgave flyttes ikke mellom hus.
+  const visHusvelger = !valgtEiendom && redigerId == null;
   const redigert = redigerId != null ? synkrone.find((o) => o.id === redigerId) ?? null : null;
 
   return (
@@ -608,6 +611,7 @@ export default function OppgaveTavle({
           >
             <h2 id="oppgave-skjema-tittel" className="font-semibold text-lg text-[var(--foreground)]">
               {redigerId != null ? "Endre oppgave" : "Ny oppgave"}
+              {!laast && !visHusvelger && skjemaEiendom && <span className="font-normal text-[var(--muted)]"> i {skjemaEiendom.tittel}</span>}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="sm:col-span-2">
@@ -622,17 +626,15 @@ export default function OppgaveTavle({
                   placeholder="F.eks. Lister rundt vinduet i stua"
                 />
               </div>
-              {!laast && (
+              {visHusvelger && (
                 <div>
                   <label className={labelKlasse} htmlFor="oppgave-hus">Hus *</label>
                   <select
                     id="oppgave-hus"
                     required
-                    // En oppgave flyttes ikke mellom hus; da ville prosjektet også måtte byttes.
-                    disabled={redigerId != null}
                     value={skjema.eiendomId}
                     onChange={(e) => setSkjema({ ...skjema, eiendomId: e.target.value, delprosjektId: "" })}
-                    className={`${inputKlasse} disabled:bg-gray-50 disabled:text-[var(--muted)]`}
+                    className={inputKlasse}
                   >
                     <option value="">Velg hus</option>
                     {eiendommer.map((e) => (

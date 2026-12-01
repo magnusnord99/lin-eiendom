@@ -66,4 +66,9 @@ describe("OppgaveTavle", () => {
   it("faller tilbake til alle hus når adressen peker på et hus som ikke finnes", () => {
     expect(tegn({ start: { hus: "999", prosjekt: "10" } })).toContain("Fremdrift per hus");
   });
+
+  it("har husvelger i filteret bare på siden for alle hus", () => {
+    expect(tegn({})).toContain('aria-label="Hus"');
+    expect(tegn({ laastEiendomId: 1, eiendommer: [eiendommer[0]] })).not.toContain('aria-label="Hus"');
+  });
 });
