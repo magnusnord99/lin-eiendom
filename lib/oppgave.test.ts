@@ -7,6 +7,9 @@ import {
   settOppgaveStatus,
   slettOppgave,
   hentOppgaverForEiendom,
+  hentOppgaver,
+  tilOppgaveKort,
+  tellFremdrift,
   summerGjenstaaendePer,
   OPPGAVE_FEIL,
   type OppgaveInput,
@@ -112,5 +115,35 @@ describe("oppgaver i databasen", () => {
     await expect(slettOppgave(prisma, id)).rejects.toThrow(OPPGAVE_FEIL);
     await expect(oppdaterOppgave(prisma, 999, grunn)).rejects.toThrow(OPPGAVE_FEIL);
     await expect(settOppgaveStatus(prisma, 999, "ferdig")).rejects.toThrow(OPPGAVE_FEIL);
+  });
+});
+
+describe("oppgaver på tvers av eiendommer", () => {
+  it("henter alle eiendommers oppgaver med eiendomsnavn, eller bare én eiendom", async () => {
+    const { prisma, eiendom, bad } = await oppsett();
+    const annen = await prisma.bolig.create({ data: { tittel: "B", adresse: "B", by: "Ålesund", type: "salg", beskrivelse: "" } });
+    await opprettOppgave(prisma, eiendom.id, { ...grunn, tittel: "Flis", delprosjektId: bad.id, frist: "2027-06-01" });
+    await opprettOppgave(prisma, annen.id, { ...grunn, tittel: "Male", frist: "2027-05-01" });
+
+    const alle = await hentOppgaver(prisma);
+    expect(alle.map((o) => [o.tittel, o.eiendomId, o.eiendomTittel])).toEqual([
+      ["Male", annen.id, "B"],
+      ["Flis", eiendom.id, "A"],
+    ]);
+    expect((await hentOppgaver(prisma, annen.id)).map((o) => o.tittel)).toEqual(["Male"]);
+
+    const kort = tilOppgaveKort(alle[1]);
+    expect(kort.frist).toBe("2027-06-01");
+    expect(kort.delprosjektNavn).toBe("Bad");
+    expect("ferdigDato" in kort).toBe(false);
+  });
+});
+
+describe("tellFremdrift", () => {
+  it("teller per status og regner andel ferdige", () => {
+    expect(tellFremdrift([{ status: "apen" }, { status: "pagar" }, { status: "ferdig" }])).toEqual({
+      totalt: 3, apen: 1, pagar: 1, ferdig: 1, prosent: 33,
+    });
+    expect(tellFremdrift([]).prosent).toBe(0);
   });
 });
