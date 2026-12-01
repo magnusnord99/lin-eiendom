@@ -64,6 +64,8 @@ model AdminUser {
   tilgjengelighet Tilgjengelighet[]
   oppgaveAnsvar OppgaveAnsvarlig[]
   invitasjoner Invitasjon[]
+  apiNokler ApiNokkel[]
+  oauthKoder OAuthKode[]
   arbeidshendelser Arbeidshendelse[]
 }
 
@@ -253,4 +255,45 @@ model Invitasjon {
   utloper        DateTime
   bruktTidspunkt DateTime?
   opprettet      DateTime  @default(now())
+}
+
+// Tilgang for Claude (MCP) på vegne av én bruker. type "pat" er en personlig
+// nøkkel brukeren har laget selv; "oauth" er utstedt etter innlogging og samtykke.
+// Kun SHA-256-hasher lagres.
+model ApiNokkel {
+  id             Int       @id @default(autoincrement())
+  brukerId       Int
+  bruker         AdminUser @relation(fields: [brukerId], references: [id], onDelete: Cascade)
+  type           String    @default("pat")
+  navn           String
+  tokenHash      String    @unique
+  utloper        DateTime?
+  refreshHash    String?   @unique
+  refreshUtloper DateTime?
+  oauthKlientId  String?
+  sistBrukt      DateTime?
+  opprettet      DateTime  @default(now())
+}
+
+// OAuth-klient registrert dynamisk av en MCP-klient (f.eks. Claude).
+model OAuthKlient {
+  id           Int      @id @default(autoincrement())
+  klientId     String   @unique
+  navn         String
+  redirectUris String
+  opprettet    DateTime @default(now())
+}
+
+// Engangskode fra samtykkesiden, veksles inn i et token (PKCE).
+model OAuthKode {
+  id            Int       @id @default(autoincrement())
+  kodeHash      String    @unique
+  klientId      String
+  brukerId      Int
+  bruker        AdminUser @relation(fields: [brukerId], references: [id], onDelete: Cascade)
+  redirectUri   String
+  codeChallenge String
+  utloper       DateTime
+  brukt         DateTime?
+  opprettet     DateTime  @default(now())
 }
