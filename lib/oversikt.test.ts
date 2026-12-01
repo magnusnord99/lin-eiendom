@@ -112,6 +112,16 @@ describe("hentProsjektoversikt", () => {
     expect(o.burnupMangler).toBeNull();
   });
 
+  it("trekker kostnadsrammen fra estimert fortjeneste når ingen delprosjekter er budsjettert", async () => {
+    const prisma = await createTestDb();
+    const eiendom = await prisma.bolig.create({
+      data: { tittel: "V", adresse: "V", by: "Ålesund", type: "salg", beskrivelse: "", kjopesum: 3_000_000, estimertVerdiEtterOppussing: 4_500_000, budsjettRamme: 800_000 },
+    });
+    const o = (await hentProsjektoversikt(prisma, eiendom.id))!;
+    expect(o.planlagteKostnader).toBe(0);
+    expect(o.estimertFortjeneste).toBe(700_000);
+  });
+
   it("forklarer hvorfor burn-up mangler når prosjektperioden ikke er satt", async () => {
     const prisma = await createTestDb();
     const eiendom = await prisma.bolig.create({ data: { tittel: "A", adresse: "A", by: "Ålesund", type: "salg", beskrivelse: "" } });

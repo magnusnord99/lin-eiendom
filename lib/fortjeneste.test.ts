@@ -370,3 +370,34 @@ describe("beregnFortjenestefordeling – estimat før salg", () => {
     expect(resultat.fortjeneste).toBe(400_000);
   });
 });
+
+describe("beregnFortjenestefordeling – kostnadsramme uten detaljert budsjett", () => {
+  it("trekker fra kostnadsrammen når ingen delprosjekter er budsjettert", async () => {
+    const prisma = await createTestDb();
+    const eiendom = await prisma.bolig.create({
+      data: { tittel: "V", adresse: "V", by: "Ålesund", type: "salg", beskrivelse: "", kjopesum: 3_000_000, estimertVerdiEtterOppussing: 4_500_000, budsjettRamme: 800_000 },
+    });
+    await prisma.adminUser.create({ data: { brukernavn: "magnus", passord: "x", navn: "Magnus", rolle: "eier" } });
+
+    const resultat = await beregnFortjenestefordeling(prisma, eiendom.id);
+    expect(resultat.beregnet).toBe(true);
+    if (!resultat.beregnet) return;
+    expect(resultat.budsjettert).toBe(800_000);
+    expect(resultat.kostnadsgrunnlag).toBe(800_000);
+    expect(resultat.fortjeneste).toBe(700_000);
+  });
+
+  it("lar det detaljerte budsjettet gå foran kostnadsrammen når det finnes", async () => {
+    const prisma = await createTestDb();
+    const eiendom = await prisma.bolig.create({
+      data: { tittel: "V", adresse: "V", by: "Ålesund", type: "salg", beskrivelse: "", kjopesum: 3_000_000, estimertVerdiEtterOppussing: 4_500_000, budsjettRamme: 800_000 },
+    });
+    await prisma.adminUser.create({ data: { brukernavn: "magnus", passord: "x", navn: "Magnus", rolle: "eier" } });
+    await prisma.delprosjekt.create({ data: { eiendomId: eiendom.id, navn: "Bad", budsjett: 600_000 } });
+
+    const resultat = await beregnFortjenestefordeling(prisma, eiendom.id);
+    if (!resultat.beregnet) throw new Error("ikke beregnet");
+    expect(resultat.kostnadsgrunnlag).toBe(600_000);
+    expect(resultat.fortjeneste).toBe(900_000);
+  });
+});

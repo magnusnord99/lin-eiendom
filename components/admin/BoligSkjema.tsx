@@ -252,7 +252,7 @@ export default function BoligSkjema({ initial }: BoligSkjemaProps) {
           <div>
             <label className={labelKlasse}>Kostnadsramme for oppussing (kr)</label>
             <input type="number" value={form.budsjettRamme} onChange={(e) => oppdater("budsjettRamme", e.target.value)} className={inputKlasse} placeholder="0" />
-            <p className="text-xs text-[var(--muted)] mt-1">Totalrammen det detaljerte budsjettet måles mot.</p>
+            <p className="text-xs text-[var(--muted)] mt-1">Totalrammen det detaljerte budsjettet måles mot. Brukes som kostnad i estimert fortjeneste til delprosjektene er budsjettert.</p>
           </div>
           <div>
             <label className={labelKlasse}>Estimerte arbeidstimer</label>
