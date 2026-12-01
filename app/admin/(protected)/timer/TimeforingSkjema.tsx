@@ -1,0 +1,312 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import type { MinTimeforing, TimeforingGrunnlag } from "@/lib/timeregistrering";
+import { slettTimeregistreringAction } from "@/app/admin/(protected)/boliger/[id]/delprosjekter/actions";
+import { forTimerAction } from "./actions";
+
+// Timeføring med få trykk: hus og prosjekt er forhåndsvalgt fra forrige føring,
+// timer velges med knapper, og dagen er i dag med mindre noe annet velges.
+
+const HURTIGVALG = [1, 2, 3, 4, 5, 6, 7, 8];
+const UVENTET = "Noe gikk galt. Prøv igjen.";
+const timerFormat = new Intl.NumberFormat("nb-NO", { maximumFractionDigits: 2 });
+const ukedag = new Intl.DateTimeFormat("nb-NO", { weekday: "short", timeZone: "UTC" });
+
+function dagFor(iso: string, antall: number): string {
+  return new Date(new Date(`${iso}T00:00:00.000Z`).getTime() - antall * 86_400_000).toISOString().slice(0, 10);
+}
+
+function dagNavn(iso: string, iDag: string): string {
+  if (iso === iDag) return "i dag";
+  if (iso === dagFor(iDag, 1)) return "i går";
+  const [aar, maaned, dag] = iso.split("-");
+  const kort = `${ukedag.format(new Date(`${iso}T00:00:00.000Z`)).replace(".", "")} ${Number(dag)}.${Number(maaned)}.`;
+  return aar === iDag.slice(0, 4) ? kort : `${kort}${aar}`;
+}
+
+const stor = (tekst: string) => tekst.charAt(0).toUpperCase() + tekst.slice(1);
+
+function valgKlasse(valgt: boolean): string {
+  return `px-4 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
+    valgt
+      ? "bg-[var(--primary)] border-[var(--primary)] text-white"
+      : "bg-white border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]"
+  }`;
+}
+
+export default function TimeforingSkjema({
+  grunnlag,
+  iDag,
+  startHus,
+}: {
+  grunnlag: TimeforingGrunnlag;
+  iDag: string;
+  startHus?: string;
+}) {
+  const router = useRouter();
+  const { eiendommer, mine } = grunnlag;
+  const sist: MinTimeforing | null = mine[0] ?? null;
+
+  const [eiendomId, setEiendomId] = useState<number>(
+    () => eiendommer.find((e) => String(e.id) === startHus)?.id ?? eiendommer.find((e) => e.id === sist?.eiendomId)?.id ?? eiendommer[0].id
+  );
+  const eiendom = eiendommer.find((e) => e.id === eiendomId) ?? eiendommer[0];
+  const [delprosjektId, setDelprosjektId] = useState<number | null>(
+    () => eiendom.delprosjekter.find((d) => d.id === sist?.delprosjektId)?.id ?? (eiendom.delprosjekter.length === 1 ? eiendom.delprosjekter[0].id : null)
+  );
+  const delprosjekt = eiendom.delprosjekter.find((d) => d.id === delprosjektId) ?? null;
+  const [timer, setTimer] = useState<number | null>(null);
+  const [dato, setDato] = useState(iDag);
+  const [visDatofelt, setVisDatofelt] = useState(false);
+  const [beskrivelse, setBeskrivelse] = useState("");
+  const [laster, setLaster] = useState(false);
+  const [feil, setFeil] = useState("");
+  const [kvittering, setKvittering] = useState<{ id: number; tekst: string } | null>(null);
+  const [slettendeId, setSlettendeId] = useState<number | null>(null);
+
+  const dager = [0, 1, 2, 3, 4, 5, 6].map((antall) => dagFor(iDag, antall));
+
+  function velgEiendom(id: number) {
+    setEiendomId(id);
+    const ny = eiendommer.find((e) => e.id === id);
+    setDelprosjektId(ny?.delprosjekter.length === 1 ? ny.delprosjekter[0].id : null);
+  }
+
+  function juster(endring: number) {
+    setTimer((naa) => Math.min(24, Math.max(0.5, (naa ?? 0) + endring)));
+  }
+
+  async function forTimer(maal: { delprosjektId: number; navn: string; hus: string }, antallTimer: number, dag: string, tekst: string) {
+    setLaster(true);
+    setFeil("");
+    setKvittering(null);
+    try {
+      const resultat = await forTimerAction({ delprosjektId: maal.delprosjektId, dato: dag, antallTimer, beskrivelse: tekst });
+      if (resultat.ok) {
+        setKvittering({ id: resultat.id, tekst: `Ført ${timerFormat.format(antallTimer)} t på ${maal.navn} (${maal.hus}), ${dagNavn(dag, iDag)}.` });
+        setTimer(null);
+        setBeskrivelse("");
+        setDato(iDag);
+        setVisDatofelt(false);
+        router.refresh();
+      } else {
+        setFeil(resultat.feilmelding);
+      }
+    } catch {
+      setFeil(UVENTET);
+    } finally {
+      setLaster(false);
+    }
+  }
+
+  async function slett(id: number) {
+    setSlettendeId(id);
+    setFeil("");
+    try {
+      const resultat = await slettTimeregistreringAction(id);
+      if (resultat.ok) {
+        if (kvittering?.id === id) setKvittering(null);
+        router.refresh();
+      } else {
+        setFeil(resultat.feilmelding);
+      }
+    } catch {
+      setFeil(UVENTET);
+    } finally {
+      setSlettendeId(null);
+    }
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!delprosjekt) return setFeil("Velg et prosjekt.");
+    if (timer == null) return setFeil("Velg antall timer.");
+    void forTimer({ delprosjektId: delprosjekt.id, navn: delprosjekt.navn, hus: eiendom.tittel }, timer, dato, beskrivelse);
+  }
+
+  const klar = delprosjekt != null && timer != null;
+  const overskrift = "block text-sm font-semibold text-[var(--foreground)] mb-2";
+
+  return (
+    <div className="space-y-6">
+      {kvittering && (
+        <div role="status" className="flex items-center justify-between gap-3 bg-green-50 border border-green-200 text-green-900 rounded-xl px-4 py-3 text-sm">
+          <span>✓ {kvittering.tekst}</span>
+          <button type="button" onClick={() => void slett(kvittering.id)} disabled={slettendeId === kvittering.id} className="font-semibold underline shrink-0 disabled:opacity-50">
+            Angre
+          </button>
+        </div>
+      )}
+
+      {sist && (
+        <button
+          type="button"
+          disabled={laster}
+          onClick={() =>
+            void forTimer({ delprosjektId: sist.delprosjektId, navn: sist.delprosjektNavn, hus: sist.eiendomTittel }, sist.antallTimer, iDag, sist.beskrivelse ?? "")
+          }
+          className="w-full text-left bg-white rounded-xl border border-[var(--border)] px-4 py-3 hover:border-[var(--primary)] transition-colors disabled:opacity-50"
+        >
+          <span className="block text-xs text-[var(--muted)]">Samme som sist, i dag</span>
+          <span className="block text-sm font-semibold text-[var(--foreground)]">
+            {timerFormat.format(sist.antallTimer)} t på {sist.delprosjektNavn}
+            {eiendommer.length > 1 ? ` (${sist.eiendomTittel})` : ""}
+            {sist.beskrivelse ? ` – ${sist.beskrivelse}` : ""}
+          </span>
+        </button>
+      )}
+
+      <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-[var(--border)] p-5 space-y-6">
+        {eiendommer.length > 1 && (
+          <fieldset>
+            <legend className={overskrift}>Hus</legend>
+            <div className="flex flex-wrap gap-2">
+              {eiendommer.map((e) => (
+                <button key={e.id} type="button" aria-pressed={e.id === eiendom.id} onClick={() => velgEiendom(e.id)} className={valgKlasse(e.id === eiendom.id)}>
+                  {e.tittel}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
+
+        <fieldset>
+          <legend className={overskrift}>Prosjekt{eiendommer.length === 1 ? ` på ${eiendom.tittel}` : ""}</legend>
+          <div className="flex flex-wrap gap-2">
+            {eiendom.delprosjekter.map((d) => (
+              <button key={d.id} type="button" aria-pressed={d.id === delprosjektId} onClick={() => setDelprosjektId(d.id)} className={valgKlasse(d.id === delprosjektId)}>
+                {d.navn}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend className={overskrift}>Timer</legend>
+          <div className="grid grid-cols-4 gap-2">
+            {HURTIGVALG.map((antall) => (
+              <button key={antall} type="button" aria-pressed={timer === antall} onClick={() => setTimer(antall)} className={`${valgKlasse(timer === antall)} tabular-nums text-base`}>
+                {antall}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-3 mt-3">
+            <button type="button" onClick={() => juster(-0.5)} aria-label="En halv time mindre" className={`${valgKlasse(false)} w-12`}>
+              −
+            </button>
+            <input
+              aria-label="Antall timer"
+              inputMode="decimal"
+              value={timer == null ? "" : String(timer).replace(".", ",")}
+              onChange={(e) => {
+                const tall = Number(e.target.value.replace(",", "."));
+                setTimer(e.target.value.trim() === "" || !Number.isFinite(tall) ? null : tall);
+              }}
+              placeholder="Annet"
+              className="w-24 px-3 py-2.5 border border-[var(--border)] rounded-lg text-center text-base tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+            />
+            <button type="button" onClick={() => juster(0.5)} aria-label="En halv time mer" className={`${valgKlasse(false)} w-12`}>
+              +
+            </button>
+            <span className="text-sm text-[var(--muted)]">halve timer</span>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend className={overskrift}>Dag</legend>
+          <div className="flex flex-wrap gap-2">
+            {dager.map((dag) => (
+              <button
+                key={dag}
+                type="button"
+                aria-pressed={dato === dag && !visDatofelt}
+                onClick={() => {
+                  setDato(dag);
+                  setVisDatofelt(false);
+                }}
+                className={valgKlasse(dato === dag && !visDatofelt)}
+              >
+                {stor(dagNavn(dag, iDag))}
+              </button>
+            ))}
+            <button type="button" aria-pressed={visDatofelt} onClick={() => setVisDatofelt(true)} className={valgKlasse(visDatofelt)}>
+              Annen dato
+            </button>
+          </div>
+          {visDatofelt && (
+            <input
+              type="date"
+              aria-label="Dato"
+              required
+              value={dato}
+              onChange={(e) => setDato(e.target.value)}
+              className="mt-3 px-3 py-2.5 border border-[var(--border)] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+            />
+          )}
+        </fieldset>
+
+        <div>
+          <label htmlFor="timer-beskrivelse" className={overskrift}>
+            Hva gjorde du? <span className="font-normal text-[var(--muted)]">(valgfritt)</span>
+          </label>
+          <input
+            id="timer-beskrivelse"
+            value={beskrivelse}
+            maxLength={500}
+            onChange={(e) => setBeskrivelse(e.target.value)}
+            placeholder="F.eks. flislegging"
+            className="w-full px-3 py-2.5 border border-[var(--border)] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+          />
+        </div>
+
+        {feil && <p role="alert" className="text-red-600 text-sm">{feil}</p>}
+
+        <button
+          type="submit"
+          disabled={laster || !klar}
+          className="w-full px-4 py-3.5 bg-[var(--primary)] text-white rounded-lg text-base font-semibold hover:bg-[var(--primary-light)] transition-colors disabled:opacity-50"
+        >
+          {laster
+            ? "Lagrer..."
+            : klar
+              ? `Før ${timerFormat.format(timer)} t på ${delprosjekt.navn}, ${dagNavn(dato, iDag)}`
+              : delprosjekt == null
+                ? "Velg prosjekt"
+                : "Velg antall timer"}
+        </button>
+      </form>
+
+      <section className="bg-white rounded-xl border border-[var(--border)] p-5">
+        <div className="flex items-baseline justify-between gap-3 mb-2">
+          <h2 className="font-semibold text-[var(--foreground)]">Dine siste føringer</h2>
+          <p className="text-sm text-[var(--muted)] tabular-nums">Denne uken: {timerFormat.format(grunnlag.timerDenneUken)} t</p>
+        </div>
+        {mine.length === 0 ? (
+          <p className="text-sm text-[var(--muted)]">Du har ikke ført timer ennå.</p>
+        ) : (
+          <ul className="divide-y divide-[var(--border)]">
+            {mine.map((rad) => (
+              <li key={rad.id} className="py-2.5 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-[var(--foreground)]">
+                    <span className="tabular-nums">{timerFormat.format(rad.antallTimer)} t</span> · {rad.delprosjektNavn}
+                    {eiendommer.length > 1 ? ` (${rad.eiendomTittel})` : ""}
+                  </p>
+                  <p className="text-xs text-[var(--muted)] truncate">
+                    {stor(dagNavn(rad.dato, iDag))}
+                    {rad.beskrivelse ? ` – ${rad.beskrivelse}` : ""}
+                  </p>
+                </div>
+                <button type="button" onClick={() => void slett(rad.id)} disabled={slettendeId === rad.id} className="text-sm text-red-600 hover:text-red-700 disabled:opacity-50 shrink-0">
+                  {slettendeId === rad.id ? "Sletter..." : "Slett"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
