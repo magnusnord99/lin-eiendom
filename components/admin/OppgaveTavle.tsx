@@ -53,6 +53,13 @@ const KOLONNE_FARGE: Record<OppgaveStatus, string> = {
   ferdig: "bg-green-600",
 };
 
+// Kortene farges etter kolonnen de ligger i: grå, blå og grønn.
+const KORT_FARGE: Record<OppgaveStatus, string> = {
+  apen: "bg-slate-50 border-slate-200 border-l-slate-400",
+  pagar: "bg-blue-50 border-blue-200 border-l-blue-500",
+  ferdig: "bg-green-50 border-green-200 border-l-green-600",
+};
+
 function formaterDato(iso: string): string {
   const [aar, maaned, dag] = iso.split("-");
   return `${dag}.${maaned}.${aar}`;
@@ -393,9 +400,9 @@ export default function OppgaveTavle({
                       setDrattId(null);
                       setOverKolonne(null);
                     }}
-                    className={`bg-white rounded-lg border border-[var(--border)] p-3 shadow-sm cursor-grab active:cursor-grabbing space-y-2 ${
+                    className={`rounded-lg border border-l-4 p-3 shadow-sm cursor-grab active:cursor-grabbing space-y-2 ${KORT_FARGE[status]} ${
                       drattId === oppgave.id ? "opacity-40" : ""
-                    } ${erForfalt(oppgave) ? "border-l-4 border-l-red-500" : ""}`}
+                    } ${erForfalt(oppgave) ? "!border-l-red-500" : ""}`}
                   >
                     <button
                       type="button"
