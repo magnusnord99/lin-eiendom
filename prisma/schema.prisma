@@ -42,6 +42,8 @@ model Bolig {
   arbeidshendelser Arbeidshendelse[]
   tabeller Tabell[]
   oppgaver Oppgave[]
+  laan Laan[]
+  okonomiposter Okonomipost[]
 }
 
 model Innstilling {
@@ -298,4 +300,40 @@ model OAuthKode {
   utloper       DateTime
   brukt         DateTime?
   opprettet     DateTime  @default(now())
+}
+
+// Et lån på en eiendom. Restgjeld, renter og avdrag regnes ut fra disse feltene
+// (se lib/okonomi.ts); det føres ikke enkeltbetalinger.
+model Laan {
+  id          Int      @id @default(autoincrement())
+  eiendomId   Int
+  eiendom     Bolig    @relation(fields: [eiendomId], references: [id], onDelete: Cascade)
+  navn        String
+  // Opprinnelig lånebeløp i hele kroner.
+  belop       Int
+  // Nominell årsrente i prosent.
+  rente       Float
+  // annuitet | serie | avdragsfri
+  type        String   @default("annuitet")
+  lopetidAar  Int
+  startDato   DateTime
+  // Gebyr per månedlige termin, hele kroner.
+  termingebyr Int      @default(0)
+  opprettet   DateTime @default(now())
+  oppdatert   DateTime @updatedAt
+}
+
+// En fast inntekt (f.eks. leie) eller driftskostnad på en eiendom, per måned eller per år.
+model Okonomipost {
+  id        Int      @id @default(autoincrement())
+  eiendomId Int
+  eiendom   Bolig    @relation(fields: [eiendomId], references: [id], onDelete: Cascade)
+  // inntekt | kostnad
+  type      String
+  navn      String
+  belop     Int
+  // maned | aar
+  per       String   @default("maned")
+  opprettet DateTime @default(now())
+  oppdatert DateTime @updatedAt
 }

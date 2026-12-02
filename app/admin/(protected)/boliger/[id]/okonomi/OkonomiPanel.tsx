@@ -1,0 +1,325 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  LAAN_TYPER, LAAN_TYPE_LABELS, perManed,
+  type LaanInput, type LaanRad, type LaanStatus, type LaanType, type PostInput, type PostPeriode, type PostRad, type PostType,
+} from "@/lib/okonomi";
+import { formatHeleKr, tolkBelop } from "@/lib/penger";
+import { lagreLaanAction, slettLaanAction, lagrePostAction, slettPostAction, type HandlingResultat } from "./actions";
+
+type LaanSkjema = { navn: string; belop: string; rente: string; type: LaanType; lopetidAar: string; startDato: string; termingebyr: string };
+type PostSkjema = { type: PostType; navn: string; belop: string; per: PostPeriode };
+
+const UVENTET = "Noe gikk galt. Prøv igjen.";
+const inputKlasse =
+  "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-white";
+const labelKlasse = "block text-sm font-medium text-[var(--foreground)] mb-1";
+const knappKlasse =
+  "px-4 py-2 bg-[var(--primary)] text-white rounded-md text-sm font-semibold hover:bg-[var(--primary-light)] transition-colors disabled:opacity-50";
+const kr = (verdi: number) => formatHeleKr(Math.round(verdi));
+const prosent = (verdi: number) => `${verdi.toLocaleString("nb-NO", { maximumFractionDigits: 2 })} %`;
+
+function formaterDato(iso: string): string {
+  const [aar, maaned, dag] = iso.split("-");
+  return `${dag}.${maaned}.${aar}`;
+}
+
+function tilLaanInput(skjema: LaanSkjema): LaanInput | string {
+  const belop = tolkBelop(skjema.belop);
+  if (belop == null || !Number.isInteger(belop)) return "Lånebeløpet må være et helt kronebeløp.";
+  const rente = Number(skjema.rente.replace(",", ".").replace("%", "").trim());
+  if (skjema.rente.trim() === "" || !Number.isFinite(rente)) return "Renten må være et tall, f.eks. 5,6.";
+  const lopetidAar = Number(skjema.lopetidAar);
+  if (!Number.isInteger(lopetidAar)) return "Løpetiden må være et helt antall år.";
+  const termingebyr = skjema.termingebyr.trim() === "" ? 0 : tolkBelop(skjema.termingebyr);
+  if (termingebyr == null || !Number.isInteger(termingebyr)) return "Termingebyret må være et helt kronebeløp.";
+  return { navn: skjema.navn, belop, rente, type: skjema.type, lopetidAar, startDato: skjema.startDato, termingebyr };
+}
+
+function tilPostInput(skjema: PostSkjema): PostInput | string {
+  const belop = tolkBelop(skjema.belop);
+  if (belop == null || !Number.isInteger(belop)) return "Beløpet må være et helt kronebeløp.";
+  return { type: skjema.type, navn: skjema.navn, belop, per: skjema.per };
+}
+
+export default function OkonomiPanel({
+  eiendomId,
+  iDag,
+  laan,
+  poster,
+}: {
+  eiendomId: number;
+  iDag: string;
+  laan: Array<LaanRad & { status: LaanStatus }>;
+  poster: PostRad[];
+}) {
+  const router = useRouter();
+  const tomtLaan: LaanSkjema = { navn: "", belop: "", rente: "", type: "annuitet", lopetidAar: "25", startDato: iDag, termingebyr: "" };
+  const tomPost = (type: PostType): PostSkjema => ({ type, navn: "", belop: "", per: "maned" });
+
+  const [laanSkjema, setLaanSkjema] = useState<LaanSkjema>(tomtLaan);
+  const [laanId, setLaanId] = useState<number | null>(null);
+  const [laanFeil, setLaanFeil] = useState("");
+  const [postSkjema, setPostSkjema] = useState<PostSkjema>(tomPost("inntekt"));
+  const [postId, setPostId] = useState<number | null>(null);
+  const [postFeil, setPostFeil] = useState("");
+  const [laster, setLaster] = useState(false);
+
+  async function kjor(handling: () => Promise<HandlingResultat>, settFeil: (feil: string) => void, etter: () => void) {
+    setLaster(true);
+    settFeil("");
+    try {
+      const resultat = await handling();
+      if (resultat.ok) {
+        etter();
+        router.refresh();
+      } else {
+        settFeil(resultat.feilmelding);
+      }
+    } catch {
+      settFeil(UVENTET);
+    } finally {
+      setLaster(false);
+    }
+  }
+
+  function lagreLaan(e: React.FormEvent) {
+    e.preventDefault();
+    const input = tilLaanInput(laanSkjema);
+    if (typeof input === "string") return setLaanFeil(input);
+    void kjor(() => lagreLaanAction(eiendomId, laanId, input), setLaanFeil, () => {
+      setLaanId(null);
+      setLaanSkjema(tomtLaan);
+    });
+  }
+
+  function lagrePost(e: React.FormEvent) {
+    e.preventDefault();
+    const input = tilPostInput(postSkjema);
+    if (typeof input === "string") return setPostFeil(input);
+    void kjor(() => lagrePostAction(eiendomId, postId, input), setPostFeil, () => {
+      setPostId(null);
+      setPostSkjema(tomPost(postSkjema.type));
+    });
+  }
+
+  const inntekter = poster.filter((p) => p.type === "inntekt");
+  const kostnader = poster.filter((p) => p.type === "kostnad");
+
+  function Postliste({ tittel, rader, tom }: { tittel: string; rader: PostRad[]; tom: string }) {
+    return (
+      <div>
+        <div className="flex items-baseline justify-between mb-1">
+          <h3 className="text-sm font-semibold text-[var(--foreground)]">{tittel}</h3>
+          <span className="text-sm tabular-nums text-[var(--muted)]">{kr(rader.reduce((sum, p) => sum + perManed(p), 0))} / mnd</span>
+        </div>
+        {rader.length === 0 ? (
+          <p className="text-sm text-[var(--muted)] py-2">{tom}</p>
+        ) : (
+          <ul className="divide-y divide-[var(--border)]">
+            {rader.map((post) => (
+              <li key={post.id} className={`py-2 flex items-center justify-between gap-3 text-sm ${postId === post.id ? "bg-[var(--surface)] -mx-2 px-2 rounded" : ""}`}>
+                <span className="text-[var(--foreground)] min-w-0 truncate">{post.navn}</span>
+                <span className="flex items-center gap-3 shrink-0">
+                  <span className="tabular-nums">
+                    {kr(post.belop)} {post.per === "aar" ? "/ år" : "/ mnd"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPostId(post.id);
+                      setPostSkjema({ type: post.type, navn: post.navn, belop: String(post.belop), per: post.per });
+                      setPostFeil("");
+                    }}
+                    className="text-[var(--primary)] hover:underline"
+                  >
+                    Endre
+                  </button>
+                  <button
+                    type="button"
+                    disabled={laster}
+                    onClick={() => {
+                      if (window.confirm(`Slette «${post.navn}»?`)) void kjor(() => slettPostAction(eiendomId, post.id), setPostFeil, () => setPostId(null));
+                    }}
+                    className="text-red-600 hover:text-red-700 disabled:opacity-50"
+                  >
+                    Slett
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-8">
+      <section className="bg-white rounded-xl border border-[var(--border)] p-6 space-y-5">
+        <h2 className="font-semibold text-[var(--foreground)]">Lån</h2>
+        {laan.length === 0 ? (
+          <p className="text-sm text-[var(--muted)]">Ingen lån lagt inn på denne boligen.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm whitespace-nowrap">
+              <thead>
+                <tr className="text-left text-xs text-[var(--muted)]">
+                  <th className="py-1.5 pr-4 font-medium">Lån</th>
+                  <th className="py-1.5 px-2 font-medium text-right">Rente</th>
+                  <th className="py-1.5 px-2 font-medium text-right">Restgjeld</th>
+                  <th className="py-1.5 px-2 font-medium text-right">Renter / mnd</th>
+                  <th className="py-1.5 px-2 font-medium text-right">Avdrag / mnd</th>
+                  <th className="py-1.5 px-2 font-medium text-right">Terminbeløp</th>
+                  <th className="py-1.5 pl-2" />
+                </tr>
+              </thead>
+              <tbody>
+                {laan.map((l) => (
+                  <tr key={l.id} className={`border-t border-[var(--border)] ${laanId === l.id ? "bg-[var(--surface)]" : ""}`}>
+                    <td className="py-2 pr-4">
+                      <span className="font-medium text-[var(--foreground)]">{l.navn}</span>
+                      <span className="block text-xs text-[var(--muted)]">
+                        {LAAN_TYPE_LABELS[l.type]} · {kr(l.belop)} over {l.lopetidAar} år fra {formaterDato(l.startDato)}
+                        {l.type !== "avdragsfri" ? ` · ${l.status.terminerBetalt} av ${l.status.terminerTotalt} terminer` : ""}
+                      </span>
+                    </td>
+                    <td className="py-2 px-2 text-right tabular-nums">{prosent(l.rente)}</td>
+                    <td className="py-2 px-2 text-right tabular-nums">{kr(l.status.restgjeld)}</td>
+                    <td className="py-2 px-2 text-right tabular-nums">{kr(l.status.renter)}</td>
+                    <td className="py-2 px-2 text-right tabular-nums">{kr(l.status.avdrag)}</td>
+                    <td className="py-2 px-2 text-right tabular-nums font-semibold">{kr(l.status.terminbelop)}</td>
+                    <td className="py-2 pl-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLaanId(l.id);
+                          setLaanSkjema({
+                            navn: l.navn, belop: String(l.belop), rente: String(l.rente).replace(".", ","), type: l.type,
+                            lopetidAar: String(l.lopetidAar), startDato: l.startDato, termingebyr: l.termingebyr ? String(l.termingebyr) : "",
+                          });
+                          setLaanFeil("");
+                        }}
+                        className="text-[var(--primary)] hover:underline mr-3"
+                      >
+                        Endre
+                      </button>
+                      <button
+                        type="button"
+                        disabled={laster}
+                        onClick={() => {
+                          if (window.confirm(`Slette lånet «${l.navn}»?`)) void kjor(() => slettLaanAction(eiendomId, l.id), setLaanFeil, () => setLaanId(null));
+                        }}
+                        className="text-red-600 hover:text-red-700 disabled:opacity-50"
+                      >
+                        Slett
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <form onSubmit={lagreLaan} className="border-t border-[var(--border)] pt-5 space-y-4">
+          <h3 className="text-sm font-semibold text-[var(--foreground)]">{laanId != null ? "Endre lån" : "Nytt lån"}</h3>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="col-span-2">
+              <label className={labelKlasse} htmlFor="laan-navn">Navn / långiver *</label>
+              <input id="laan-navn" required value={laanSkjema.navn} onChange={(e) => setLaanSkjema({ ...laanSkjema, navn: e.target.value })} className={inputKlasse} placeholder="F.eks. Boliglån Sparebanken" />
+            </div>
+            <div>
+              <label className={labelKlasse} htmlFor="laan-belop">Lånebeløp (kr) *</label>
+              <input id="laan-belop" required inputMode="numeric" value={laanSkjema.belop} onChange={(e) => setLaanSkjema({ ...laanSkjema, belop: e.target.value })} className={inputKlasse} />
+            </div>
+            <div>
+              <label className={labelKlasse} htmlFor="laan-rente">Rente (% per år) *</label>
+              <input id="laan-rente" required inputMode="decimal" value={laanSkjema.rente} onChange={(e) => setLaanSkjema({ ...laanSkjema, rente: e.target.value })} className={inputKlasse} placeholder="F.eks. 5,6" />
+            </div>
+            <div>
+              <label className={labelKlasse} htmlFor="laan-type">Type</label>
+              <select id="laan-type" value={laanSkjema.type} onChange={(e) => setLaanSkjema({ ...laanSkjema, type: e.target.value as LaanType })} className={inputKlasse}>
+                {LAAN_TYPER.map((t) => (
+                  <option key={t} value={t}>{LAAN_TYPE_LABELS[t]}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={labelKlasse} htmlFor="laan-lopetid">Løpetid (år) *</label>
+              <input id="laan-lopetid" required inputMode="numeric" value={laanSkjema.lopetidAar} onChange={(e) => setLaanSkjema({ ...laanSkjema, lopetidAar: e.target.value })} className={inputKlasse} />
+            </div>
+            <div>
+              <label className={labelKlasse} htmlFor="laan-start">Utbetalt dato *</label>
+              <input id="laan-start" type="date" required value={laanSkjema.startDato} onChange={(e) => setLaanSkjema({ ...laanSkjema, startDato: e.target.value })} className={inputKlasse} />
+            </div>
+            <div>
+              <label className={labelKlasse} htmlFor="laan-gebyr">Termingebyr (kr / mnd)</label>
+              <input id="laan-gebyr" inputMode="numeric" value={laanSkjema.termingebyr} onChange={(e) => setLaanSkjema({ ...laanSkjema, termingebyr: e.target.value })} className={inputKlasse} placeholder="0" />
+            </div>
+          </div>
+          {laanFeil && <p role="alert" className="text-red-600 text-sm">{laanFeil}</p>}
+          <div>
+            <button type="submit" disabled={laster} className={knappKlasse}>
+              {laster ? "Lagrer..." : laanId != null ? "Lagre endringer" : "Legg til lån"}
+            </button>
+            {laanId != null && (
+              <button type="button" onClick={() => { setLaanId(null); setLaanSkjema(tomtLaan); setLaanFeil(""); }} className="ml-3 text-sm text-[var(--muted)] hover:text-[var(--foreground)]">
+                Avbryt
+              </button>
+            )}
+          </div>
+        </form>
+      </section>
+
+      <section className="bg-white rounded-xl border border-[var(--border)] p-6 space-y-5">
+        <h2 className="font-semibold text-[var(--foreground)]">Faste inntekter og kostnader</h2>
+        <div className="grid md:grid-cols-2 gap-8">
+          <Postliste tittel="Inntekter" rader={inntekter} tom="Ingen inntekter lagt inn, f.eks. leie." />
+          <Postliste tittel="Driftskostnader" rader={kostnader} tom="Ingen kostnader lagt inn, f.eks. forsikring, kommunale avgifter og strøm." />
+        </div>
+
+        <form onSubmit={lagrePost} className="border-t border-[var(--border)] pt-5 space-y-4">
+          <h3 className="text-sm font-semibold text-[var(--foreground)]">{postId != null ? "Endre post" : "Ny post"}</h3>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div>
+              <label className={labelKlasse} htmlFor="post-type">Type</label>
+              <select id="post-type" value={postSkjema.type} onChange={(e) => setPostSkjema({ ...postSkjema, type: e.target.value as PostType })} className={inputKlasse}>
+                <option value="inntekt">Inntekt</option>
+                <option value="kostnad">Driftskostnad</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelKlasse} htmlFor="post-navn">Hva *</label>
+              <input id="post-navn" required value={postSkjema.navn} onChange={(e) => setPostSkjema({ ...postSkjema, navn: e.target.value })} className={inputKlasse} placeholder={postSkjema.type === "inntekt" ? "F.eks. Leie hybel" : "F.eks. Forsikring"} />
+            </div>
+            <div>
+              <label className={labelKlasse} htmlFor="post-belop">Beløp (kr) *</label>
+              <input id="post-belop" required inputMode="numeric" value={postSkjema.belop} onChange={(e) => setPostSkjema({ ...postSkjema, belop: e.target.value })} className={inputKlasse} />
+            </div>
+            <div>
+              <label className={labelKlasse} htmlFor="post-per">Hvor ofte</label>
+              <select id="post-per" value={postSkjema.per} onChange={(e) => setPostSkjema({ ...postSkjema, per: e.target.value as PostPeriode })} className={inputKlasse}>
+                <option value="maned">Per måned</option>
+                <option value="aar">Per år</option>
+              </select>
+            </div>
+          </div>
+          {postFeil && <p role="alert" className="text-red-600 text-sm">{postFeil}</p>}
+          <div>
+            <button type="submit" disabled={laster} className={knappKlasse}>
+              {laster ? "Lagrer..." : postId != null ? "Lagre endringer" : "Legg til"}
+            </button>
+            {postId != null && (
+              <button type="button" onClick={() => { setPostId(null); setPostSkjema(tomPost(postSkjema.type)); setPostFeil(""); }} className="ml-3 text-sm text-[var(--muted)] hover:text-[var(--foreground)]">
+                Avbryt
+              </button>
+            )}
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+}
