@@ -59,7 +59,6 @@ interface KalenderGridProps {
   anker: string;
   initialVisning: "maned" | "uke";
   gridDatoer: string[];
-  eiere: { id: number; navn: string }[];
   boliger: { id: number; tittel: string }[];
   tilgjengelighet: TilgjengelighetRad[];
   arbeidshendelser: ArbeidshendelseRad[];
@@ -79,6 +78,31 @@ const UKEDAG_NAVN = ["Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn"];
 
 function paletteFarge(brukerId: number): string {
   return PALETT[((brukerId % PALETT.length) + PALETT.length) % PALETT.length];
+}
+
+const SKRAVERT = "repeating-linear-gradient(135deg, transparent 0 5px, rgba(100,116,139,0.18) 5px 7px)";
+
+// Én persons markering som en lesbar etikett: navn og status i klartekst, med
+// personens farge som prikk. Ledig er grønn, ikke ledig er grå og skravert.
+function TilgjengelighetEtikett({ rad, kort = false }: { rad: TilgjengelighetRad; kort?: boolean }) {
+  const ledig = rad.status === "ledig";
+  const tid = rad.fraKl && rad.tilKl ? ` ${rad.fraKl}–${rad.tilKl}` : "";
+  const tekst = `${rad.brukerNavn} ${ledig ? "ledig" : "ikke ledig"}${tid}`;
+  return (
+    <span
+      title={tekst}
+      style={ledig ? undefined : { backgroundImage: SKRAVERT }}
+      className={`flex items-center gap-1 rounded px-1 py-0.5 leading-tight ${kort ? "text-[10px]" : "text-xs"} ${
+        ledig ? "bg-emerald-100 text-emerald-900" : "bg-slate-100 text-slate-600"
+      }`}
+    >
+      <span className="inline-block w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: paletteFarge(rad.brukerId) }} />
+      <span className="truncate">
+        <span className="font-semibold">{rad.brukerNavn}</span> {ledig ? "ledig" : "ikke ledig"}
+        {tid}
+      </span>
+    </span>
+  );
 }
 
 function formaterDatoNorsk(iso: string): string {
@@ -113,7 +137,6 @@ export default function KalenderGrid({
   anker,
   initialVisning,
   gridDatoer,
-  eiere,
   boliger,
   tilgjengelighet,
   arbeidshendelser,
@@ -258,20 +281,11 @@ export default function KalenderGrid({
 
       <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--muted)]">
         <span className="flex items-center gap-1">
-          <span className="inline-block w-2.5 h-2.5 rounded-full bg-[var(--muted)]" /> Ledig (fylt)
+          <span className="inline-block w-3 h-2.5 rounded-sm bg-emerald-200" /> Ledig
         </span>
         <span className="flex items-center gap-1">
-          <span className="inline-block w-2.5 h-2.5 rounded-full border-2 border-[var(--muted)]" /> Ikke ledig (ring)
+          <span className="inline-block w-3 h-2.5 rounded-sm bg-slate-200" style={{ backgroundImage: SKRAVERT }} /> Ikke ledig
         </span>
-        {eiere.map((eier) => (
-          <span key={eier.id} className="flex items-center gap-1">
-            <span
-              className="inline-block w-2.5 h-2.5 rounded-full"
-              style={{ backgroundColor: paletteFarge(eier.id) }}
-            />
-            {eier.navn}
-          </span>
-        ))}
         <span className="flex items-center gap-1">
           <span className="inline-block w-3 h-2.5 rounded-sm bg-slate-300" /> Oppgave planlagt
         </span>
@@ -328,21 +342,9 @@ export default function KalenderGrid({
                   </div>
 
                   {tilgRader.length > 0 && (
-                    <div className="flex flex-wrap gap-0.5">
+                    <div className="flex flex-col gap-0.5">
                       {tilgRader.map((rad) => (
-                        <span
-                          key={rad.id}
-                          title={`${rad.brukerNavn}: ${rad.status === "ledig" ? "Ledig" : "Ikke ledig"}`}
-                          className="inline-block w-2.5 h-2.5 rounded-full"
-                          style={
-                            rad.status === "ledig"
-                              ? { backgroundColor: paletteFarge(rad.brukerId) }
-                              : {
-                                  backgroundColor: "transparent",
-                                  border: `2px solid ${paletteFarge(rad.brukerId)}`,
-                                }
-                          }
-                        />
+                        <TilgjengelighetEtikett key={rad.id} rad={rad} kort />
                       ))}
                     </div>
                   )}
@@ -605,20 +607,9 @@ function DagDetaljer({
             <ul className="divide-y divide-[var(--border)]">
               {tilgjengelighetRader.map((rad) => (
                 <li key={rad.id} className="py-2 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-sm">
-                    <span
-                      className="inline-block w-2.5 h-2.5 rounded-full"
-                      style={
-                        rad.status === "ledig"
-                          ? { backgroundColor: paletteFarge(rad.brukerId) }
-                          : { backgroundColor: "transparent", border: `2px solid ${paletteFarge(rad.brukerId)}` }
-                      }
-                    />
-                    <span className="font-medium text-[var(--foreground)]">{rad.brukerNavn}</span>
-                    <span className="text-[var(--muted)]">
-                      {rad.status === "ledig" ? "Ledig" : "Ikke ledig"} –{" "}
-                      {rad.fraKl && rad.tilKl ? `${rad.fraKl}–${rad.tilKl}` : "hele dagen"}
-                    </span>
+                  <div className="flex items-center gap-2 text-sm min-w-0">
+                    <TilgjengelighetEtikett rad={rad} />
+                    {!(rad.fraKl && rad.tilKl) && <span className="text-[var(--muted)]">hele dagen</span>}
                   </div>
                   {rad.brukerId === naavaerendeBrukerId && (
                     <button
