@@ -17,7 +17,14 @@ import {
 } from "@/lib/budsjett";
 import { opprettDelprosjekt, oppdaterDelprosjekt, DELPROSJEKT_STATUSER, DELPROSJEKT_FEIL } from "@/lib/delprosjekt";
 import { hentUtgifterForEiendom, opprettUtgift, oppdaterUtgift, slettUtgift, UTGIFT_FEIL } from "@/lib/utgift";
-import { hentTimerForEiendom, opprettTimeregistrering, slettTimeregistrering, TIMEREGISTRERING_EIER_FEIL } from "@/lib/timeregistrering";
+import {
+  hentTimerForEiendom,
+  opprettTimeregistrering,
+  slettTimeregistrering,
+  hentTimeforingGrunnlag,
+  losTimeforingMaal,
+  TIMEREGISTRERING_EIER_FEIL,
+} from "@/lib/timeregistrering";
 import {
   hentInnskuddForEiendom,
   beregnEierandeler,
@@ -480,15 +487,61 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
     }
   );
 
+  const osloIDag = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Oslo" }).format(new Date());
+
+  verktoy(
+    "mine_timer",
+    `Viser det ${bruker.navn} trenger for å føre timer: husene og prosjektene det kan føres på (mest brukte først), de siste egne føringene og sum timer denne uken.`,
+    {},
+    {},
+    async () => {
+      const iDag = osloIDag();
+      const grunnlag = await hentTimeforingGrunnlag(prisma, bruker.id, tilDato(iDag));
+      return {
+        iDag,
+        timerDenneUken: grunnlag.timerDenneUken,
+        hus: grunnlag.eiendommer.map((e) => ({ id: e.id, navn: e.tittel, prosjekter: e.delprosjekter.map((d) => d.navn) })),
+        sisteForinger: grunnlag.mine.map((m) => ({ id: m.id, dato: m.dato, timer: m.antallTimer, prosjekt: m.delprosjektNavn, hus: m.eiendomTittel, beskrivelse: m.beskrivelse })),
+      };
+    }
+  );
+
   verktoy(
     "registrer_timer",
-    `Fører arbeidstimer for ${bruker.navn} (den innloggede brukeren) på et delprosjekt. Timer kan ikke føres på vegne av andre.`,
-    { eiendomId: idSkjema, delprosjektId: idSkjema, dato: datoSkjema, timer: z.number().positive().max(24), beskrivelse: z.string().max(500).optional() },
+    `Fører arbeidstimer for ${bruker.navn} (den innloggede brukeren). Bruk dette direkte når brukeren sier f.eks. «før 4 timer på badet i dag»: ` +
+      "oppgi timer og prosjektnavnet slik brukeren sa det. Dato er i dag når den utelates. Hus trengs bare når flere hus har samme prosjekt. " +
+      "Utelates prosjekt, brukes samme hus og prosjekt som forrige føring. Er noe tvetydig, lagres ingenting og svaret lister valgene. " +
+      "Timer kan ikke føres på vegne av andre.",
+    {
+      timer: z.number().positive().max(24).describe("Antall timer, f.eks. 4 eller 2.5"),
+      prosjekt: z.string().max(100).optional().describe("Navn på delprosjektet, f.eks. «Bad» eller «kjøkkenet»"),
+      hus: z.string().max(100).optional().describe("Navn på huset/eiendommen, f.eks. «KJV12»"),
+      dato: datoSkjema.optional().describe("åååå-mm-dd. Utelat for i dag (Oslo-tid)."),
+      beskrivelse: z.string().max(500).optional().describe("Hva som ble gjort"),
+      eiendomId: idSkjema.optional().describe("Alternativ til hus, når id-en er kjent"),
+      delprosjektId: idSkjema.optional().describe("Alternativ til prosjekt, når id-en er kjent"),
+    },
     { skriver: true },
-    async ({ eiendomId, delprosjektId, dato, timer, beskrivelse }) => {
-      await krevDelprosjekt(delprosjektId, eiendomId);
-      const rad = await opprettTimeregistrering(prisma, { delprosjektId, brukerId: bruker.id, dato: tilDato(dato), antallTimer: timer, beskrivelse });
-      return { id: rad.id };
+    async ({ timer, prosjekt, hus, dato, beskrivelse, eiendomId, delprosjektId }) => {
+      const iDag = osloIDag();
+      const grunnlag = await hentTimeforingGrunnlag(prisma, bruker.id, tilDato(iDag));
+      const maal = losTimeforingMaal(grunnlag, {
+        hus: eiendomId != null ? String(eiendomId) : hus,
+        prosjekt: delprosjektId != null ? String(delprosjektId) : prosjekt,
+      });
+      if (!maal.ok) throw new Brukerfeil(maal.feilmelding);
+      if (delprosjektId != null && maal.delprosjekt.id !== delprosjektId) {
+        throw new Brukerfeil(`Delprosjekt ${delprosjektId} finnes ikke${eiendomId != null ? ` på eiendom ${eiendomId}` : ""}. Bruk mine_timer for å se prosjektene.`);
+      }
+      const dag = dato ?? iDag;
+      const rad = await opprettTimeregistrering(prisma, {
+        delprosjektId: maal.delprosjekt.id, brukerId: bruker.id, dato: tilDato(dag), antallTimer: timer, beskrivelse: beskrivelse?.trim() || undefined,
+      });
+      const etter = await hentTimeforingGrunnlag(prisma, bruker.id, tilDato(iDag));
+      return {
+        id: rad.id, fortPaa: bruker.navn, timer, prosjekt: maal.delprosjekt.navn, hus: maal.eiendom.tittel, dato: dag,
+        timerDenneUken: etter.timerDenneUken, angre: `slett_timer med timeregistreringId ${rad.id}`,
+      };
     }
   );
 

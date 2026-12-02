@@ -145,6 +145,27 @@ describe("MCP-verktøy", () => {
     expect(await prisma.timeregistrering.count({ where: { brukerId: magnus.id } })).toBe(1);
     expect((await somMagnus.kall("slett_timer", { timeregistreringId: magnusTimer })).feil).toBe(false);
 
+    // Timer på navn, uten id-er: «4 timer på badet i dag».
+    const kjokkenId = (await somMagnus.kall("opprett_delprosjekt", { eiendomId, navn: "Kjøkken" })).data.id;
+    const iDag = (await somMagnus.kall("hvem_er_jeg")).data.iDag;
+    const paaNavn = (await somMagnus.kall("registrer_timer", { timer: 4, prosjekt: "badet", beskrivelse: " Fuging " })).data;
+    expect(paaNavn).toMatchObject({ fortPaa: "Magnus", timer: 4, prosjekt: "Bad", hus: "A", dato: iDag, timerDenneUken: 4 });
+    expect(await prisma.timeregistrering.findUnique({ where: { id: paaNavn.id } })).toMatchObject({ brukerId: magnus.id, delprosjektId, beskrivelse: "Fuging" });
+    // Uten prosjekt: samme som forrige føring. Med nytt prosjekt og dato: det som er oppgitt.
+    expect((await somMagnus.kall("registrer_timer", { timer: 1.5 })).data).toMatchObject({ prosjekt: "Bad", dato: iDag });
+    expect((await somMagnus.kall("registrer_timer", { timer: 2, prosjekt: "kjøkken", hus: "a", dato: "2026-04-02" })).data).toMatchObject({ prosjekt: "Kjøkken", dato: "2026-04-02" });
+    // Ukjent prosjekt lagrer ingenting og lister valgene.
+    const ukjent = await somMagnus.kall("registrer_timer", { timer: 2, prosjekt: "garasje" });
+    expect(ukjent.feil).toBe(true);
+    expect(ukjent.tekst).toContain("Bad");
+    expect(await prisma.timeregistrering.count({ where: { brukerId: magnus.id } })).toBe(3);
+
+    const mine = (await somMagnus.kall("mine_timer")).data;
+    expect(mine.hus).toEqual([{ id: eiendomId, navn: "A", prosjekter: expect.arrayContaining(["Bad", "Kjøkken"]) }]);
+    expect(mine.sisteForinger.map((f: { timer: number; prosjekt: string }) => [f.timer, f.prosjekt])).toEqual([[2, "Kjøkken"], [1.5, "Bad"], [4, "Bad"]]);
+    expect(mine.timerDenneUken).toBe(5.5);
+    expect(kjokkenId).toBeGreaterThan(0);
+
     await somOskar.kall("sett_tilgjengelighet", { dato: "2026-12-05", status: "ledig", fraKl: "09:00", tilKl: "16:00", gjentaUkerAntall: 2 });
     const kalender = (await somMagnus.kall("hent_kalender", { fra: "2026-12-01", til: "2026-12-31" })).data;
     expect(kalender.tilgjengelighet.map((t: { dato: string; person: string; erMin: boolean }) => [t.dato, t.person, t.erMin])).toEqual([
