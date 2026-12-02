@@ -41,6 +41,7 @@ describe("OppgaveTavle", () => {
     expect(html).toContain("Fremdrift per hus");
     expect(html).toContain("1 av 3 ferdig · 1 pågår");
     expect(html).toContain("1 forfalt");
+    for (const farge of ["bg-slate-50", "bg-blue-50", "bg-green-50", "!border-l-red-500"]) expect(html).toContain(farge);
     expect(html).toContain("Start 28.12.2025");
     expect(html).toContain("Forfalt 01.01.2026");
     for (const tittel of ["Flislegge", "Fuge", "Montere benk", "Male stue"]) expect(html).toContain(tittel);
