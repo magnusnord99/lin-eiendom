@@ -96,9 +96,13 @@ export default async function AdminDashboard() {
         </div>
         <div className="divide-y divide-[var(--border)]">
           {sisteeBoliger.map((bolig) => (
-            <div key={bolig.id} className="flex items-center justify-between px-6 py-4">
+            <Link
+              key={bolig.id}
+              href={`/admin/boliger/${bolig.id}/oversikt`}
+              className="group flex items-center justify-between px-6 py-4 hover:bg-[var(--surface)] transition-colors"
+            >
               <div>
-                <p className="font-medium text-sm text-[var(--foreground)]">{bolig.tittel}</p>
+                <p className="font-medium text-sm text-[var(--foreground)] group-hover:underline">{bolig.tittel}</p>
                 <p className="text-xs text-[var(--muted)]">{bolig.adresse}, {bolig.by}</p>
               </div>
               <div className="flex items-center gap-3">
@@ -114,14 +118,9 @@ export default async function AdminDashboard() {
                 }`}>
                   {statusLabel(bolig.status)}
                 </span>
-                <Link
-                  href={`/admin/boliger/${bolig.id}`}
-                  className="text-[var(--primary)] text-xs hover:underline"
-                >
-                  Rediger
-                </Link>
+                <span aria-hidden className="text-[var(--muted)] group-hover:text-[var(--primary)]">→</span>
               </div>
-            </div>
+            </Link>
           ))}
           {sisteeBoliger.length === 0 && (
             <div className="px-6 py-10 text-center text-[var(--muted)] text-sm">
@@ -145,13 +144,12 @@ export default async function AdminDashboard() {
         </div>
         <div className="divide-y divide-[var(--border)]">
           {eiendomOversikt.map((eiendom) => (
-            <div key={eiendom.id} className="flex items-center justify-between px-6 py-4">
-              <Link
-                href={`/admin/boliger/${eiendom.id}/oversikt`}
-                className="font-medium text-sm text-[var(--foreground)] hover:underline"
-              >
-                {eiendom.tittel}
-              </Link>
+            <Link
+              key={eiendom.id}
+              href={`/admin/boliger/${eiendom.id}/oversikt`}
+              className="group flex items-center justify-between px-6 py-4 hover:bg-[var(--surface)] transition-colors"
+            >
+              <span className="font-medium text-sm text-[var(--foreground)] group-hover:underline">{eiendom.tittel}</span>
               <div className="flex gap-6 text-sm text-[var(--foreground)]">
                 <p className="w-28 text-right">{nok.format(eiendom.totalUtgift)} kr</p>
                 <p className="w-28 text-right text-xs text-[var(--muted)]">
@@ -167,7 +165,7 @@ export default async function AdminDashboard() {
                   )}
                 </p>
               </div>
-            </div>
+            </Link>
           ))}
           {eiendomOversikt.length === 0 && (
             <div className="px-6 py-10 text-center text-[var(--muted)] text-sm">
