@@ -35,6 +35,23 @@ export function validerKlStartSlutt(fraKl?: string, tilKl?: string): string | nu
 }
 
 export const MAKS_GJENTAKELSER = 26;
+// Lengste sammenhengende periode som kan føres på én gang.
+export const MAKS_DAGER_I_PERIODE = 92;
+export const PERIODE_OG_GJENTAKELSE_FEIL = "Velg enten flere dager på rad eller ukentlig gjentakelse, ikke begge.";
+
+// Alle datoene fra og med `fra` til og med `til` (UTC-midnatt).
+export function dagerIPeriode(fra: Date, til: Date): Date[] {
+  const dager: Date[] = [];
+  for (let tid = fra.getTime(); tid <= til.getTime(); tid += 86_400_000) dager.push(new Date(tid));
+  return dager;
+}
+
+// Norsk feilmelding, eller null når perioden er gyldig.
+export function validerPeriode(fra: Date, til: Date): string | null {
+  if (til.getTime() < fra.getTime()) return "Til-datoen kan ikke være før fra-datoen.";
+  if (dagerIPeriode(fra, til).length > MAKS_DAGER_I_PERIODE) return `En periode kan være høyst ${MAKS_DAGER_I_PERIODE} dager.`;
+  return null;
+}
 
 export async function settTilgjengelighet(
   prisma: PrismaClient,
@@ -45,9 +62,30 @@ export async function settTilgjengelighet(
     fraKl?: string;
     tilKl?: string;
     gjentaUkerAntall?: number;
+    // Siste dag i en sammenhengende periode som starter på `dato`.
+    tilOgMed?: Date;
   }
 ): Promise<Tilgjengelighet[]> {
   const antall = input.gjentaUkerAntall ?? 1;
+
+  if (input.tilOgMed && input.tilOgMed.getTime() > input.dato.getTime()) {
+    if (antall > 1) throw new Error(PERIODE_OG_GJENTAKELSE_FEIL);
+    const feil = validerPeriode(input.dato, input.tilOgMed);
+    if (feil) throw new Error(feil);
+
+    // Samme felles id som ved ukentlig gjentakelse: dagene hører sammen.
+    const gjentakelseId = crypto.randomUUID();
+    const felt = { status: input.status, fraKl: input.fraKl ?? null, tilKl: input.tilKl ?? null, gjentakelseId };
+    return prisma.$transaction(
+      dagerIPeriode(input.dato, input.tilOgMed).map((dato) =>
+        prisma.tilgjengelighet.upsert({
+          where: { brukerId_dato: { brukerId: input.brukerId, dato } },
+          create: { brukerId: input.brukerId, dato, ...felt },
+          update: felt,
+        })
+      )
+    );
+  }
 
   if (antall <= 1) {
     const rad = await prisma.tilgjengelighet.upsert({
@@ -145,6 +183,14 @@ export function tellLedigePerDag(rader: Array<{ dato: string; status: string }>)
     }
     return teller;
   }, {});
+}
+
+// Fjerner brukerens egne markeringer i en periode (begge datoer med). Returnerer antall fjernet.
+export async function slettTilgjengelighetIPeriode(prisma: PrismaClient, brukerId: number, fra: Date, til: Date): Promise<number> {
+  const feil = validerPeriode(fra, til);
+  if (feil) throw new Error(feil);
+  const resultat = await prisma.tilgjengelighet.deleteMany({ where: { brukerId, dato: { gte: fra, lte: til } } });
+  return resultat.count;
 }
 
 export async function slettTilgjengelighet(prisma: PrismaClient, id: number, brukerId: number): Promise<void> {

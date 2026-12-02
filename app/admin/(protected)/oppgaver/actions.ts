@@ -33,6 +33,7 @@ async function validerMotDatabase(
     ansvarligIder: raa.ansvarligIder,
     estimerteTimer: raa.estimerteTimer ?? null,
     estimertKostnad: raa.estimertKostnad ?? null,
+    start: raa.start || null,
     frist: raa.frist || null,
     status: raa.status,
   };

@@ -26,7 +26,9 @@ export type OppgaveInput = {
   ansvarligIder: number[];
   estimerteTimer: number | null;
   estimertKostnad: number | null;
-  // åååå-mm-dd eller null
+  // Planlagt start, åååå-mm-dd eller null. Utelatt betyr ingen start.
+  start?: string | null;
+  // Planlagt ferdig, åååå-mm-dd eller null
   frist: string | null;
   status: OppgaveStatus;
 };
@@ -61,7 +63,9 @@ export function validerOppgave(input: OppgaveInput): string | null {
   ) {
     return "Estimert kostnad må være et heltall på 0 eller mer.";
   }
+  if (input.start != null && tilDato(input.start) == null) return "Ugyldig dato.";
   if (input.frist != null && tilDato(input.frist) == null) return "Ugyldig dato.";
+  if (input.start != null && input.frist != null && input.start > input.frist) return "Start kan ikke være etter ferdig.";
   if (!erGyldigOppgaveStatus(input.status)) return "Ugyldig status.";
   return null;
 }
@@ -77,6 +81,7 @@ export type OppgaveVisning = {
   ansvarlige: Array<{ id: number; navn: string }>;
   estimerteTimer: number | null;
   estimertKostnad: number | null;
+  start: Date | null;
   frist: Date | null;
   status: OppgaveStatus;
   ferdigDato: Date | null;
@@ -114,6 +119,7 @@ export async function hentOppgaver(prisma: PrismaClient, eiendomId?: number): Pr
       .sort((a, b) => a.navn.localeCompare(b.navn, "nb-NO")),
     estimerteTimer: rad.estimerteTimer,
     estimertKostnad: rad.estimertKostnad,
+    start: rad.start,
     frist: rad.frist,
     status: (erGyldigOppgaveStatus(rad.status) ? rad.status : "apen") as OppgaveStatus,
     ferdigDato: rad.ferdigDato,
@@ -141,6 +147,7 @@ function felter(input: OppgaveInput, forrige: { status: string; ferdigDato: Date
     delprosjektId: input.delprosjektId,
     estimerteTimer: input.estimerteTimer,
     estimertKostnad: input.estimertKostnad,
+    start: input.start ? tilDato(input.start) : null,
     frist: input.frist ? tilDato(input.frist) : null,
     status: input.status,
     ferdigDato,
@@ -224,11 +231,15 @@ export function summerGjenstaaendePer(
 }
 
 // Oppgaven slik tavla og lista i nettleseren får den: frist som åååå-mm-dd.
-export type OppgaveKort = Omit<OppgaveVisning, "frist" | "ferdigDato"> & { frist: string | null };
+export type OppgaveKort = Omit<OppgaveVisning, "start" | "frist" | "ferdigDato"> & { start: string | null; frist: string | null };
 
 export function tilOppgaveKort(oppgave: OppgaveVisning): OppgaveKort {
-  const { frist, ...resten } = oppgave;
-  const kort: OppgaveKort & { ferdigDato?: Date | null } = { ...resten, frist: frist?.toISOString().slice(0, 10) ?? null };
+  const { start, frist, ...resten } = oppgave;
+  const kort: OppgaveKort & { ferdigDato?: Date | null } = {
+    ...resten,
+    start: start?.toISOString().slice(0, 10) ?? null,
+    frist: frist?.toISOString().slice(0, 10) ?? null,
+  };
   delete kort.ferdigDato;
   return kort;
 }
@@ -241,4 +252,30 @@ export function tellFremdrift(oppgaver: Array<{ status: OppgaveStatus }>): Fremd
   for (const oppgave of oppgaver) antall[oppgave.status] += 1;
   const totalt = oppgaver.length;
   return { totalt, ...antall, prosent: totalt === 0 ? 0 : Math.round((antall.ferdig / totalt) * 100) };
+}
+
+// Dagene en uferdig oppgave skal vises på i kalenderen (åååå-mm-dd, begge med).
+// Med start og ferdig dekker den hele perioden. En oppgave som pågår uten ferdigdato
+// vises frem til i dag, og en som pågår helt uten datoer vises på dagen i dag.
+// Ferdige oppgaver og ikke påbegynte oppgaver uten datoer vises ikke.
+export function oppgavePeriode(
+  oppgave: { status: OppgaveStatus; start: string | null; frist: string | null },
+  iDag: string
+): { fra: string; til: string } | null {
+  if (oppgave.status === "ferdig") return null;
+  const { start, frist } = oppgave;
+  if (start && frist) return { fra: start, til: frist };
+  if (frist) return { fra: frist, til: frist };
+  if (oppgave.status === "pagar") {
+    const fra = start ?? iDag;
+    return { fra, til: fra > iDag ? fra : iDag };
+  }
+  return start ? { fra: start, til: start } : null;
+}
+
+// Uferdige oppgaver på alle hus som kan ha en dag i kalenderen, i samme rekkefølge
+// som ellers. Selve dagene regnes ut med `oppgavePeriode`.
+export async function hentOppgaverForKalender(prisma: PrismaClient): Promise<OppgaveVisning[]> {
+  const oppgaver = await hentOppgaver(prisma);
+  return oppgaver.filter((o) => o.status !== "ferdig" && (o.start != null || o.frist != null || o.status === "pagar"));
 }

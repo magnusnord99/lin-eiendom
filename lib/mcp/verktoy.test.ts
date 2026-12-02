@@ -166,6 +166,22 @@ describe("MCP-verktøy", () => {
     expect(mine.timerDenneUken).toBe(5.5);
     expect(kjokkenId).toBeGreaterThan(0);
 
+    // Flere dager på rad, og fjerning av en periode.
+    expect((await somOskar.kall("sett_tilgjengelighet", { dato: "2027-07-01", tilOgMed: "2027-07-04", status: "ikke_ledig" })).data).toEqual({ antallDager: 4 });
+    expect((await somOskar.kall("sett_tilgjengelighet", { dato: "2027-07-01", tilOgMed: "2027-07-04", status: "ledig", gjentaUkerAntall: 2 })).feil).toBe(true);
+    expect((await somMagnus.kall("fjern_tilgjengelighet_periode", { fra: "2027-07-01", til: "2027-07-04" })).data).toEqual({ antallFjernet: 0 });
+    expect((await somOskar.kall("fjern_tilgjengelighet_periode", { fra: "2027-07-02", til: "2027-07-10" })).data).toEqual({ antallFjernet: 3 });
+
+    // Oppgaver med start og ferdig vises i kalenderen.
+    const planlagt = (await somMagnus.kall("opprett_oppgave", { eiendomId, tittel: "Male", start: "2027-07-05", frist: "2027-07-08" })).data.id;
+    expect((await somMagnus.kall("opprett_oppgave", { eiendomId, tittel: "Feil", start: "2027-07-09", frist: "2027-07-08" })).feil).toBe(true);
+    await somMagnus.kall("oppdater_oppgave", { eiendomId, oppgaveId: planlagt, status: "pagar" });
+    expect((await somMagnus.kall("list_oppgaver", { eiendomId })).data).toEqual([expect.objectContaining({ id: planlagt, start: "2027-07-05", frist: "2027-07-08", status: "pagar" })]);
+    const juli = (await somMagnus.kall("hent_kalender", { fra: "2027-07-01", til: "2027-07-31" })).data;
+    expect(juli.oppgaver).toEqual([expect.objectContaining({ tittel: "Male", visesFra: "2027-07-05", visesTil: "2027-07-08" })]);
+    expect(juli.tilgjengelighet.map((t: { dato: string }) => t.dato)).toEqual(["2027-07-01"]);
+    await somMagnus.kall("slett_oppgave", { eiendomId, oppgaveId: planlagt });
+
     await somOskar.kall("sett_tilgjengelighet", { dato: "2026-12-05", status: "ledig", fraKl: "09:00", tilKl: "16:00", gjentaUkerAntall: 2 });
     const kalender = (await somMagnus.kall("hent_kalender", { fra: "2026-12-01", til: "2026-12-31" })).data;
     expect(kalender.tilgjengelighet.map((t: { dato: string; person: string; erMin: boolean }) => [t.dato, t.person, t.erMin])).toEqual([

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   settTilgjengelighetAction,
+  fjernTilgjengelighetAction,
   slettTilgjengelighetAction,
   opprettArbeidshendelseAction,
   slettArbeidshendelseAction,
@@ -33,6 +34,27 @@ interface ArbeidshendelseRad {
   tilKl: string | null;
 }
 
+// En uferdig oppgave og dagene (fra–til, begge med) den vises på.
+export interface KalenderOppgave {
+  id: number;
+  tittel: string;
+  eiendomId: number;
+  eiendomTittel: string;
+  delprosjektNavn: string | null;
+  status: "apen" | "pagar" | "ferdig";
+  start: string | null;
+  frist: string | null;
+  fra: string;
+  til: string;
+  forfalt: boolean;
+  ansvarlige: string[];
+}
+
+function oppgaveFarge(oppgave: KalenderOppgave): string {
+  if (oppgave.forfalt) return "bg-red-100 text-red-800";
+  return oppgave.status === "pagar" ? "bg-blue-100 text-blue-800" : "bg-slate-200 text-slate-800";
+}
+
 interface KalenderGridProps {
   anker: string;
   initialVisning: "maned" | "uke";
@@ -41,11 +63,13 @@ interface KalenderGridProps {
   boliger: { id: number; tittel: string }[];
   tilgjengelighet: TilgjengelighetRad[];
   arbeidshendelser: ArbeidshendelseRad[];
+  oppgaver?: KalenderOppgave[];
   ledigTelling: Record<string, number>;
   naavaerendeBrukerId: number | null;
 }
 
 const MAKS_GJENTAKELSER = 26;
+const INGEN_OPPGAVER: KalenderOppgave[] = [];
 
 // Fixed, deterministic palette — color is `brukerId % PALETT.length`, no new
 // model field needed to track a color per owner.
@@ -93,6 +117,7 @@ export default function KalenderGrid({
   boliger,
   tilgjengelighet,
   arbeidshendelser,
+  oppgaver = INGEN_OPPGAVER,
   ledigTelling,
   naavaerendeBrukerId,
 }: KalenderGridProps) {
@@ -126,6 +151,15 @@ export default function KalenderGrid({
     }
     return map;
   }, [arbeidshendelser]);
+
+  const oppgaverPerDag = useMemo(() => {
+    const map = new Map<string, KalenderOppgave[]>();
+    for (const dato of gridDatoer) {
+      const liste = oppgaver.filter((o) => o.fra <= dato && dato <= o.til);
+      if (liste.length > 0) map.set(dato, liste);
+    }
+    return map;
+  }, [oppgaver, gridDatoer]);
 
   // The padded grid is always chunked into whole Monday-start weeks, so slicing
   // it into groups of 7 and picking the chunk containing the anchor gives the
@@ -238,6 +272,15 @@ export default function KalenderGrid({
             {eier.navn}
           </span>
         ))}
+        <span className="flex items-center gap-1">
+          <span className="inline-block w-3 h-2.5 rounded-sm bg-slate-300" /> Oppgave planlagt
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="inline-block w-3 h-2.5 rounded-sm bg-blue-300" /> Oppgave pågår
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="inline-block w-3 h-2.5 rounded-sm bg-red-300" /> Over ferdigdato
+        </span>
       </div>
 
       <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
@@ -259,6 +302,7 @@ export default function KalenderGrid({
               const erMaksOverlapp = maksTelling > 0 && antallLedig === maksTelling;
               const tilgRader = tilgjengelighetPerDag.get(dato) ?? [];
               const hendelser = arbeidshendelserPerDag.get(dato) ?? [];
+              const dagensOppgaver = oppgaverPerDag.get(dato) ?? [];
               const dag = Number(dato.slice(8, 10));
 
               return (
@@ -319,6 +363,24 @@ export default function KalenderGrid({
                       )}
                     </div>
                   )}
+
+                  {dagensOppgaver.length > 0 && (
+                    <div className="flex flex-col gap-0.5">
+                      {dagensOppgaver.slice(0, 3).map((o) => (
+                        <span
+                          key={o.id}
+                          className={`text-[10px] px-1 py-0.5 rounded truncate ${oppgaveFarge(o)}`}
+                          title={`${o.tittel} – ${o.eiendomTittel}`}
+                        >
+                          {o.frist === dato ? "✓ " : ""}
+                          {o.tittel}
+                        </span>
+                      ))}
+                      {dagensOppgaver.length > 3 && (
+                        <span className="text-[10px] text-[var(--muted)]">+{dagensOppgaver.length - 3} oppgaver</span>
+                      )}
+                    </div>
+                  )}
                 </button>
               );
             })}
@@ -334,6 +396,7 @@ export default function KalenderGrid({
           boliger={boliger}
           tilgjengelighetRader={tilgjengelighetPerDag.get(valgtDato) ?? []}
           arbeidshendelseRader={arbeidshendelserPerDag.get(valgtDato) ?? []}
+          oppgaveRader={oppgaverPerDag.get(valgtDato) ?? INGEN_OPPGAVER}
           naavaerendeBrukerId={naavaerendeBrukerId}
           router={router}
         />
@@ -348,6 +411,7 @@ interface DagDetaljerProps {
   boliger: { id: number; tittel: string }[];
   tilgjengelighetRader: TilgjengelighetRad[];
   arbeidshendelseRader: ArbeidshendelseRad[];
+  oppgaveRader: KalenderOppgave[];
   naavaerendeBrukerId: number | null;
   router: ReturnType<typeof useRouter>;
 }
@@ -358,10 +422,13 @@ function DagDetaljer({
   boliger,
   tilgjengelighetRader,
   arbeidshendelseRader,
+  oppgaveRader,
   naavaerendeBrukerId,
   router,
 }: DagDetaljerProps) {
-  const [status, setStatus] = useState<TilgjengelighetStatus>("ledig");
+  // "fjern" er ikke en status som lagres: den fjerner egne markeringer i perioden.
+  const [status, setStatus] = useState<TilgjengelighetStatus | "fjern">("ledig");
+  const [tilOgMed, setTilOgMed] = useState(dato);
   const [fraKl, setFraKl] = useState("");
   const [tilKl, setTilKl] = useState("");
   const [gjentaUker, setGjentaUker] = useState("");
@@ -388,13 +455,18 @@ function DagDetaljer({
     setTilgFeil("");
 
     try {
-      const resultat = await settTilgjengelighetAction({
-        dato,
-        status,
-        fraKl: fraKl || undefined,
-        tilKl: tilKl || undefined,
-        gjentaUkerAntall: gjentaUker ? Number(gjentaUker) : undefined,
-      });
+      const flereDager = tilOgMed !== "" && tilOgMed !== dato;
+      const resultat =
+        status === "fjern"
+          ? await fjernTilgjengelighetAction({ dato, tilOgMed: flereDager ? tilOgMed : undefined })
+          : await settTilgjengelighetAction({
+              dato,
+              status,
+              fraKl: fraKl || undefined,
+              tilKl: tilKl || undefined,
+              gjentaUkerAntall: !flereDager && gjentaUker ? Number(gjentaUker) : undefined,
+              tilOgMed: flereDager ? tilOgMed : undefined,
+            });
 
       if (!resultat.ok) {
         setTilgFeil(resultat.feilmelding);
@@ -404,6 +476,7 @@ function DagDetaljer({
       setFraKl("");
       setTilKl("");
       setGjentaUker("");
+      setTilOgMed(dato);
       router.refresh();
     } catch {
       setTilgFeil("Noe gikk galt. Prøv igjen.");
@@ -497,6 +570,31 @@ function DagDetaljer({
         </button>
       </div>
 
+      {oppgaveRader.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold text-[var(--foreground)]">Oppgaver</h3>
+          <ul className="divide-y divide-[var(--border)]">
+            {oppgaveRader.map((o) => (
+              <li key={o.id} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                <span className={`text-xs px-2 py-0.5 rounded-full ${oppgaveFarge(o)}`}>
+                  {o.forfalt ? "Over ferdigdato" : o.status === "pagar" ? "Pågår" : "Planlagt"}
+                </span>
+                <Link href={`/admin/boliger/${o.eiendomId}/oppgaver`} className="font-medium text-[var(--foreground)] hover:text-[var(--primary)]">
+                  {o.tittel}
+                </Link>
+                <span className="text-[var(--muted)]">
+                  {o.eiendomTittel}
+                  {o.delprosjektNavn ? ` · ${o.delprosjektNavn}` : ""}
+                  {o.start ? ` · Start ${formaterDatoNorsk(o.start)}` : ""}
+                  {o.frist ? ` · Ferdig ${formaterDatoNorsk(o.frist)}` : ""}
+                  {o.ansvarlige.length > 0 ? ` · ${o.ansvarlige.join(", ")}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="grid md:grid-cols-2 gap-8">
         <div className="space-y-4">
           <h3 className="text-sm font-semibold text-[var(--foreground)]">Tilgjengelighet</h3>
@@ -557,36 +655,62 @@ function DagDetaljer({
                 />
                 Ikke ledig
               </label>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className={labelKlasse}>Fra kl.</label>
-                <input type="time" value={fraKl} onChange={(e) => setFraKl(e.target.value)} className={inputKlasse} />
-              </div>
-              <div>
-                <label className={labelKlasse}>Til kl.</label>
-                <input type="time" value={tilKl} onChange={(e) => setTilKl(e.target.value)} className={inputKlasse} />
-              </div>
+              <label className="flex items-center gap-1.5 text-sm">
+                <input type="radio" name="status" checked={status === "fjern"} onChange={() => setStatus("fjern")} />
+                Fjern markering
+              </label>
             </div>
             <div>
-              <label className={labelKlasse}>Gjenta ukentlig i N uker</label>
+              <label className={labelKlasse} htmlFor="tilg-til-og-med">
+                Til og med <span className="font-normal text-[var(--muted)]">(flere dager på rad)</span>
+              </label>
               <input
-                type="number"
-                min="1"
-                max={MAKS_GJENTAKELSER}
-                value={gjentaUker}
-                onChange={(e) => setGjentaUker(e.target.value)}
+                id="tilg-til-og-med"
+                type="date"
+                min={dato}
+                value={tilOgMed}
+                onChange={(e) => setTilOgMed(e.target.value)}
                 className={inputKlasse}
-                placeholder="Valgfritt (maks 26)"
               />
+              <p className="text-xs text-[var(--muted)] mt-1">
+                {tilOgMed && tilOgMed !== dato
+                  ? `Gjelder ${formaterDatoNorsk(dato)}–${formaterDatoNorsk(tilOgMed)}.`
+                  : "Gjelder bare denne dagen. Velg en senere dato for å føre en hel periode."}
+              </p>
             </div>
+            {status !== "fjern" && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className={labelKlasse}>Fra kl.</label>
+                  <input type="time" value={fraKl} onChange={(e) => setFraKl(e.target.value)} className={inputKlasse} />
+                </div>
+                <div>
+                  <label className={labelKlasse}>Til kl.</label>
+                  <input type="time" value={tilKl} onChange={(e) => setTilKl(e.target.value)} className={inputKlasse} />
+                </div>
+              </div>
+            )}
+            {status !== "fjern" && (!tilOgMed || tilOgMed === dato) && (
+              <div>
+                <label className={labelKlasse}>Gjenta ukentlig i N uker</label>
+                <input
+                  type="number"
+                  min="1"
+                  max={MAKS_GJENTAKELSER}
+                  value={gjentaUker}
+                  onChange={(e) => setGjentaUker(e.target.value)}
+                  className={inputKlasse}
+                  placeholder="Valgfritt (maks 26)"
+                />
+              </div>
+            )}
             {tilgFeil && <p className="text-red-600 text-sm">{tilgFeil}</p>}
             <button
               type="submit"
               disabled={tilgLaster}
               className="px-4 py-2 bg-[var(--primary)] text-white rounded-md text-sm font-semibold hover:bg-[var(--primary-light)] transition-colors disabled:opacity-50"
             >
-              {tilgLaster ? "Lagrer..." : "Registrer"}
+              {tilgLaster ? "Lagrer..." : status === "fjern" ? "Fjern" : "Registrer"}
             </button>
           </form>
         </div>

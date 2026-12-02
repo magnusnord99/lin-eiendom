@@ -33,6 +33,7 @@ import {
 } from "@/lib/arbeidshendelse";
 import {
   settTilgjengelighetAction,
+  fjernTilgjengelighetAction,
   slettTilgjengelighetAction,
   opprettArbeidshendelseAction,
   slettArbeidshendelseAction,
@@ -268,5 +269,56 @@ describe("slettArbeidshendelseAction med innlogget sesjon", () => {
 
     const resultat = await slettArbeidshendelseAction(999999);
     expect(resultat).toEqual({ ok: false, feilmelding: ARBEIDSHENDELSE_FEIL });
+  });
+});
+
+describe("tilgjengelighet over flere dager", () => {
+  const dag = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+  const mine = async (brukerId: number) =>
+    (await prisma.tilgjengelighet.findMany({ where: { brukerId }, orderBy: { dato: "asc" } })).map((r) => [r.dato.toISOString().slice(0, 10), r.status]);
+
+  it("markerer hver dag i perioden, også over et månedsskifte, og overskriver det som sto der", async () => {
+    const bruker = await opprettBruker();
+    medSesjon(bruker.id);
+    await settTilgjengelighetAction({ dato: "2027-01-31", status: "ledig" });
+
+    medSesjon(bruker.id);
+    expect(await settTilgjengelighetAction({ dato: "2027-01-30", tilOgMed: "2027-02-02", status: "ikke_ledig" })).toEqual({ ok: true, data: null });
+    expect(await mine(bruker.id)).toEqual([
+      ["2027-01-30", "ikke_ledig"], ["2027-01-31", "ikke_ledig"], ["2027-02-01", "ikke_ledig"], ["2027-02-02", "ikke_ledig"],
+    ]);
+  });
+
+  it("avviser til-dato før fra-dato, for lang periode og kombinasjon med ukentlig gjentakelse", async () => {
+    const bruker = await opprettBruker();
+    medSesjon(bruker.id);
+    expect((await settTilgjengelighetAction({ dato: "2027-03-10", tilOgMed: "2027-03-09", status: "ledig" })).ok).toBe(false);
+    medSesjon(bruker.id);
+    expect((await settTilgjengelighetAction({ dato: "2027-03-10", tilOgMed: "2027-07-10", status: "ledig" })).ok).toBe(false);
+    medSesjon(bruker.id);
+    expect((await settTilgjengelighetAction({ dato: "2027-03-10", tilOgMed: "2027-03-12", status: "ledig", gjentaUkerAntall: 3 })).ok).toBe(false);
+    medSesjon(bruker.id);
+    expect((await settTilgjengelighetAction({ dato: "2027-03-10", tilOgMed: "2027-02-30", status: "ledig" })).ok).toBe(false);
+    expect(await mine(bruker.id)).toEqual([]);
+  });
+
+  it("fjerner bare egne markeringer i perioden", async () => {
+    const bruker = await opprettBruker();
+    const annen = await opprettBruker();
+    await settTilgjengelighet(prisma, { brukerId: bruker.id, dato: dag("2027-04-01"), tilOgMed: dag("2027-04-05"), status: "ledig" });
+    await settTilgjengelighet(prisma, { brukerId: annen.id, dato: dag("2027-04-02"), status: "ledig" });
+
+    medSesjon(bruker.id);
+    expect(await fjernTilgjengelighetAction({ dato: "2027-04-02", tilOgMed: "2027-04-04" })).toEqual({ ok: true, data: { antall: 3 } });
+    expect(await mine(bruker.id)).toEqual([["2027-04-01", "ledig"], ["2027-04-05", "ledig"]]);
+    expect(await mine(annen.id)).toEqual([["2027-04-02", "ledig"]]);
+
+    medSesjon(bruker.id);
+    expect(await fjernTilgjengelighetAction({ dato: "2027-04-01" })).toEqual({ ok: true, data: { antall: 1 } });
+    expect(await mine(bruker.id)).toEqual([["2027-04-05", "ledig"]]);
+  });
+
+  it("avviser fjerning uten innlogget sesjon", async () => {
+    await expect(fjernTilgjengelighetAction({ dato: "2027-04-01" })).rejects.toThrow("Ikke autorisert.");
   });
 });

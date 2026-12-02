@@ -10,6 +10,8 @@ import {
   hentOppgaver,
   tilOppgaveKort,
   tellFremdrift,
+  oppgavePeriode,
+  hentOppgaverForKalender,
   summerGjenstaaendePer,
   OPPGAVE_FEIL,
   type OppgaveInput,
@@ -145,5 +147,45 @@ describe("tellFremdrift", () => {
       totalt: 3, apen: 1, pagar: 1, ferdig: 1, prosent: 33,
     });
     expect(tellFremdrift([]).prosent).toBe(0);
+  });
+});
+
+describe("start og ferdig på oppgaver", () => {
+  it("lagrer start, og avviser start etter ferdig", async () => {
+    expect(validerOppgave({ ...grunn, start: "2027-03-01", frist: "2027-03-05" })).toBeNull();
+    expect(validerOppgave({ ...grunn, start: "2027-03-06", frist: "2027-03-05" })).toBe("Start kan ikke være etter ferdig.");
+    expect(validerOppgave({ ...grunn, start: "2027-02-30" })).toBe("Ugyldig dato.");
+
+    const { prisma, eiendom } = await oppsett();
+    const { id } = await opprettOppgave(prisma, eiendom.id, { ...grunn, start: "2027-03-01", frist: "2027-03-05" });
+    let kort = tilOppgaveKort((await hentOppgaver(prisma))[0]);
+    expect([kort.start, kort.frist]).toEqual(["2027-03-01", "2027-03-05"]);
+
+    await oppdaterOppgave(prisma, id, { ...grunn, frist: "2027-03-05" });
+    kort = tilOppgaveKort((await hentOppgaver(prisma))[0]);
+    expect(kort.start).toBeNull();
+  });
+
+  it("regner ut hvilke dager en oppgave vises på i kalenderen", () => {
+    const iDag = "2026-12-02";
+    const periode = (status: "apen" | "pagar" | "ferdig", start: string | null, frist: string | null) => oppgavePeriode({ status, start, frist }, iDag);
+    expect(periode("apen", "2026-12-01", "2026-12-05")).toEqual({ fra: "2026-12-01", til: "2026-12-05" });
+    expect(periode("apen", null, "2026-12-05")).toEqual({ fra: "2026-12-05", til: "2026-12-05" });
+    expect(periode("apen", "2026-12-10", null)).toEqual({ fra: "2026-12-10", til: "2026-12-10" });
+    expect(periode("apen", null, null)).toBeNull();
+    expect(periode("pagar", null, null)).toEqual({ fra: iDag, til: iDag });
+    expect(periode("pagar", "2026-11-28", null)).toEqual({ fra: "2026-11-28", til: iDag });
+    expect(periode("pagar", "2026-12-10", null)).toEqual({ fra: "2026-12-10", til: "2026-12-10" });
+    expect(periode("pagar", null, "2026-12-05")).toEqual({ fra: "2026-12-05", til: "2026-12-05" });
+    expect(periode("ferdig", "2026-12-01", "2026-12-05")).toBeNull();
+  });
+
+  it("henter bare uferdige oppgaver som har en dato eller pågår til kalenderen", async () => {
+    const { prisma, eiendom } = await oppsett();
+    await opprettOppgave(prisma, eiendom.id, { ...grunn, tittel: "Uten dato" });
+    await opprettOppgave(prisma, eiendom.id, { ...grunn, tittel: "Pågår", status: "pagar" });
+    await opprettOppgave(prisma, eiendom.id, { ...grunn, tittel: "Planlagt", start: "2027-01-01", frist: "2027-01-03" });
+    await opprettOppgave(prisma, eiendom.id, { ...grunn, tittel: "Ferdig", frist: "2027-01-02", status: "ferdig" });
+    expect((await hentOppgaverForKalender(prisma)).map((o) => o.tittel).sort()).toEqual(["Planlagt", "Pågår"]);
   });
 });
