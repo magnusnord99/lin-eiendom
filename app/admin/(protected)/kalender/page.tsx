@@ -3,6 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hentTilgjengelighetForPeriode, tellLedigePerDag } from "@/lib/tilgjengelighet";
 import { hentArbeidshendelserForPeriode } from "@/lib/arbeidshendelse";
+import { hentOppgaverForKalender, oppgavePeriode, tilOppgaveKort } from "@/lib/oppgave";
 import KalenderGrid from "./KalenderGrid";
 
 export const dynamic = "force-dynamic";
@@ -80,10 +81,11 @@ export default async function KalenderPage({
     gridDatoer.push(tilDatoNokkel(d));
   }
 
-  const [session, tilgjengelighetRader, arbeidshendelseRader, eiere, boliger] = await Promise.all([
+  const [session, tilgjengelighetRader, arbeidshendelseRader, oppgaveRader, eiere, boliger] = await Promise.all([
     getServerSession(authOptions),
     hentTilgjengelighetForPeriode(prisma, gridStart, gridSlutt),
     hentArbeidshendelserForPeriode(prisma, gridStart, gridSlutt),
+    hentOppgaverForKalender(prisma),
     // `AdminUser` also has a `passord` column (bcrypt hash) — the explicit `select` is
     // mandatory so it never reaches this Server Component's serialized client props.
     prisma.adminUser.findMany({
@@ -115,6 +117,32 @@ export default async function KalenderPage({
     tilKl: rad.tilKl,
   }));
 
+  // Uferdige oppgaver med start/ferdig (eller som pågår) som har minst én dag i rutenettet.
+  const iDag = dagensDatoOslo();
+  const forsteDag = gridDatoer[0];
+  const sisteDag = gridDatoer[gridDatoer.length - 1];
+  const oppgaver = oppgaveRader.flatMap((rad) => {
+    const kort = tilOppgaveKort(rad);
+    const periode = oppgavePeriode(kort, iDag);
+    if (!periode || periode.til < forsteDag || periode.fra > sisteDag) return [];
+    return [
+      {
+        id: kort.id,
+        tittel: kort.tittel,
+        eiendomId: kort.eiendomId,
+        eiendomTittel: kort.eiendomTittel,
+        delprosjektNavn: kort.delprosjektNavn,
+        status: kort.status,
+        start: kort.start,
+        frist: kort.frist,
+        fra: periode.fra,
+        til: periode.til,
+        forfalt: kort.frist != null && kort.frist < iDag,
+        ansvarlige: kort.ansvarlige.map((a) => a.navn),
+      },
+    ];
+  });
+
   const ledigTelling = tellLedigePerDag(
     tilgjengelighet.map((rad) => ({ dato: rad.dato, status: rad.status }))
   );
@@ -132,6 +160,7 @@ export default async function KalenderPage({
         boliger={boliger}
         tilgjengelighet={tilgjengelighet}
         arbeidshendelser={arbeidshendelser}
+        oppgaver={oppgaver}
         ledigTelling={ledigTelling}
         naavaerendeBrukerId={naavaerendeBrukerId}
       />

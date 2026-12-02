@@ -8,8 +8,11 @@ import {
   erGyldigTilgjengelighetStatus,
   validerKlStartSlutt,
   MAKS_GJENTAKELSER,
+  PERIODE_OG_GJENTAKELSE_FEIL,
+  validerPeriode,
   settTilgjengelighet,
   slettTilgjengelighet,
+  slettTilgjengelighetIPeriode,
   TILGJENGELIGHET_EIER_FEIL,
 } from "@/lib/tilgjengelighet";
 import {
@@ -20,12 +23,36 @@ import {
 
 export type HandlingResultat<T> = { ok: true; data: T } | { ok: false; feilmelding: string };
 
+function tolkDato(verdi: unknown): Date | null {
+  if (typeof verdi !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(verdi)) return null;
+  const dato = new Date(`${verdi}T00:00:00.000Z`);
+  return !Number.isNaN(dato.getTime()) && dato.toISOString().slice(0, 10) === verdi ? dato : null;
+}
+
+// Fjerner den innloggede brukerens markeringer fra og med `dato` til og med `tilOgMed`.
+export async function fjernTilgjengelighetAction(input: { dato: string; tilOgMed?: string }): Promise<HandlingResultat<{ antall: number }>> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) throw new Error("Ikke autorisert.");
+
+  const fra = tolkDato(input.dato);
+  const til = input.tilOgMed === undefined ? fra : tolkDato(input.tilOgMed);
+  if (!fra || !til) return { ok: false, feilmelding: "Ugyldig dato." };
+  const periodeFeil = validerPeriode(fra, til);
+  if (periodeFeil) return { ok: false, feilmelding: periodeFeil };
+
+  const antall = await slettTilgjengelighetIPeriode(prisma, Number(session.user.id), fra, til);
+  revalidatePath("/admin/kalender");
+  return { ok: true, data: { antall } };
+}
+
 export async function settTilgjengelighetAction(input: {
   dato: string;
   status: string;
   fraKl?: string;
   tilKl?: string;
   gjentaUkerAntall?: number;
+  // Siste dag når markeringen gjelder flere dager på rad.
+  tilOgMed?: string;
 }): Promise<HandlingResultat<null>> {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) throw new Error("Ikke autorisert.");
@@ -60,6 +87,16 @@ export async function settTilgjengelighetAction(input: {
     }
   }
 
+  let tilOgMed: Date | undefined;
+  if (input.tilOgMed !== undefined && input.tilOgMed !== input.dato) {
+    const tolket = tolkDato(input.tilOgMed);
+    if (!tolket) return { ok: false, feilmelding: "Ugyldig dato." };
+    const periodeFeil = validerPeriode(dato, tolket);
+    if (periodeFeil) return { ok: false, feilmelding: periodeFeil };
+    if ((input.gjentaUkerAntall ?? 1) > 1) return { ok: false, feilmelding: PERIODE_OG_GJENTAKELSE_FEIL };
+    tilOgMed = tolket;
+  }
+
   await settTilgjengelighet(prisma, {
     brukerId: Number(session.user.id),
     dato,
@@ -67,6 +104,7 @@ export async function settTilgjengelighetAction(input: {
     fraKl: input.fraKl,
     tilKl: input.tilKl,
     gjentaUkerAntall: input.gjentaUkerAntall,
+    tilOgMed,
   });
 
   revalidatePath("/admin/kalender");

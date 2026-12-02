@@ -228,6 +228,8 @@ model Oppgave {
   beskrivelse     String?
   estimerteTimer  Float?
   estimertKostnad Int?
+  // Planlagt start. `frist` er planlagt ferdig.
+  start           DateTime?
   frist           DateTime?
   status          String       @default("apen")
   ferdigDato      DateTime?

@@ -44,6 +44,9 @@ import {
   OPPGAVE_STATUSER,
   OPPGAVE_FEIL,
   type OppgaveInput,
+  hentOppgaverForKalender,
+  oppgavePeriode,
+  tilOppgaveKort,
 } from "@/lib/oppgave";
 import {
   hentTabellerForEiendom,
@@ -62,6 +65,9 @@ import {
   TILGJENGELIGHET_STATUSER,
   TILGJENGELIGHET_EIER_FEIL,
   MAKS_GJENTAKELSER,
+  validerPeriode,
+  slettTilgjengelighetIPeriode,
+  PERIODE_OG_GJENTAKELSE_FEIL,
 } from "@/lib/tilgjengelighet";
 import {
   opprettArbeidshendelse,
@@ -599,13 +605,13 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
 
   // ---------- Oppgaver ----------
 
-  verktoy("list_oppgaver", "Lister oppgaver (mangler og gjøremål) på en eiendom, sortert etter frist. Ferdige vises bare hvis inkluderFerdige er true.", { eiendomId: idSkjema, inkluderFerdige: z.boolean().default(false) }, {},
+  verktoy("list_oppgaver", "Lister oppgaver (mangler og gjøremål) på en eiendom, sortert etter ferdigdato (frist). Ferdige vises bare hvis inkluderFerdige er true.", { eiendomId: idSkjema, inkluderFerdige: z.boolean().default(false) }, {},
     async ({ eiendomId, inkluderFerdige }) => {
       await krevEiendom(eiendomId);
       return (await hentOppgaverForEiendom(prisma, eiendomId))
         .filter((o) => inkluderFerdige || o.status !== "ferdig")
         .map((o) => ({
-          id: o.id, tittel: o.tittel, beskrivelse: o.beskrivelse, status: o.status, frist: iso(o.frist), ansvarlige: o.ansvarlige.map((a) => a.navn),
+          id: o.id, tittel: o.tittel, beskrivelse: o.beskrivelse, status: o.status, start: iso(o.start), frist: iso(o.frist), ansvarlige: o.ansvarlige.map((a) => a.navn),
           delprosjektId: o.delprosjektId, delprosjekt: o.delprosjektNavn, estimerteTimer: o.estimerteTimer, estimertKostnad: o.estimertKostnad,
         }));
     }
@@ -615,7 +621,8 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
     tittel: z.string().min(1).max(200).describe("Hva som mangler eller skal gjøres"),
     beskrivelse: z.string().max(4000).nullable().optional(),
     ansvarlige: z.array(z.string()).optional().describe("Navn på én eller flere ansvarlige"),
-    frist: datoSkjema.nullable().optional().describe("Når det skal gjøres"),
+    start: datoSkjema.nullable().optional().describe("Planlagt start"),
+    frist: datoSkjema.nullable().optional().describe("Planlagt ferdig. Kan ikke være før start."),
     estimerteTimer: z.number().min(0).nullable().optional(),
     estimertKostnad: z.number().int().min(0).nullable().optional().describe("Hele kroner"),
     delprosjektId: idSkjema.nullable().optional(),
@@ -634,7 +641,7 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
     const input: OppgaveInput = {
       tittel: felt.tittel, beskrivelse: felt.beskrivelse ?? null, delprosjektId: felt.delprosjektId ?? null,
       ansvarligIder: await ansvarligIder(felt.ansvarlige ?? []), estimerteTimer: felt.estimerteTimer ?? null,
-      estimertKostnad: felt.estimertKostnad ?? null, frist: felt.frist ?? null, status: felt.status ?? "apen",
+      estimertKostnad: felt.estimertKostnad ?? null, start: felt.start ?? null, frist: felt.frist ?? null, status: felt.status ?? "apen",
     };
     const feil = validerOppgave(input);
     if (feil) throw new Brukerfeil(feil);
@@ -662,6 +669,7 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
         ansvarligIder: felt.ansvarlige !== undefined ? await ansvarligIder(felt.ansvarlige) : o.ansvarlige.map((a) => a.id),
         estimerteTimer: felt.estimerteTimer !== undefined ? felt.estimerteTimer : o.estimerteTimer,
         estimertKostnad: felt.estimertKostnad !== undefined ? felt.estimertKostnad : o.estimertKostnad,
+        start: felt.start !== undefined ? felt.start : iso(o.start),
         frist: felt.frist !== undefined ? felt.frist : iso(o.frist),
         status: felt.status ?? o.status,
       };
@@ -735,17 +743,25 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
 
   // ---------- Kalender ----------
 
-  verktoy("hent_kalender", "Viser alles tilgjengelighet og arbeidshendelser i en periode (høyst 92 dager).", { fra: datoSkjema, til: datoSkjema }, {}, async ({ fra, til }) => {
+  verktoy("hent_kalender", "Viser alles tilgjengelighet, arbeidshendelser og uferdige oppgaver med start/ferdig i en periode (høyst 92 dager).", { fra: datoSkjema, til: datoSkjema }, {}, async ({ fra, til }) => {
     const fraDato = tilDato(fra);
     const tilDatoVerdi = tilDato(til);
     if (tilDatoVerdi.getTime() < fraDato.getTime() || tilDatoVerdi.getTime() - fraDato.getTime() > 92 * 86_400_000) {
       throw new Brukerfeil("Perioden må være fra og med «fra» til og med «til», og høyst 92 dager.");
     }
-    const [tilgjengelighet, hendelser] = await Promise.all([
+    const [tilgjengelighet, hendelser, oppgaver] = await Promise.all([
       hentTilgjengelighetForPeriode(prisma, fraDato, tilDatoVerdi),
       hentArbeidshendelserForPeriode(prisma, fraDato, tilDatoVerdi),
+      hentOppgaverForKalender(prisma),
     ]);
+    const iDag = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Oslo" }).format(new Date());
     return {
+      oppgaver: oppgaver.flatMap((o) => {
+        const kort = tilOppgaveKort(o);
+        const periode = oppgavePeriode(kort, iDag);
+        if (!periode || periode.til < fra || periode.fra > til) return [];
+        return [{ id: o.id, tittel: o.tittel, eiendom: o.eiendomTittel, eiendomId: o.eiendomId, status: o.status, start: kort.start, frist: kort.frist, visesFra: periode.fra, visesTil: periode.til, ansvarlige: o.ansvarlige.map((a) => a.navn) }];
+      }),
       tilgjengelighet: tilgjengelighet.map((t) => ({ id: t.id, dato: iso(t.dato), person: t.brukerNavn, status: t.status, fraKl: t.fraKl, tilKl: t.tilKl, erMin: t.brukerId === bruker.id })),
       arbeidshendelser: hendelser.map((h) => ({ id: h.id, dato: iso(h.dato), tittel: h.tittel, beskrivelse: h.beskrivelse, eiendom: h.eiendomTittel, eiendomId: h.eiendomId, fraKl: h.fraKl, tilKl: h.tilKl })),
     };
@@ -753,17 +769,38 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
 
   verktoy(
     "sett_tilgjengelighet",
-    `Markerer ${bruker.navn} som ledig eller ikke ledig en dag, eventuelt gjentatt ukentlig. Erstatter det som sto på dagen fra før.`,
+    `Markerer ${bruker.navn} som ledig eller ikke ledig en dag, flere dager på rad (tilOgMed) eller gjentatt ukentlig. Erstatter det som sto på dagene fra før.`,
     {
       dato: datoSkjema, status: z.enum(TILGJENGELIGHET_STATUSER), fraKl: klSkjema.optional(), tilKl: klSkjema.optional(),
-      gjentaUkerAntall: z.number().int().min(1).max(MAKS_GJENTAKELSER).optional().describe("Antall uker på rad, samme ukedag"),
+      tilOgMed: datoSkjema.optional().describe("Siste dag når det gjelder flere dager på rad, f.eks. en ferie"),
+      gjentaUkerAntall: z.number().int().min(1).max(MAKS_GJENTAKELSER).optional().describe("Antall uker på rad, samme ukedag. Kan ikke kombineres med tilOgMed."),
     },
     { skriver: true },
-    async ({ dato, status, fraKl, tilKl, gjentaUkerAntall }) => {
+    async ({ dato, status, fraKl, tilKl, tilOgMed, gjentaUkerAntall }) => {
       const klFeil = validerKlStartSlutt(fraKl, tilKl);
       if (klFeil) throw new Brukerfeil(klFeil);
-      const rader = await settTilgjengelighet(prisma, { brukerId: bruker.id, dato: tilDato(dato), status, fraKl, tilKl, gjentaUkerAntall });
+      const flereDager = tilOgMed !== undefined && tilOgMed !== dato;
+      if (flereDager) {
+        const periodeFeil = validerPeriode(tilDato(dato), tilDato(tilOgMed));
+        if (periodeFeil) throw new Brukerfeil(periodeFeil);
+        if ((gjentaUkerAntall ?? 1) > 1) throw new Brukerfeil(PERIODE_OG_GJENTAKELSE_FEIL);
+      }
+      const rader = await settTilgjengelighet(prisma, {
+        brukerId: bruker.id, dato: tilDato(dato), status, fraKl, tilKl, gjentaUkerAntall, tilOgMed: flereDager ? tilDato(tilOgMed) : undefined,
+      });
       return { antallDager: rader.length };
+    }
+  );
+
+  verktoy(
+    "fjern_tilgjengelighet_periode",
+    `Fjerner ${bruker.navn} sine egne markeringer (ledig/ikke ledig) fra og med «fra» til og med «til».`,
+    { fra: datoSkjema, til: datoSkjema },
+    { sletter: true },
+    async ({ fra, til }) => {
+      const periodeFeil = validerPeriode(tilDato(fra), tilDato(til));
+      if (periodeFeil) throw new Brukerfeil(periodeFeil);
+      return { antallFjernet: await slettTilgjengelighetIPeriode(prisma, bruker.id, tilDato(fra), tilDato(til)) };
     }
   );
 

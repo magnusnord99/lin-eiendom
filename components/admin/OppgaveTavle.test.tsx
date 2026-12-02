@@ -16,7 +16,7 @@ import OppgaveTavle from "./OppgaveTavle";
 function oppgave(id: number, felter: Partial<OppgaveKort>): OppgaveKort {
   return {
     id, eiendomId: 1, eiendomTittel: "Spjelkavika", tittel: `Oppgave ${id}`, beskrivelse: null, delprosjektId: null,
-    delprosjektNavn: null, ansvarlige: [], estimerteTimer: null, estimertKostnad: null, frist: null, status: "apen", ...felter,
+    delprosjektNavn: null, ansvarlige: [], estimerteTimer: null, estimertKostnad: null, start: null, frist: null, status: "apen", ...felter,
   };
 }
 
@@ -26,7 +26,7 @@ const eiendommer = [
 ];
 const oppgaver = [
   oppgave(1, { tittel: "Flislegge", delprosjektId: 10, delprosjektNavn: "Bad", status: "ferdig" }),
-  oppgave(2, { tittel: "Fuge", delprosjektId: 10, delprosjektNavn: "Bad", frist: "2026-01-01" }),
+  oppgave(2, { tittel: "Fuge", delprosjektId: 10, delprosjektNavn: "Bad", start: "2025-12-28", frist: "2026-01-01" }),
   oppgave(3, { tittel: "Montere benk", delprosjektId: 11, delprosjektNavn: "Kjøkken", status: "pagar" }),
   oppgave(4, { tittel: "Male stue", eiendomId: 2, eiendomTittel: "Moa" }),
 ];
@@ -41,6 +41,8 @@ describe("OppgaveTavle", () => {
     expect(html).toContain("Fremdrift per hus");
     expect(html).toContain("1 av 3 ferdig · 1 pågår");
     expect(html).toContain("1 forfalt");
+    expect(html).toContain("Start 28.12.2025");
+    expect(html).toContain("Forfalt 01.01.2026");
     for (const tittel of ["Flislegge", "Fuge", "Montere benk", "Male stue"]) expect(html).toContain(tittel);
     for (const kolonne of ["Ikke startet", "Pågår", "Ferdig"]) expect(html).toContain(`<section aria-label="${kolonne}"`);
   });

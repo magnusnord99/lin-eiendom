@@ -33,6 +33,7 @@ type Skjema = {
   ansvarligIder: number[];
   estimerteTimer: string;
   estimertKostnad: string;
+  start: string;
   frist: string;
   status: OppgaveStatus;
 };
@@ -71,6 +72,7 @@ function tilInput(skjema: Skjema): OppgaveInput | string {
     ansvarligIder: skjema.ansvarligIder,
     estimerteTimer: timer,
     estimertKostnad: kostnad,
+    start: skjema.start || null,
     frist: skjema.frist || null,
     status: skjema.status,
   };
@@ -217,6 +219,7 @@ export default function OppgaveTavle({
       ansvarligIder: forrige?.ansvarligIder ?? [],
       estimerteTimer: "",
       estimertKostnad: "",
+      start: "",
       frist: "",
       status: "apen",
     };
@@ -238,6 +241,7 @@ export default function OppgaveTavle({
       ansvarligIder: oppgave.ansvarlige.map((a) => a.id),
       estimerteTimer: oppgave.estimerteTimer != null ? String(oppgave.estimerteTimer).replace(".", ",") : "",
       estimertKostnad: oppgave.estimertKostnad != null ? String(oppgave.estimertKostnad) : "",
+      start: oppgave.start ?? "",
       frist: oppgave.frist ?? "",
       status: oppgave.status,
     });
@@ -258,6 +262,7 @@ export default function OppgaveTavle({
     if (!skjema.eiendomId) return setFeil("Velg hvilket hus oppgaven gjelder.");
     const input = tilInput(skjema);
     if (typeof input === "string") return setFeil(input);
+    if (skjema.start && skjema.frist && skjema.start > skjema.frist) return setFeil("Start kan ikke være etter ferdig.");
 
     setLaster(true);
     setFeil("");
@@ -303,9 +308,10 @@ export default function OppgaveTavle({
       <p className="text-xs text-[var(--muted)] flex flex-wrap gap-x-3 gap-y-1">
         {!valgtEiendom && <span className="font-medium text-[var(--foreground)]">{oppgave.eiendomTittel}</span>}
         {visProsjekt && oppgave.delprosjektNavn && <span>{oppgave.delprosjektNavn}</span>}
+        {oppgave.start && <span>Start {formaterDato(oppgave.start)}</span>}
         {oppgave.frist && (
           <span className={forfalt ? "text-red-600 font-semibold" : ""}>
-            {forfalt ? "Forfalt" : "Frist"} {formaterDato(oppgave.frist)}
+            {forfalt ? "Forfalt" : "Ferdig innen"} {formaterDato(oppgave.frist)}
           </span>
         )}
         {oppgave.ansvarlige.length > 0 && <span>{oppgave.ansvarlige.map((a) => a.navn).join(", ")}</span>}
@@ -657,9 +663,15 @@ export default function OppgaveTavle({
                   ))}
                 </select>
               </div>
-              <div>
-                <label className={labelKlasse} htmlFor="oppgave-frist">Når skal det gjøres?</label>
-                <input id="oppgave-frist" type="date" value={skjema.frist} onChange={(e) => setSkjema({ ...skjema, frist: e.target.value })} className={inputKlasse} />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className={labelKlasse} htmlFor="oppgave-start">Start</label>
+                  <input id="oppgave-start" type="date" value={skjema.start} max={skjema.frist || undefined} onChange={(e) => setSkjema({ ...skjema, start: e.target.value })} className={inputKlasse} />
+                </div>
+                <div>
+                  <label className={labelKlasse} htmlFor="oppgave-frist">Ferdig innen</label>
+                  <input id="oppgave-frist" type="date" value={skjema.frist} min={skjema.start || undefined} onChange={(e) => setSkjema({ ...skjema, frist: e.target.value })} className={inputKlasse} />
+                </div>
               </div>
               <div>
                 <label className={labelKlasse} htmlFor="oppgave-status">Status</label>
