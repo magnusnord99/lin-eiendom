@@ -10,12 +10,20 @@ export default function AdminNavbar({ brukerNavn }: { brukerNavn: string }) {
   return (
     <header className="bg-[var(--primary)] text-white">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-14">
-          <div className="flex items-center gap-6">
-            <Link href="/admin" className="font-semibold text-sm">
+        <div className="flex items-center justify-between gap-4 h-14">
+          <div className="flex items-center gap-6 min-w-0 flex-1">
+            <Link href="/admin" className="font-semibold text-sm whitespace-nowrap hidden sm:block">
               Yappuccino Admin
             </Link>
-            <nav className="flex items-center gap-1">
+            <nav className="flex items-center gap-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none]">
+              <Link
+                href="/admin/timer"
+                className={`px-3 py-1.5 rounded text-sm font-semibold whitespace-nowrap transition-colors ${
+                  pathname.startsWith("/admin/timer") ? "bg-white text-[var(--primary)]" : "bg-white/15 hover:bg-white/25"
+                }`}
+              >
+                + Før timer
+              </Link>
               <Link
                 href="/admin"
                 className={`px-3 py-1.5 rounded text-sm transition-colors ${
@@ -74,11 +82,11 @@ export default function AdminNavbar({ brukerNavn }: { brukerNavn: string }) {
               </Link>
             </nav>
           </div>
-          <div className="flex items-center gap-4">
-            <Link href="/" target="_blank" className="text-white/70 text-sm hover:text-white">
+          <div className="flex items-center gap-4 shrink-0">
+            <Link href="/" target="_blank" className="text-white/70 text-sm hover:text-white hidden lg:block">
               Se nettside ↗
             </Link>
-            <span className="text-white/90 text-sm">{brukerNavn}</span>
+            <span className="text-white/90 text-sm hidden md:block">{brukerNavn}</span>
             <button
               onClick={() => signOut({ callbackUrl: "/admin/innlogging" })}
               className="text-white/70 text-sm hover:text-white transition-colors"

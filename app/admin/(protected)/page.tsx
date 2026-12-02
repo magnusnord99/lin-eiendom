@@ -53,12 +53,20 @@ export default async function AdminDashboard() {
     <div>
       <div className="flex items-center justify-between mb-8">
         <h1 className="text-2xl font-bold text-[var(--foreground)]">Dashboard</h1>
-        <Link
-          href="/admin/boliger/ny"
-          className="bg-[var(--primary)] text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-[var(--primary-light)] transition-colors"
-        >
-          + Ny bolig
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link
+            href="/admin/timer"
+            className="bg-[var(--primary)] text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-[var(--primary-light)] transition-colors"
+          >
+            Før timer
+          </Link>
+          <Link
+            href="/admin/boliger/ny"
+            className="border border-[var(--border)] bg-white text-[var(--foreground)] px-4 py-2 rounded-md text-sm font-medium hover:bg-[var(--surface)] transition-colors"
+          >
+            + Ny bolig
+          </Link>
+        </div>
       </div>
 
       {/* Stats */}
