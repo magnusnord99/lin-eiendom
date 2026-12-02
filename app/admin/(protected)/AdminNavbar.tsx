@@ -49,6 +49,14 @@ export default function AdminNavbar({ brukerNavn }: { brukerNavn: string }) {
                 Oppgaver
               </Link>
               <Link
+                href="/admin/okonomi"
+                className={`px-3 py-1.5 rounded text-sm transition-colors ${
+                  pathname.startsWith("/admin/okonomi") ? "bg-white/20" : "hover:bg-white/10"
+                }`}
+              >
+                Økonomi
+              </Link>
+              <Link
                 href="/admin/kalender"
                 className={`px-3 py-1.5 rounded text-sm transition-colors ${
                   pathname.startsWith("/admin/kalender") ? "bg-white/20" : "hover:bg-white/10"
