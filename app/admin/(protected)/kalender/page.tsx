@@ -81,18 +81,11 @@ export default async function KalenderPage({
     gridDatoer.push(tilDatoNokkel(d));
   }
 
-  const [session, tilgjengelighetRader, arbeidshendelseRader, oppgaveRader, eiere, boliger] = await Promise.all([
+  const [session, tilgjengelighetRader, arbeidshendelseRader, oppgaveRader, boliger] = await Promise.all([
     getServerSession(authOptions),
     hentTilgjengelighetForPeriode(prisma, gridStart, gridSlutt),
     hentArbeidshendelserForPeriode(prisma, gridStart, gridSlutt),
     hentOppgaverForKalender(prisma),
-    // `AdminUser` also has a `passord` column (bcrypt hash) — the explicit `select` is
-    // mandatory so it never reaches this Server Component's serialized client props.
-    prisma.adminUser.findMany({
-      where: { rolle: "eier" },
-      orderBy: { navn: "asc" },
-      select: { id: true, navn: true },
-    }),
     prisma.bolig.findMany({ orderBy: { tittel: "asc" }, select: { id: true, tittel: true } }),
   ]);
 
@@ -156,7 +149,6 @@ export default async function KalenderPage({
         anker={anker}
         initialVisning={initialVisning}
         gridDatoer={gridDatoer}
-        eiere={eiere}
         boliger={boliger}
         tilgjengelighet={tilgjengelighet}
         arbeidshendelser={arbeidshendelser}

@@ -23,10 +23,12 @@ function oppgave(felter: Partial<KalenderOppgave>): KalenderOppgave {
   };
 }
 
-function tegn(oppgaver: KalenderOppgave[]) {
+type Tilg = { id: number; brukerId: number; brukerNavn: string; dato: string; status: "ledig" | "ikke_ledig"; fraKl: string | null; tilKl: string | null };
+
+function tegn(oppgaver: KalenderOppgave[], tilgjengelighet: Tilg[] = []) {
   return renderToStaticMarkup(
     createElement(KalenderGrid, {
-      anker: "2026-12-02", initialVisning: "uke", gridDatoer: uke, eiere: [], boliger: [], tilgjengelighet: [],
+      anker: "2026-12-02", initialVisning: "uke", gridDatoer: uke, boliger: [], tilgjengelighet,
       arbeidshendelser: [], oppgaver, ledigTelling: {}, naavaerendeBrukerId: 1,
     })
   );
@@ -59,5 +61,17 @@ describe("KalenderGrid med oppgaver", () => {
     const html = tegn([]);
     expect(html).not.toContain("oppgaver<");
     expect(html).toContain("Oppgave pågår");
+  });
+
+  it("viser tilgjengelighet med navn og status i klartekst, ikke som prikker", () => {
+    const html = tegn([], [
+      { id: 1, brukerId: 1, brukerNavn: "Magnus", dato: "2026-12-04", status: "ikke_ledig", fraKl: null, tilKl: null },
+      { id: 2, brukerId: 2, brukerNavn: "Oskar", dato: "2026-12-04", status: "ledig", fraKl: "09:00", tilKl: "16:00" },
+    ]);
+    expect(html).toContain('title="Magnus ikke ledig"');
+    expect(html).toContain('title="Oskar ledig 09:00–16:00"');
+    expect(html).toContain("bg-emerald-100");
+    expect(html).toContain("bg-slate-100");
+    expect(html).not.toContain("(ring)");
   });
 });
