@@ -24,18 +24,6 @@ export type PakkeInput = {
 
 export type PakkeRad = PakkeInput & { id: number; rekkefolge: number };
 
-// Claudes grove anslag; eierne retter dem under Innstillinger.
-const STARTSETT: PakkeInput[] = [
-  { navn: "Kjøkken", enhet: "m2", enhetspris: 15000, standardMengde: 10, mengdeFraAreal: false, aktiv: true },
-  { navn: "Bad", enhet: "stk", enhetspris: 250000, standardMengde: 1, mengdeFraAreal: false, aktiv: true },
-  { navn: "Gulv", enhet: "m2", enhetspris: 900, standardMengde: null, mengdeFraAreal: true, aktiv: true },
-  { navn: "Maling", enhet: "m2", enhetspris: 350, standardMengde: null, mengdeFraAreal: true, aktiv: true },
-  { navn: "Elektrisk", enhet: "m2", enhetspris: 1200, standardMengde: null, mengdeFraAreal: true, aktiv: true },
-  { navn: "Vinduer", enhet: "stk", enhetspris: 15000, standardMengde: 6, mengdeFraAreal: false, aktiv: true },
-  { navn: "Rør", enhet: "fast", enhetspris: 80000, standardMengde: null, mengdeFraAreal: false, aktiv: true },
-  { navn: "Diverse", enhet: "fast", enhetspris: 50000, standardMengde: null, mengdeFraAreal: false, aktiv: true },
-];
-
 export function validerPakke(input: PakkeInput): string | null {
   const navn = typeof input.navn === "string" ? input.navn.trim() : "";
   if (navn.length < 1 || navn.length > 100) return "Navnet må være mellom 1 og 100 tegn.";
@@ -65,13 +53,8 @@ function tilRad(r: {
   };
 }
 
-// Oppretter startsettet bare når tabellen er helt tom, så slettede pakker ikke kommer tilbake.
+// Startsettet legges inn av migrasjonen 20261204120000_kandidater, ikke her.
 export async function hentPakker(prisma: PrismaClient, opts?: { kunAktive?: boolean }): Promise<PakkeRad[]> {
-  if ((await prisma.oppussingspakke.count()) === 0) {
-    await prisma.oppussingspakke.createMany({
-      data: STARTSETT.map((p, i) => ({ ...p, rekkefolge: i })),
-    });
-  }
   const rader = await prisma.oppussingspakke.findMany({
     where: opts?.kunAktive ? { aktiv: true } : undefined,
     orderBy: [{ rekkefolge: "asc" }, { id: "asc" }],

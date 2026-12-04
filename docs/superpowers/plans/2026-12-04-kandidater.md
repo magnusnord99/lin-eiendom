@@ -246,7 +246,7 @@ export const PAKKE_ENHET_LABELS: Record<PakkeEnhet, string>;  // "m²", "stk", "
 export const PAKKE_FEIL = "Fant ikke pakken.";
 export type PakkeInput = { navn: string; enhet: PakkeEnhet; enhetspris: number; standardMengde: number | null; mengdeFraAreal: boolean; aktiv: boolean };
 export function validerPakke(input: PakkeInput): string | null;
-export async function hentPakker(prisma, opts?: { kunAktive?: boolean }): Promise<PakkeRad[]>;  // sortert på rekkefolge, id; oppretter startsettet når tabellen er tom
+export async function hentPakker(prisma, opts?: { kunAktive?: boolean }): Promise<PakkeRad[]>;  // sortert på rekkefolge, id; startsettet legges inn av migrasjonen
 export async function lagrePakke(prisma, id: number | null, input: PakkeInput): Promise<{ id: number }>;
 export async function slettPakke(prisma, id: number): Promise<void>;
 export function forslagMengde(pakke: { enhet: string; standardMengde: number | null; mengdeFraAreal: boolean }, braI: number | null): number;  // fast → 1; mengdeFraAreal → braI ?? 0; ellers standardMengde ?? 1
@@ -276,8 +276,8 @@ Validering: navn 1 til 100 tegn; enhetspris heltall 0 til `MAKS_BELOP`; `standar
 `hentInnstilling` og `oppdaterInnstilling` skal oppføre seg som før; de nye funksjonene leser og skriver bare `kalkyle*`-kolonnene på samme rad (id 1).
 
 - [ ] **Step 1: Skriv testene som feiler**
-  - `hentPakker oppretter startsettet én gang`: tom database gir 8 pakker med «Kjøkken» først; et nytt kall gir fortsatt 8.
-  - `en slettet pakke kommer ikke tilbake`: etter `slettPakke` på én pakke gir `hentPakker` 7. (Startsettet opprettes bare når tabellen er helt tom.)
+  - `en ny database har startsettet fra migrasjonen`: ny database gir 8 pakker med «Kjøkken» først; sletter man alle, gir `hentPakker` 0.
+  - `en slettet pakke kommer ikke tilbake`: etter `slettPakke` på én pakke gir `hentPakker` 7. (Startsettet legges inn av migrasjonen, ikke av `hentPakker`.)
   - `slettPakke på pakke som er brukt i et scenario beholder scenarioposten` med `pakkeId: null`.
   - `validerPakke` avviser tomt navn, negativ pris og enhet `"kg"`.
   - `forslagMengde`: fast → 1; fra areal med `braI: 74` → 74; fra areal uten areal → 0; `standardMengde: 10` → 10.

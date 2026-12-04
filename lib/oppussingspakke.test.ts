@@ -5,12 +5,21 @@ import { hentPakker, lagrePakke, slettPakke, validerPakke, forslagMengde, PAKKE_
 const gyldig: PakkeInput = { navn: "Tak", enhet: "m2", enhetspris: 1000, standardMengde: null, mengdeFraAreal: true, aktiv: true };
 
 describe("hentPakker", () => {
-  it("oppretter startsettet én gang", async () => {
+  it("en ny database har startsettet fra migrasjonen, med «Kjøkken» først", async () => {
     const prisma = await createTestDb();
-    const forste = await hentPakker(prisma);
-    expect(forste).toHaveLength(8);
-    expect(forste[0].navn).toBe("Kjøkken");
-    expect(await hentPakker(prisma)).toHaveLength(8);
+    // Lest rett fra tabellen, før hentPakker er kalt: startsettet ligger i migrasjonen.
+    expect(await prisma.oppussingspakke.count()).toBe(8);
+    const pakker = await hentPakker(prisma);
+    expect(pakker.map((p) => [p.navn, p.enhet, p.enhetspris, p.standardMengde, p.mengdeFraAreal, p.rekkefolge, p.aktiv])).toEqual([
+      ["Kjøkken", "m2", 15000, 10, false, 0, true],
+      ["Bad", "stk", 250000, 1, false, 1, true],
+      ["Gulv", "m2", 900, null, true, 2, true],
+      ["Maling", "m2", 350, null, true, 3, true],
+      ["Elektrisk", "m2", 1200, null, true, 4, true],
+      ["Vinduer", "stk", 15000, 6, false, 5, true],
+      ["Rør", "fast", 80000, null, false, 6, true],
+      ["Diverse", "fast", 50000, null, false, 7, true],
+    ]);
   });
 
   it("en slettet pakke kommer ikke tilbake", async () => {
@@ -18,6 +27,13 @@ describe("hentPakker", () => {
     const pakker = await hentPakker(prisma);
     await slettPakke(prisma, pakker[0].id);
     expect(await hentPakker(prisma)).toHaveLength(7);
+  });
+
+  it("når alle pakkene er slettet, kommer ingen tilbake", async () => {
+    const prisma = await createTestDb();
+    for (const p of await hentPakker(prisma)) await slettPakke(prisma, p.id);
+    expect(await hentPakker(prisma)).toHaveLength(0);
+    expect(await hentPakker(prisma)).toHaveLength(0);
   });
 
   it("kunAktive utelater inaktive pakker", async () => {

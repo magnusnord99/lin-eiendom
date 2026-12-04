@@ -91,6 +91,18 @@ CREATE TABLE "Oppussingspakke" (
     "aktiv" BOOLEAN NOT NULL DEFAULT true
 );
 
+-- Startsett for priskatalogen (grove anslag; eierne retter dem under Innstillinger).
+-- Legges inn her, ikke ved første visning, så to samtidige første lastinger ikke kan lage det to ganger.
+INSERT INTO "Oppussingspakke" ("navn", "enhet", "enhetspris", "standardMengde", "mengdeFraAreal", "rekkefolge", "aktiv") VALUES
+    ('Kjøkken', 'm2', 15000, 10, false, 0, true),
+    ('Bad', 'stk', 250000, 1, false, 1, true),
+    ('Gulv', 'm2', 900, NULL, true, 2, true),
+    ('Maling', 'm2', 350, NULL, true, 3, true),
+    ('Elektrisk', 'm2', 1200, NULL, true, 4, true),
+    ('Vinduer', 'stk', 15000, 6, false, 5, true),
+    ('Rør', 'fast', 80000, NULL, false, 6, true),
+    ('Diverse', 'fast', 50000, NULL, false, 7, true);
+
 -- CreateIndex
 CREATE UNIQUE INDEX "Kandidat_finnkode_key" ON "Kandidat"("finnkode");
 
