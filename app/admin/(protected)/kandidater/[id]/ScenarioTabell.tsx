@@ -1,0 +1,381 @@
+"use client";
+
+import { useState } from "react";
+import { forslagMengde, PAKKE_ENHET_LABELS, type PakkeEnhet, type PakkeRad } from "@/lib/oppussingspakke";
+import type { Kalkyle, Stresstest } from "@/lib/kalkyle";
+import type { ScenarioVisning } from "@/lib/kandidat/kandidat";
+import {
+  opprettScenarioAction, oppdaterScenarioAction, slettScenarioAction, settScenarioPostAction, slettScenarioPostAction,
+} from "../actions";
+import { TallFelt, Kildeetikett, kjor, kr, formatTall, inputKlasse } from "./KandidatPanel";
+
+type Post = ScenarioVisning["poster"][number];
+
+const enhetLabel = (enhet: string) => PAKKE_ENHET_LABELS[enhet as PakkeEnhet] ?? enhet;
+const pst = (verdi: number | null) =>
+  verdi == null ? "–" : `${verdi.toLocaleString("nb-NO", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
+const rodHvisNegativ = (verdi: number | null) => (verdi != null && verdi < 0 ? "text-red-600 dark:text-red-400" : "");
+
+// Rader for poster som ikke lenger har en aktiv pakke i katalogen. De kan bare fjernes.
+type Foreldrelos = { nokkel: string; navn: string; enhet: string; finnes: (s: ScenarioVisning) => Post | undefined };
+
+function foreldreloseRader(scenarier: ScenarioVisning[], aktive: Set<number>): Foreldrelos[] {
+  const rader = new Map<string, Foreldrelos>();
+  for (const s of scenarier) {
+    for (const p of s.poster) {
+      if (p.pakkeId != null && aktive.has(p.pakkeId)) continue;
+      const nokkel = p.pakkeId != null ? `pakke-${p.pakkeId}` : `navn-${p.navn}-${p.enhet}`;
+      if (rader.has(nokkel)) continue;
+      rader.set(nokkel, {
+        nokkel,
+        navn: p.navn,
+        enhet: p.enhet,
+        finnes: (sc) =>
+          sc.poster.find((q) => (p.pakkeId != null ? q.pakkeId === p.pakkeId : q.pakkeId == null && q.navn === p.navn && q.enhet === p.enhet)),
+      });
+    }
+  }
+  return [...rader.values()];
+}
+
+type Nokkeltall = { label: string; verdi: (k: Kalkyle) => string; rod?: (k: Kalkyle) => number | null; sterk?: boolean };
+
+const FELLES: Nokkeltall[] = [
+  { label: "Totalinvestering", verdi: (k) => kr(k.totalinvestering), sterk: true },
+  { label: "herav bærekostnad i byggetiden", verdi: (k) => kr(k.baerekostnad) },
+  { label: "Lån", verdi: (k) => kr(k.laan) },
+  { label: "Egenkapitalbehov", verdi: (k) => kr(k.egenkapital), sterk: true },
+];
+const LEIE: Nokkeltall[] = [
+  { label: "Netto yield", verdi: (k) => pst(k.leie.nettoYield), rod: (k) => k.leie.nettoYield, sterk: true },
+  { label: "Brutto yield", verdi: (k) => pst(k.leie.bruttoYield) },
+  { label: "Kontantstrøm per mnd", verdi: (k) => kr(k.leie.kontantstromMnd), rod: (k) => k.leie.kontantstromMnd, sterk: true },
+  { label: "Avkastning på egenkapital", verdi: (k) => pst(k.leie.egenkapitalavkastning), rod: (k) => k.leie.egenkapitalavkastning },
+];
+const SALG: Nokkeltall[] = [
+  { label: "Fortjeneste etter skatt", verdi: (k) => kr(k.salg.fortjeneste), rod: (k) => k.salg.fortjeneste, sterk: true },
+  { label: "Fortjeneste før skatt", verdi: (k) => kr(k.salg.fortjenesteForSkatt), rod: (k) => k.salg.fortjenesteForSkatt },
+  { label: "Skatt", verdi: (k) => kr(k.salg.skatt) },
+  { label: "Avkastning på egenkapital", verdi: (k) => pst(k.salg.egenkapitalavkastning), rod: (k) => k.salg.egenkapitalavkastning },
+  {
+    label: "Verdiøkning per oppussingskrone",
+    verdi: (k) => (k.salg.verdiPerOppussingskrone == null ? "–" : `${formatTall(k.salg.verdiPerOppussingskrone)} kr`),
+  },
+];
+const STRESS: Array<{ label: string; velg: (s: Stresstest) => Kalkyle }> = [
+  { label: "Rente +2 prosentpoeng", velg: (s) => s.rente },
+  { label: "Oppussing +20 %", velg: (s) => s.oppussing },
+  { label: "Leie −10 %", velg: (s) => s.leie },
+];
+
+const celle = "px-3 py-2 align-top";
+const tallcelle = `${celle} text-right tabular-nums`;
+const forsteKolonne = `${celle} text-left sticky left-0 bg-[var(--card)] z-10 min-w-48`;
+
+export default function ScenarioTabell({
+  kandidatId, braI, scenarier, pakker,
+}: {
+  kandidatId: number;
+  braI: number | null;
+  scenarier: ScenarioVisning[];
+  pakker: PakkeRad[];
+}) {
+  const [feil, setFeil] = useState("");
+  const [kopierFra, setKopierFra] = useState("");
+  const [jobber, setJobber] = useState(false);
+
+  const foreldrelose = foreldreloseRader(scenarier, new Set(pakker.map((p) => p.id)));
+  const kanSlette = scenarier.length > 1;
+
+  async function utfor(handling: Parameters<typeof kjor>[0]) {
+    setJobber(true);
+    setFeil((await kjor(handling)) ?? "");
+    setJobber(false);
+  }
+
+  function krysset(scenario: ScenarioVisning, pakke: PakkeRad, paa: boolean) {
+    if (!paa) return utfor(() => settScenarioPostAction(scenario.id, pakke.id, null));
+    // forslagMengde gir 0 når mengden skal følge BRA-i og den mangler; da foreslås 1.
+    const mengde = forslagMengde(pakke, braI) || 1;
+    return utfor(() => settScenarioPostAction(scenario.id, pakke.id, { mengde, enhetspris: pakke.enhetspris }));
+  }
+
+  function nyttScenario() {
+    const kilde = scenarier.find((s) => String(s.id) === kopierFra);
+    const navn = kilde ? `Kopi av ${kilde.navn}`.slice(0, 100) : `Scenario ${scenarier.length + 1}`;
+    return utfor(() => opprettScenarioAction(kandidatId, navn, kilde?.id));
+  }
+
+  function slett(scenario: ScenarioVisning) {
+    if (!window.confirm(`Slette scenariet «${scenario.navn}»?`)) return;
+    return utfor(() => slettScenarioAction(scenario.id));
+  }
+
+  const lagreScenario = (id: number, endring: Parameters<typeof oppdaterScenarioAction>[1]) =>
+    kjor(() => oppdaterScenarioAction(id, endring));
+
+  function seksjon(tittel: string, merknad?: string) {
+    return (
+      <tr key={tittel} className="border-t-2 border-[var(--border)]">
+        <th colSpan={scenarier.length + 1} className={`${forsteKolonne} pt-4 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]`}>
+          {tittel}
+          {merknad && <span className="ml-2 normal-case tracking-normal font-normal italic">{merknad}</span>}
+        </th>
+      </tr>
+    );
+  }
+
+  function nokkeltallrader(rader: Nokkeltall[], gjettet: (s: ScenarioVisning) => boolean) {
+    return rader.map((r) => (
+      <tr key={r.label} className="border-t border-[var(--border)]">
+        <th scope="row" className={`${forsteKolonne} font-normal ${r.sterk ? "text-[var(--foreground)]" : "text-[var(--muted)]"}`}>{r.label}</th>
+        {scenarier.map((s) => (
+          <td
+            key={s.id}
+            className={`${tallcelle} ${r.sterk ? "font-semibold" : ""} ${gjettet(s) ? "italic" : ""} ${rodHvisNegativ(r.rod?.(s.kalkyle) ?? null) || "text-[var(--foreground)]"}`}
+          >
+            {r.verdi(s.kalkyle)}
+          </td>
+        ))}
+      </tr>
+    ));
+  }
+
+  return (
+    <section className="bg-[var(--card)] rounded-xl border border-[var(--border)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-5 pb-3">
+        <div>
+          <h2 className="font-semibold text-[var(--foreground)]">Oppussing og kalkyle</h2>
+          <p className="text-xs text-[var(--muted)]">Kryss av pakkene for hvert scenario. Endringer lagres når du forlater feltet.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="Nytt scenario"
+            value={kopierFra}
+            onChange={(e) => setKopierFra(e.target.value)}
+            className="px-2 py-1.5 border border-[var(--border)] rounded-md text-sm bg-[var(--card)] text-[var(--foreground)]"
+          >
+            <option value="">Tomt scenario</option>
+            {scenarier.map((s) => (
+              <option key={s.id} value={s.id}>Kopi av «{s.navn}»</option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={jobber}
+            onClick={() => void nyttScenario()}
+            className="px-3 py-1.5 bg-[var(--primary)] text-white rounded-md text-sm font-semibold hover:bg-[var(--primary-light)] transition-colors disabled:opacity-50"
+          >
+            + Scenario
+          </button>
+        </div>
+      </div>
+      {feil && <p className="px-5 pb-2 text-sm text-red-600 dark:text-red-400">{feil}</p>}
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm border-collapse">
+          <thead>
+            <tr>
+              <th className={`${forsteKolonne} text-xs font-medium text-[var(--muted)]`}>Pakke</th>
+              {scenarier.map((s) => (
+                <th key={s.id} className={`${celle} min-w-56 text-left font-normal`}>
+                  <div className="flex items-center gap-2">
+                    <input
+                      key={s.navn}
+                      type="text"
+                      aria-label="Navn på scenariet"
+                      defaultValue={s.navn}
+                      onBlur={async (e) => {
+                        if (e.target.value.trim() === s.navn) return;
+                        setFeil((await lagreScenario(s.id, { navn: e.target.value })) ?? "");
+                      }}
+                      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                      className={`${inputKlasse} text-left font-semibold`}
+                    />
+                    {kanSlette && (
+                      <button
+                        type="button"
+                        disabled={jobber}
+                        onClick={() => void slett(s)}
+                        title="Slett scenariet"
+                        aria-label={`Slett scenariet ${s.navn}`}
+                        className="text-[var(--muted)] hover:text-red-600 dark:hover:text-red-400 disabled:opacity-50 px-1"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {pakker.map((pakke) => (
+              <tr key={pakke.id} className="border-t border-[var(--border)]">
+                <th scope="row" className={`${forsteKolonne} font-normal`}>
+                  <span className="text-[var(--foreground)]">{pakke.navn}</span>
+                  <span className="block text-xs text-[var(--muted)]">
+                    {enhetLabel(pakke.enhet)} · {kr(pakke.enhetspris)}{pakke.enhet === "fast" ? "" : ` per ${enhetLabel(pakke.enhet)}`}
+                  </span>
+                </th>
+                {scenarier.map((s) => {
+                  const post = s.poster.find((p) => p.pakkeId === pakke.id);
+                  return (
+                    <td key={s.id} className={celle}>
+                      <div className="flex items-start gap-2">
+                        <input
+                          type="checkbox"
+                          aria-label={`${pakke.navn} i ${s.navn}`}
+                          checked={post != null}
+                          disabled={jobber}
+                          onChange={(e) => void krysset(s, pakke, e.target.checked)}
+                          className="mt-1.5 h-4 w-4 accent-[var(--primary)]"
+                        />
+                        {post && (
+                          <div className="flex flex-col items-end gap-0.5">
+                            <div className="flex items-center gap-1">
+                              <TallFelt
+                                aria={`Mengde ${pakke.navn}`}
+                                verdi={post.mengde}
+                                etikett={null}
+                                desimaler
+                                bredde="w-16"
+                                lagre={async (mengde) =>
+                                  mengde == null
+                                    ? "Skriv en mengde, eller fjern krysset."
+                                    : kjor(() => settScenarioPostAction(s.id, pakke.id, { mengde, enhetspris: post.enhetspris }))
+                                }
+                              />
+                              <span className="text-[var(--muted)]">×</span>
+                              <TallFelt
+                                aria={`Enhetspris ${pakke.navn}`}
+                                verdi={post.enhetspris}
+                                etikett={null}
+                                bredde="w-24"
+                                lagre={async (enhetspris) =>
+                                  enhetspris == null
+                                    ? "Skriv en enhetspris, eller fjern krysset."
+                                    : kjor(() => settScenarioPostAction(s.id, pakke.id, { mengde: post.mengde, enhetspris }))
+                                }
+                              />
+                            </div>
+                            <span className="text-xs text-[var(--muted)] tabular-nums">= {kr(post.mengde * post.enhetspris)}</span>
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+
+            {foreldrelose.map((rad) => (
+              <tr key={rad.nokkel} className="border-t border-[var(--border)]">
+                <th scope="row" className={`${forsteKolonne} font-normal`}>
+                  <span className="text-[var(--foreground)]">{rad.navn}</span>
+                  <span className="block text-xs text-[var(--muted)]">{enhetLabel(rad.enhet)} · ikke lenger i katalogen</span>
+                </th>
+                {scenarier.map((s) => {
+                  const post = rad.finnes(s);
+                  return (
+                    <td key={s.id} className={celle}>
+                      {post && (
+                        <div className="flex items-start gap-2">
+                          <input
+                            type="checkbox"
+                            aria-label={`${rad.navn} i ${s.navn}`}
+                            checked
+                            disabled={jobber}
+                            onChange={() => void utfor(() => slettScenarioPostAction(post.id))}
+                            className="mt-0.5 h-4 w-4 accent-[var(--primary)]"
+                          />
+                          <span className="tabular-nums text-[var(--foreground)]">
+                            {formatTall(post.mengde)} × {kr(post.enhetspris)}
+                            <span className="block text-xs text-[var(--muted)]">= {kr(post.mengde * post.enhetspris)}</span>
+                          </span>
+                        </div>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+
+            <tr className="border-t border-[var(--border)]">
+              <th scope="row" className={`${forsteKolonne} font-normal text-[var(--foreground)]`}>Byggetid</th>
+              {scenarier.map((s) => (
+                <td key={s.id} className={tallcelle}>
+                  <TallFelt aria={`Byggetid ${s.navn}`} verdi={s.byggetidMnd} etikett={null} desimaler enhet="mnd" bredde="w-16"
+                    lagre={(v) => lagreScenario(s.id, { byggetidMnd: v ?? 0 })} />
+                </td>
+              ))}
+            </tr>
+            <tr className="border-t border-[var(--border)]">
+              <th scope="row" className={`${forsteKolonne} font-semibold text-[var(--foreground)]`}>Oppussing</th>
+              {scenarier.map((s) => (
+                <td key={s.id} className={`${tallcelle} font-semibold text-[var(--foreground)]`}>{kr(s.kalkyle.oppussing)}</td>
+              ))}
+            </tr>
+            <tr className="border-t border-[var(--border)]">
+              <th scope="row" className={`${forsteKolonne} font-normal text-[var(--foreground)]`}>
+                Verdi etter oppussing
+                <span className="block text-xs text-[var(--muted)]">Tom: kjøpesum + oppussing</span>
+              </th>
+              {scenarier.map((s) => (
+                <td key={s.id} className={tallcelle}>
+                  <TallFelt aria={`Verdi etter ${s.navn}`} verdi={s.verdiEtterGjettet ? null : s.verdiEtter} reserve={s.verdiEtter}
+                    etikett={s.verdiEtterGjettet ? "gjettet" : null} etikettForan bredde="w-28"
+                    lagre={(v) => lagreScenario(s.id, { verdiEtter: v })} />
+                </td>
+              ))}
+            </tr>
+            <tr className="border-t border-[var(--border)]">
+              <th scope="row" className={`${forsteKolonne} font-normal text-[var(--foreground)]`}>
+                Leie per mnd
+                <span className="block text-xs text-[var(--muted)]">Tom: BRA-i × standard leie per m²</span>
+              </th>
+              {scenarier.map((s) => (
+                <td key={s.id} className={tallcelle}>
+                  <TallFelt aria={`Leie per måned ${s.navn}`} verdi={s.leieGjettet ? null : s.leieMnd} reserve={s.leieMnd}
+                    etikett={s.leieGjettet ? "gjettet" : null} etikettForan bredde="w-28"
+                    lagre={(v) => lagreScenario(s.id, { leieMnd: v })} />
+                </td>
+              ))}
+            </tr>
+
+            {seksjon("Investering")}
+            {nokkeltallrader(FELLES, () => false)}
+            {seksjon("Leie ut")}
+            {nokkeltallrader(LEIE, (s) => s.leieGjettet)}
+            {seksjon("Selge")}
+            {nokkeltallrader(SALG, (s) => s.verdiEtterGjettet)}
+            {seksjon("Stresstest", "kontantstrøm per mnd ved utleie og fortjeneste etter skatt ved salg")}
+            {STRESS.map((st) => (
+                <tr key={st.label} className="border-t border-[var(--border)]">
+                  <th scope="row" className={`${forsteKolonne} font-normal text-[var(--foreground)]`}>{st.label}</th>
+                  {scenarier.map((s) => {
+                    const k = st.velg(s.stresstest);
+                    return (
+                      <td key={s.id} className={tallcelle}>
+                        <span className={`block ${s.leieGjettet ? "italic" : ""} ${rodHvisNegativ(k.leie.kontantstromMnd) || "text-[var(--foreground)]"}`}>
+                          {kr(k.leie.kontantstromMnd)} /mnd
+                        </span>
+                        <span className={`block text-xs ${s.verdiEtterGjettet ? "italic" : ""} ${rodHvisNegativ(k.salg.fortjeneste) || "text-[var(--muted)]"}`}>
+                          salg {kr(k.salg.fortjeneste)}
+                        </span>
+                      </td>
+                    );
+                  })}
+                </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-[var(--muted)] p-5 pt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="inline-flex items-center gap-1"><Kildeetikett etikett="gjettet" /> og tall i kursiv bygger på et gjettet tall.</span>
+        <span>Skriv inn egen leie og verdi for å erstatte gjetningen; tøm feltet for å gå tilbake til den.</span>
+        <span>Rødt er negativt.</span>
+      </p>
+    </section>
+  );
+}
