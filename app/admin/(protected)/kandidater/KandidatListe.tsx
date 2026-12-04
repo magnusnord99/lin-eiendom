@@ -34,7 +34,7 @@ const KOLONNER: Array<{ felt: Sorterbar; label: string; tall: boolean }> = [
   { felt: "status", label: "Status", tall: false },
   { felt: "nettoYield", label: "Netto yield", tall: true },
   { felt: "kontantstromMnd", label: "Kontantstrøm / mnd", tall: true },
-  { felt: "fortjeneste", label: "Fortjeneste ved salg", tall: true },
+  { felt: "fortjeneste", label: "Fortjeneste ved salg etter skatt", tall: true },
   { felt: "egenkapital", label: "Egenkapitalbehov", tall: true },
 ];
 
@@ -94,9 +94,9 @@ export default function KandidatListe({ rader }: { rader: KandidatListerad[] }) 
               <td className="px-4 py-2 w-20">
                 {r.bilde ? (
                   // eslint-disable-next-line @next/next/no-img-element -- annonsebilder vises direkte fra FINN
-                  <img src={r.bilde} alt="" loading="lazy" className="h-12 w-16 object-cover rounded" />
+                  <img src={r.bilde} alt="" loading="lazy" className="h-12 w-16 min-w-16 max-w-none object-cover rounded" />
                 ) : (
-                  <div className="h-12 w-16 rounded bg-[var(--surface)] border border-[var(--border)]" />
+                  <div className="h-12 w-16 min-w-16 rounded bg-[var(--surface)] border border-[var(--border)]" />
                 )}
               </td>
               <td className="px-4 py-2">

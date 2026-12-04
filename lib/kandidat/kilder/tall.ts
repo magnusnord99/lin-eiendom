@@ -24,7 +24,11 @@ export function tolkTallMedEnhet(tekst: string, periode: Periode): number | null
   if (typeof tekst !== "string" || MILLIONER.test(tekst)) return null;
   const tall = tolkTall(tekst);
   if (tall === null) return null;
-  if (periode === "aar" && PER_MND.test(tekst)) return tall * 12;
-  if (periode === "mnd" && PER_AAR.test(tekst)) return Math.round(tall / 12);
+  // Regner bare om når teksten oppgir den andre perioden og ikke feltets egen. Står begge
+  // («20 410 kr per år (1 701 kr per mnd)», «3 450 kr/mnd. Årlig justering»), gjelder det første tallet feltets periode.
+  const perMnd = PER_MND.test(tekst);
+  const perAar = PER_AAR.test(tekst);
+  if (periode === "aar" && perMnd && !perAar) return tall * 12;
+  if (periode === "mnd" && perAar && !perMnd) return Math.round(tall / 12);
   return tall;
 }

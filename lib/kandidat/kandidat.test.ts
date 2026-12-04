@@ -318,20 +318,22 @@ describe("grunnlag fra hentKandidat", () => {
 });
 
 describe("manglendeKostnadsfelt", () => {
-  it("lister de fem påkrevde kostnadsfeltene som står tomme, i fast rekkefølge", () => {
-    expect(manglendeKostnadsfelt(lagKandidat({}))).toEqual([
-      "omkostninger", "fellesgjeld", "felleskostMnd", "kommunaleAvgAar", "eiendomsskattAar",
-    ]);
-    expect(manglendeKostnadsfelt(lagKandidat({ omkostninger: 63_340, kommunaleAvgAar: 20_410 }))).toEqual([
-      "fellesgjeld", "felleskostMnd", "eiendomsskattAar",
-    ]);
+  it("selveier og ukjent eieform: omkostninger og kommunale avgifter må være satt", () => {
+    expect(manglendeKostnadsfelt(lagKandidat({}))).toEqual(["omkostninger", "kommunaleAvgAar"]);
+    expect(manglendeKostnadsfelt(lagKandidat({ eieform: "Selveier", omkostninger: 63_340 }))).toEqual(["kommunaleAvgAar"]);
+    // Fellesgjeld, felleskostnader og eiendomsskatt finnes ikke for alle selveierboliger.
+    expect(manglendeKostnadsfelt(lagKandidat({ eieform: "Selveier", omkostninger: 63_340, kommunaleAvgAar: 20_410 }))).toEqual([]);
+  });
+
+  it("andel og aksje: omkostninger, fellesgjeld og felleskostnader må være satt", () => {
+    expect(manglendeKostnadsfelt(lagKandidat({ eieform: "Andel" }))).toEqual(["omkostninger", "fellesgjeld", "felleskostMnd"]);
+    expect(manglendeKostnadsfelt(lagKandidat({ eieform: "Aksje", omkostninger: 1_090, fellesgjeld: 100_931 }))).toEqual(["felleskostMnd"]);
+    // Kommunale avgifter ligger i felleskostnadene og kreves ikke.
+    expect(manglendeKostnadsfelt(lagKandidat({ eieform: "Andel", omkostninger: 1_090, fellesgjeld: 100_931, felleskostMnd: 6_418 }))).toEqual([]);
   });
 
   it("0 er en verdi, og forsikring og annet er valgfrie", () => {
-    const kandidat = lagKandidat({
-      omkostninger: 0, fellesgjeld: 0, felleskostMnd: 0, kommunaleAvgAar: 0, eiendomsskattAar: 0,
-      forsikringAar: null, annetAar: null,
-    });
+    const kandidat = lagKandidat({ omkostninger: 0, kommunaleAvgAar: 0, forsikringAar: null, annetAar: null });
     expect(manglendeKostnadsfelt(kandidat)).toEqual([]);
   });
 });

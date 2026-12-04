@@ -79,3 +79,35 @@ describe("tolkFinnTekst", () => {
     }
   });
 });
+
+// Teksten slik nettleseren faktisk gir den ved Cmd+A og kopier (hentet 2026-12-04), med
+// navigasjon og bildegalleri foran annonsen og finnkoden skilt med tabulator.
+describe("tolkFinnTekst mot ekte innlimt tekst", () => {
+  it("leser en selveierannonse limt inn fra nettleseren", () => {
+    const u = tolkFinnTekst(les("481806339-innlimt.txt"));
+    expect(u.finnkode).toBe("481806339");
+    expect(u.fakta).toMatchObject({
+      adresse: "Kvernhusåkeren 13", postnummer: "6016", poststed: "Ålesund",
+      boligtype: "Tomannsbolig", eieform: "Selveier",
+      prisantydning: 2490000, omkostninger: 63340, kommunaleAvgAar: 20410, eiendomsskattAar: 4013, formuesverdi: 716932,
+      soverom: 2, rom: 3, braI: 74, bra: 146, tomteareal: 879, byggeaar: 1957,
+    });
+    expect(u.fakta.tittel).toContain("Tomannsbolig");
+    // «Energimerking» står uten verdi (merket er et bilde), og neste etikett «Rom» tas ikke som verdi.
+    expect(u.mangler).toEqual(expect.arrayContaining(["energimerke", "fellesgjeld", "felleskostMnd", "lat", "lng", "bilder"]));
+  });
+
+  it("leser fellesgjeld og felleskostnader slik en borettslagsannonse oppgir dem", () => {
+    const u = tolkFinnTekst([
+      "Eksempelvegen 43 E, 6419 Molde", "Prisantydning", "2 450 000 kr", "Totalpris", "2 552 021 kr",
+      "Omkostninger", "1 090 kr", "Fellesgjeld", "100 931 kr", "Felleskost/mnd.", "6 418 kr",
+      "Formuesverdi", "659 199 kr", "Nøkkelinfo", "Boligtype", "Leilighet", "Eieform", "Andel",
+      "Soverom", "2", "Internt bruksareal", "66 m² (BRA-i)", "Bruksareal", "79 m²",
+    ].join("\n"));
+    expect(u.fakta).toMatchObject({
+      prisantydning: 2450000, omkostninger: 1090, fellesgjeld: 100931, felleskostMnd: 6418,
+      formuesverdi: 659199, boligtype: "Leilighet", eieform: "Andel", soverom: 2, braI: 66, bra: 79,
+    });
+    expect(u.mangler).toEqual(expect.arrayContaining(["kommunaleAvgAar", "eiendomsskattAar"]));
+  });
+});

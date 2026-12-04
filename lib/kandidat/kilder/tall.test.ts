@@ -39,6 +39,9 @@ describe("tolkTallMedEnhet", () => {
     ["48 000 kr årlig", "mnd", 4_000],
     ["10 000 kr/år", "mnd", 833],
     ["3 450 kr per mnd", "mnd", 3_450],
+    // Begge perioder i samme tekst: det første tallet gjelder feltets egen periode.
+    ["20 410 kr per år (1 701 kr per mnd)", "aar", 20_410],
+    ["3 450 kr/mnd. Årlig justering", "mnd", 3_450],
     ["3 450 kr", "mnd", 3_450],
     ["2 490 000 kr", null, 2_490_000],
     ["Byggeår 1957", null, 1957],

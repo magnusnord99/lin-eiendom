@@ -431,8 +431,19 @@ export const KOSTNADSFELT_NAVN: Record<Kostnadsfelt, string> = {
   eiendomsskattAar: "eiendomsskatt",
 };
 
-export function manglendeKostnadsfelt(kandidat: Pick<KandidatRad, Kostnadsfelt>): Kostnadsfelt[] {
-  return PAAKREVDE_KOSTNADSFELT.filter((felt) => kandidat[felt] == null);
+// Hvilke kostnadsfelt som må være satt, avhenger av eieformen: i borettslag og aksjelag
+// ligger kommunale avgifter og eiendomsskatt i felleskostnadene, og en selveier uten sameie
+// har verken fellesgjeld eller felleskostnader. Ukjent eieform behandles som selveier.
+const ANDELSBOLIG = /andel|aksje|borettslag/i;
+
+export function paakrevdeKostnadsfelt(eieform: string | null): Kostnadsfelt[] {
+  return eieform && ANDELSBOLIG.test(eieform)
+    ? ["omkostninger", "fellesgjeld", "felleskostMnd"]
+    : ["omkostninger", "kommunaleAvgAar"];
+}
+
+export function manglendeKostnadsfelt(kandidat: Pick<KandidatRad, Kostnadsfelt | "eieform">): Kostnadsfelt[] {
+  return paakrevdeKostnadsfelt(kandidat.eieform).filter((felt) => kandidat[felt] == null);
 }
 
 export function kjopesumFor(kandidat: KandidatRad): number {

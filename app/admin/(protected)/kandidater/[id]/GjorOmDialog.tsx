@@ -62,10 +62,13 @@ export default function GjorOmDialog({
       )}
 
       {aapen && valgt && (
-        <section
+        <div
+          role="dialog"
+          aria-modal="true"
           aria-label="Bekreft omgjøring til eiendom"
-          className="mt-2 w-full max-w-md text-left bg-[var(--card)] rounded-xl border border-[var(--border)] p-5 space-y-4"
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 sm:p-10"
         >
+        <section className="w-full max-w-md text-left bg-[var(--card)] rounded-xl border border-[var(--border)] p-5 space-y-4 shadow-xl">
           <h2 className="font-semibold text-[var(--foreground)]">Gjør om til eiendom</h2>
 
           <div className="space-y-1">
@@ -142,6 +145,7 @@ export default function GjorOmDialog({
             </button>
           </div>
         </section>
+        </div>
       )}
     </span>
   );

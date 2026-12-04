@@ -6,7 +6,7 @@ import { LAAN_TYPER, LAAN_TYPE_LABELS } from "@/lib/okonomi";
 import { formatHeleKr, tolkBelop } from "@/lib/penger";
 import Link from "next/link";
 import {
-  KANDIDAT_STATUSER, KANDIDAT_STATUS_LABELS,
+  KANDIDAT_STATUSER, KANDIDAT_STATUS_LABELS, paakrevdeKostnadsfelt,
   type KandidatRad, type KandidatStatus, type Feltkilde, type ScenarioVisning, type Kostnadsfelt, type KandidatGrunnlag,
 } from "@/lib/kandidat/kandidat";
 import GjorOmDialog from "./GjorOmDialog";
@@ -141,14 +141,14 @@ function TekstFelt({
     if ((ny?.trim() ?? null) === verdi) return setFeil("");
     setFeil((await lagre(ny)) ?? "");
   }
-  const felles = { key: verdi ?? "", "aria-label": aria, defaultValue: verdi ?? "", onBlur: vedBlur };
+  const felles = { "aria-label": aria, defaultValue: verdi ?? "", onBlur: vedBlur };
   return (
     <span className="flex flex-col">
       <span className="flex items-center gap-1.5">
         {flerlinjet ? (
-          <textarea {...felles} rows={4} className={`${tekstKlasse} ${feil ? "border-red-500" : ""}`} />
+          <textarea key={verdi ?? ""} {...felles} rows={4} className={`${tekstKlasse} ${feil ? "border-red-500" : ""}`} />
         ) : (
-          <input {...felles} type="text" className={`${tekstKlasse} ${feil ? "border-red-500" : ""}`} />
+          <input key={verdi ?? ""} {...felles} type="text" className={`${tekstKlasse} ${feil ? "border-red-500" : ""}`} />
         )}
         <Kildeetikett etikett={etikett} />
       </span>
@@ -193,8 +193,10 @@ export default function KandidatPanel({
   const fraFinn = (felt: string): Etikett | null => (feltkilder[felt] === "finn" ? "FINN" : null);
   // Tomt felt med reserveverdi viser «standard»; ellers FINN eller ingenting.
   const etikettFor = (felt: keyof KandidatRad): Etikett | null => (kandidat[felt] == null ? "standard" : fraFinn(felt));
-  // Påkrevd kostnadsfelt: tomt viser «mangler, teller som 0»; ellers FINN eller ingenting.
-  const kostnadEtikett = (felt: Kostnadsfelt): Etikett | null => (kandidat[felt] == null ? "mangler" : fraFinn(felt));
+  // Kostnadsfelt som må være satt for denne eieformen: tomt viser «mangler, teller som 0».
+  const paakrevd = paakrevdeKostnadsfelt(kandidat.eieform);
+  const kostnadEtikett = (felt: Kostnadsfelt): Etikett | null =>
+    kandidat[felt] == null ? (paakrevd.includes(felt) ? "mangler" : null) : fraFinn(felt);
 
   const nokkelfakta = [
     kandidat.boligtype,
