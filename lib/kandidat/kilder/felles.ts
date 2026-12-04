@@ -28,6 +28,14 @@ export const STRENG_ETIKETT: Record<EtikettFelt, string> = {
   boligtype: "Boligtype", eieform: "Eieform", energimerke: "Energimerking",
 };
 
+// Andre etiketter FINN viser i annonsen. Tolkerne leser dem ikke, men en etikett skal aldri tas som verdi.
+export const ANDRE_ETIKETTER: readonly string[] = [
+  "Totalpris", "Finn-kode", "Om boligen", "Eksternt bruksareal", "Balkong/Terrasse", "Etasje", "Primærrom",
+  "Tomtetype", "Sist endret", "Referanse", "Annonseinformasjon", "Rapporter annonse", "Fasiliteter",
+  "Antall etasjer", "Byggemåte", "Renovert år", "Bruttoareal", "Takst", "Verditakst",
+  "Boligtype", "Eieform",
+];
+
 export function lagUtkast(finnkode: string | null, fakta: Partial<KandidatFakta>): KandidatUtkast {
   const funnet: Partial<KandidatFakta> = {};
   for (const [nokkel, verdi] of Object.entries(fakta)) {

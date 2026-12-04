@@ -1,7 +1,7 @@
 import type { KandidatFakta, KandidatUtkast } from "../kandidat";
 import { tolkTall } from "./tall";
 import {
-  STRENG_ETIKETT, TALL_ETIKETT, erAdresselinje, lagUtkast, lesEnergimerke, renStreng, splittAdresse, tomtUtkast,
+  ANDRE_ETIKETTER, STRENG_ETIKETT, TALL_ETIKETT, erAdresselinje, lagUtkast, lesEnergimerke, renStreng, splittAdresse, tomtUtkast,
   type TallFelt,
 } from "./felles";
 
@@ -18,7 +18,7 @@ const SLUTT_PAA_BESKRIVELSE = new Set(
 );
 
 const ETIKETTER = new Set(
-  [...Object.values(TALL_ETIKETT), ...Object.values(STRENG_ETIKETT), "Totalpris", "Finn-kode", "Om boligen"].map((e) => e.toLowerCase()),
+  [...Object.values(TALL_ETIKETT), ...Object.values(STRENG_ETIKETT), ...ANDRE_ETIKETTER].map((e) => e.toLowerCase()),
 );
 
 function normer(linje: string): string {

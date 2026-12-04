@@ -35,6 +35,13 @@ describe("tolkFinnTekst", () => {
     expect(u.fakta.eieform).toBe("Selveier");
   });
 
+  it("tar aldri en FINN-etikett som verdi", () => {
+    const u = tolkFinnTekst("Boligtype\nEtasje\n1\nEieform\nEksternt bruksareal\n72 m² (BRA-e)");
+    expect(u.fakta).not.toHaveProperty("boligtype");
+    expect(u.fakta).not.toHaveProperty("eieform");
+    expect(u.mangler).toEqual(expect.arrayContaining(["boligtype", "eieform"]));
+  });
+
   it("kaster aldri", () => {
     const tomt = { finnkode: null, fakta: {}, mangler: ALLE_FELT };
     expect(tolkFinnTekst("")).toEqual(tomt);
