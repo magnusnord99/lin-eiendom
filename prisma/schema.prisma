@@ -35,6 +35,13 @@ model Bolig {
   estimerteTimer               Int?
   prosjektStart                DateTime?
   planlagtFerdig               DateTime?
+  // Egne forutsetninger for langtidsprognosen (null = selskapets standard).
+  prisvekstProsent             Float?
+  leievekstProsent             Float?
+  kostnadsvekstProsent         Float?
+  // Planlagt salg i langtidsprognosen. Uten sum brukes beregnet verdi på datoen.
+  planlagtSalgDato             DateTime?
+  planlagtSalgssum             Int?
   delprosjekter Delprosjekt[]
   kapitalinnskudd Kapitalinnskudd[]
   utgifter Utgift[]
@@ -50,6 +57,12 @@ model Innstilling {
   id                       Int   @id @default(1)
   arbeidstimerAndelProsent Float @default(10)
   kapitalAndelProsent      Float @default(10)
+  // Forutsetninger for langtidsprognosen, prosent per år.
+  prisvekstProsent         Float @default(3)
+  leievekstProsent         Float @default(3)
+  kostnadsvekstProsent     Float @default(3)
+  // Forventet endring i lånerenten, prosentpoeng.
+  renteendringProsentpoeng Float @default(0)
 }
 
 model AdminUser {
