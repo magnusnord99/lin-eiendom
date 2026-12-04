@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { createTestDb } from "../tests/helpers/testDb";
 import { beregnLaan, beregnPrognose, opprettLaan, opprettPost, hentOkonomi, type LaanVilkaar } from "./okonomi";
 import {
-  beregnLangtidsprognose, tilPrognoseEiendom, hentPrognoseEiendommer, hentForutsetninger, oppdaterForutsetninger,
+  beregnLangtidsprognose, beregnSalg, tilPrognoseEiendom, hentPrognoseEiendommer, hentForutsetninger, oppdaterForutsetninger,
   oppdaterEiendomPrognose, validerForutsetninger, validerEiendomPrognose,
   SCENARIO_JUSTERING, STANDARD_FORUTSETNINGER, FORUTSETNING_FEIL, type Forutsetninger, type PrognoseEiendom,
 } from "./langtidsprognose";
@@ -103,6 +103,32 @@ describe("beregnLangtidsprognose", () => {
     // En bolig som er solgt før prognosen starter, er ikke med.
     const solgt = beregnLangtidsprognose({ eiendommer: [eiendom({ poster: [leie], salg: { dato: "2026-11-30", sum: null } })], forutsetninger: FLATT, iDag, aar: 1 }).samlet;
     expect(solgt[0]).toMatchObject({ inntekt: 0, salg: 0, verdi: 0 });
+  });
+
+  it("beregnSalg gir samme netto som prognosen, og månedsprognosen med salget summerer til det samme året", () => {
+    const e = eiendom({
+      verdiNa: 4_700_000, verdiloft: { dato: "2027-01-01", verdi: 7_000_000 },
+      laan: [laan({ belop: 3_300_000, rente: 5.6, lopetidAar: 25, startDato: "2025-08-20", termingebyr: 0 })],
+      poster: [{ type: "inntekt", navn: "Leie hybel", belop: 12_000, per: "maned" }],
+      salg: { dato: "2027-02-17", sum: 6_800_000 },
+    });
+    const salg = beregnSalg(e, STANDARD_FORUTSETNINGER, iDag)!;
+    expect(salg).toMatchObject({ dato: "2027-02-17", maned: "2027-02", salgssum: 6_800_000 });
+    // Tre terminer forfaller før lånet innfris (20.12, 20.01 og 20.02).
+    expect(salg.innfridd).toBeCloseTo(beregnLaan(e.laan[0], "2027-02-28").restgjeld, 0);
+    expect(salg.netto).toBeCloseTo(6_800_000 - salg.innfridd, 1);
+
+    const aar1 = beregnLangtidsprognose({ eiendommer: [e], forutsetninger: STANDARD_FORUTSETNINGER, iDag, aar: 1 }).samlet[0];
+    expect(aar1.salg).toBeCloseTo(salg.netto, 1);
+    expect(aar1).toMatchObject({ inntekt: 36_000, verdi: 0, restgjeld: 0 });
+    const maneder = beregnPrognose({ laan: e.laan, poster: e.poster, iDag, maneder: 12, salg });
+    expect(maneder[11].akkumulert).toBeCloseTo(aar1.kontantstrom, 0);
+
+    // Uten salgssum selges boligen for beregnet verdi: 7 mill. løftet 01.01, med 3 % vekst i tre måneder.
+    const utenSum = beregnSalg({ ...e, salg: { dato: "2027-02-17", sum: null } }, STANDARD_FORUTSETNINGER, iDag)!;
+    expect(utenSum.salgssum).toBeCloseTo(7_000_000 * 1.03 ** (3 / 12), 0);
+    expect(beregnSalg(eiendom(), STANDARD_FORUTSETNINGER, iDag)).toBeNull();
+    expect(beregnSalg(eiendom({ salg: { dato: "2026-11-30", sum: null } }), STANDARD_FORUTSETNINGER, iDag)).toBeNull();
   });
 
   it("et planlagt kjøp trekker egenkapitalen i kjøpsmåneden, og ingenting teller før den", () => {

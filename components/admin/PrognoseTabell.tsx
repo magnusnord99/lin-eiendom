@@ -18,7 +18,9 @@ function Rader({ maneder, storst }: { maneder: PrognoseManed[]; storst: number }
     <>
       {maneder.map((m) => {
         const usikker = m.inntekt - m.inntektAvtalt;
-        const bredde = storst > 0 ? Math.round((Math.abs(m.kontantstrom) / storst) * 100) : 0;
+        // Søylen viser kontantstrømmen uten salget, så ett salg ikke gjør resten uleselig.
+        const lopende = m.kontantstrom - m.salg;
+        const bredde = storst > 0 ? Math.round((Math.abs(lopende) / storst) * 100) : 0;
         return (
           <tr key={m.maned} className="border-t border-[var(--border)] align-top">
             <td className="py-2 px-4">
@@ -33,9 +35,10 @@ function Rader({ maneder, storst }: { maneder: PrognoseManed[]; storst: number }
             <td className={td}>{kr(m.renter + m.avdrag + m.gebyr)}</td>
             <td className={`${td} font-semibold ${m.kontantstrom < 0 ? rod : ""}`}>
               {kr(m.kontantstrom)}
+              {m.salg !== 0 && <span className="block text-xs text-[var(--muted)] font-normal">herav salg {kr(m.salg)}</span>}
               <span className="block h-1 mt-1 rounded-full bg-[var(--surface)] overflow-hidden" aria-hidden="true">
                 <span
-                  className={`block h-full ml-auto rounded-full ${m.kontantstrom < 0 ? "bg-red-500" : "bg-green-600"}`}
+                  className={`block h-full ml-auto rounded-full ${lopende < 0 ? "bg-red-500" : "bg-green-600"}`}
                   style={{ width: `${bredde}%` }}
                 />
               </span>
@@ -50,7 +53,7 @@ function Rader({ maneder, storst }: { maneder: PrognoseManed[]; storst: number }
 
 // Kontantstrøm måned for måned. Viser det første året, og resten kan foldes ut.
 export default function PrognoseTabell({ maneder }: { maneder: PrognoseManed[] }) {
-  const storst = Math.max(0, ...maneder.map((m) => Math.abs(m.kontantstrom)));
+  const storst = Math.max(0, ...maneder.map((m) => Math.abs(m.kontantstrom - m.salg)));
   const hode = (
     <thead>
       <tr className="text-xs text-[var(--muted)] bg-[var(--surface)]">

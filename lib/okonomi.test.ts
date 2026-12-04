@@ -240,6 +240,25 @@ describe("beregnPrognose", () => {
     expect(kort.map((m) => m.avdrag > 0)).toEqual([true, true, false]);
   });
 
+  it("et planlagt salg gir nettoen i salgsmåneden, og ingenting løper etterpå", () => {
+    const prognose = beregnPrognose({
+      laan: [laan({ type: "avdragsfri", belop: 1_000_000, rente: 6, startDato: "2026-01-15", termingebyr: 0 })],
+      poster: [{ type: "inntekt", navn: "Leie", belop: 12_000, per: "maned" }],
+      iDag: "2026-12-04",
+      maneder: 4,
+      salg: { dato: "2027-02-17", netto: 2_000_000 },
+    });
+    expect(prognose.map((m) => m.inntekt)).toEqual([12_000, 12_000, 12_000, 0]);
+    expect(prognose.map((m) => m.renter)).toEqual([5_000, 5_000, 5_000, 0]);
+    expect(prognose.map((m) => m.salg)).toEqual([0, 0, 2_000_000, 0]);
+    expect(prognose.map((m) => m.kontantstrom)).toEqual([7_000, 7_000, 2_007_000, 0]);
+    expect(prognose.map((m) => m.akkumulert)).toEqual([7_000, 14_000, 2_021_000, 2_021_000]);
+    expect(prognose[2].hendelser).toEqual(["Planlagt salg"]);
+    // Uten salg er feltet 0 og alt løper som før.
+    const uten = beregnPrognose({ laan: [], poster: [{ type: "inntekt", navn: "Leie", belop: 12_000, per: "maned" }], iDag: "2026-12-04", maneder: 2, salg: null });
+    expect(uten.map((m) => [m.inntekt, m.salg])).toEqual([[12_000, 0], [12_000, 0]]);
+  });
+
   it("summerer prognoser for flere eiendommer og merker hendelsene med eiendommen", () => {
     const a = beregnPrognose({ laan: [], poster: [{ type: "inntekt", navn: "Leie", belop: 10_000, per: "maned", fraDato: "2027-01-01" }], iDag: "2026-12-04", maneder: 2 });
     const b = beregnPrognose({ laan: [], poster: [{ type: "kostnad", navn: "Strøm", belop: 1_000, per: "maned" }], iDag: "2026-12-04", maneder: 2 });

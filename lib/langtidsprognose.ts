@@ -248,6 +248,38 @@ function tilAar(maneder: Maned[], iDag: string): PrognoseAar[] {
   return aar;
 }
 
+// Eiendommen med vekstsatsene som faktisk gjelder: egne tall eller standard, pluss justeringen.
+function medVekst(e: PrognoseEiendom, f: Forutsetninger, j: Forutsetninger): PrognoseEiendom {
+  return {
+    ...e,
+    prisvekst: (e.prisvekst ?? f.prisvekst) + j.prisvekst,
+    leievekst: (e.leievekst ?? f.leievekst) + j.leievekst,
+    kostnadsvekst: (e.kostnadsvekst ?? f.kostnadsvekst) + j.kostnadsvekst,
+  };
+}
+
+// Det planlagte salget slik prognosen regner det: måneden det skjer, lånene som innfris og
+// det som blir igjen. Null uten planlagt salg, når salget ligger bak oss, eller mer enn 30 år frem.
+export function beregnSalg(
+  e: PrognoseEiendom,
+  forutsetninger: Forutsetninger,
+  iDag: string,
+): { dato: string; maned: string; salgssum: number; innfridd: number; netto: number } | null {
+  if (e.salg == null) return null;
+  const maneder = helemaneder(`${iDag.slice(0, 7)}-01`, `${e.salg.dato.slice(0, 7)}-01`);
+  if (maneder < 0 || maneder >= 360) return null;
+  // Simuler til og med måneden før salget for å finne gjelden som innfris, og så salgsmåneden.
+  const utenSalg = simulerEiendom(medVekst({ ...e, salg: null }, forutsetninger, SCENARIO_JUSTERING.forventet), forutsetninger, iDag, maneder + 1)[maneder];
+  const medSalg = simulerEiendom(medVekst(e, forutsetninger, SCENARIO_JUSTERING.forventet), forutsetninger, iDag, maneder + 1)[maneder];
+  return {
+    dato: e.salg.dato,
+    maned: e.salg.dato.slice(0, 7),
+    salgssum: rundTilOre(medSalg.salg + utenSalg.restgjeld),
+    innfridd: rundTilOre(utenSalg.restgjeld),
+    netto: rundTilOre(medSalg.salg),
+  };
+}
+
 // Prognose per år for hver eiendom og samlet. `forutsetninger` er selskapets
 // standard; `justering` legges på toppen (et scenario) og gjelder også boliger
 // med egne forutsetninger.
@@ -264,17 +296,7 @@ export function beregnLangtidsprognose(input: {
 
   const simulert = input.eiendommer.map((e) => ({
     e,
-    maneder: simulerEiendom(
-      {
-        ...e,
-        prisvekst: (e.prisvekst ?? f.prisvekst) + j.prisvekst,
-        leievekst: (e.leievekst ?? f.leievekst) + j.leievekst,
-        kostnadsvekst: (e.kostnadsvekst ?? f.kostnadsvekst) + j.kostnadsvekst,
-      },
-      f,
-      input.iDag,
-      antall,
-    ),
+    maneder: simulerEiendom(medVekst(e, f, j), f, input.iDag, antall),
   }));
 
   const samlet: Maned[] = Array.from({ length: antall }, (_, i) => {
