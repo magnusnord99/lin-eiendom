@@ -57,6 +57,21 @@ describe("opprettKandidat", () => {
     expect((await hentKandidat(prisma, id))!.kandidat.adresse).toBe("Uten adresse");
   });
 
+  it("korter ned for lang tittel og beskrivelse fra en kilde i stedet for å droppe dem", async () => {
+    const prisma = await createTestDb();
+    const { id } = await opprettKandidat(prisma, {
+      utkast: { finnkode: null, fakta: { adresse: "Testveien 1", tittel: "T".repeat(250), beskrivelse: "B".repeat(25_000) }, mangler: [] },
+      kilde: "finn",
+      brukerId: null,
+    });
+    const rad = await prisma.kandidat.findUniqueOrThrow({ where: { id } });
+    expect(rad.tittel).toBe("T".repeat(200));
+    expect(rad.beskrivelse).toBe("B".repeat(20_000));
+
+    await oppdaterFraUtkast(prisma, id, { finnkode: null, fakta: { tittel: "  " + "U".repeat(300) }, mangler: [] });
+    expect((await prisma.kandidat.findUniqueOrThrow({ where: { id } })).tittel).toBe("U".repeat(200));
+  });
+
   it("samme finnkode gir samme kandidat", async () => {
     const prisma = await createTestDb();
     const utkast: KandidatUtkast = { finnkode: "123", fakta: { adresse: "A" }, mangler: [] };

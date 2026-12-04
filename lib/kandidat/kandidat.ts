@@ -96,9 +96,9 @@ function validerFelt(type: Felttype, verdi: unknown): string | number | null {
       return renset;
     }
     case "tekst":
-      return tekst(verdi, 200);
+      return tekst(verdi, MAKS_TEKST.tekst!);
     case "langTekst":
-      return tekst(verdi, 20_000);
+      return tekst(verdi, MAKS_TEKST.langTekst!);
     case "laanType":
       if (typeof verdi !== "string" || !(LAAN_TYPER as readonly string[]).includes(verdi)) throw new Error(LAANTYPE_FEIL);
       return verdi;
@@ -159,15 +159,20 @@ function erUnikFeil(err: unknown): boolean {
   return typeof err === "object" && err != null && (err as { code?: unknown }).code === "P2002";
 }
 
+// Største lengde for tekstfelt, også brukt til å korte ned tekst fra en kilde.
+const MAKS_TEKST: Partial<Record<Felttype, number>> = { tekst: 200, langTekst: 20_000 };
+
 // Bare kjente felt med gyldige verdier tas med. Et felt som ikke lar seg tolke
 // droppes, så et rart utkast aldri stopper innleggingen eller oppdateringen.
+// For lang tekst (tittel, beskrivelse) kortes ned i stedet for å droppes.
 function rensFakta(fakta: Partial<KandidatFakta>): Record<string, string | number> {
   const data: Record<string, string | number> = {};
   for (const [felt, verdi] of Object.entries(fakta)) {
-    const type = REDIGERBARE[felt];
+    const type = Object.hasOwn(REDIGERBARE, felt) ? REDIGERBARE[felt] : undefined;
     if (!type || KUN_EIER.has(felt) || verdi == null) continue;
+    const maks = MAKS_TEKST[type];
     try {
-      const renset = validerFelt(type, verdi);
+      const renset = validerFelt(type, maks != null && typeof verdi === "string" ? verdi.trim().slice(0, maks) : verdi);
       if (renset != null) data[felt] = renset;
     } catch {
       // Ugyldig verdi fra utkastet: la feltet stå tomt.

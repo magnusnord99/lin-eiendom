@@ -1,4 +1,5 @@
 import type { KandidatFakta, KandidatUtkast } from "../kandidat";
+import type { Periode } from "./tall";
 
 // Delt av HTML-tolkeren og tekst-tolkeren, slik at begge bruker samme felt og samme etiketter.
 
@@ -23,6 +24,10 @@ export const TALL_ETIKETT: Record<TallFelt, string> = {
   eiendomsskattAar: "Eiendomsskatt", formuesverdi: "Formuesverdi", fellesgjeld: "Fellesgjeld",
   felleskostMnd: "Felleskost/mnd.", soverom: "Soverom", rom: "Rom", braI: "Internt bruksareal",
   bra: "Bruksareal", tomteareal: "Tomteareal", byggeaar: "Byggeår",
+};
+// Felt som lagres per år eller per måned. Verdier oppgitt i den andre perioden regnes om.
+export const TALL_PERIODE: Partial<Record<TallFelt, Periode>> = {
+  kommunaleAvgAar: "aar", eiendomsskattAar: "aar", felleskostMnd: "mnd",
 };
 export const STRENG_ETIKETT: Record<EtikettFelt, string> = {
   boligtype: "Boligtype", eieform: "Eieform", energimerke: "Energimerking",

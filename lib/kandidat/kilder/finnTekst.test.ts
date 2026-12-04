@@ -29,6 +29,17 @@ describe("tolkFinnTekst", () => {
     expect(u.fakta).toMatchObject({ boligtype: "Leilighet", felleskostMnd: 3450, fellesgjeld: 100000 });
   });
 
+  it("tar hensyn til enhet: per måned blir per år, per år blir per måned, og «mill» leses ikke", () => {
+    const u = tolkFinnTekst(
+      "Prisantydning\n1,5 mill\nKommunale avg.\n1 200 kr per måned\nFelleskost/mnd.\n48 000 kr per år\nEiendomsskatt\n300 kr per mnd",
+    );
+    expect(u.fakta.kommunaleAvgAar).toBe(14_400);
+    expect(u.fakta.felleskostMnd).toBe(4_000);
+    expect(u.fakta.eiendomsskattAar).toBe(3_600);
+    expect(u.fakta).not.toHaveProperty("prisantydning");
+    expect(u.mangler).toContain("prisantydning");
+  });
+
   it("leser ikke en etikett som verdi", () => {
     const u = tolkFinnTekst("Boligtype\nEieform\nSelveier");
     expect(u.fakta).not.toHaveProperty("boligtype");

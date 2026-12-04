@@ -36,7 +36,8 @@ describe("tolkFinnHtml", () => {
     expect(u.fakta.prisantydning).toBe(2490000);
   });
 
-  it("kaster aldri", () => {
+  // Tar om lag 3 sekunder alene og over 10 under en belastet full kjøring, så grensen er 30 sekunder.
+  it("kaster aldri", { timeout: 30_000 }, () => {
     const tomt = { finnkode: null, fakta: {}, mangler: ALLE_FELT };
     for (const inn of ["", "<html></html>", "ikke html"]) expect(tolkFinnHtml(inn)).toEqual(tomt);
     for (const inn of [
@@ -60,6 +61,18 @@ describe("tolkFinnHtml", () => {
     expect(u.fakta.felleskostMnd).toBe(3450);
     expect(u.mangler).not.toContain("fellesgjeld");
     expect(u.mangler).not.toContain("felleskostMnd");
+  });
+
+  it("tar hensyn til enhet: per måned blir per år, per år blir per måned, og «mill» leses ikke", () => {
+    const u = tolkFinnHtml(
+      `<dl><div data-testid="pricing-incicative-price"><dt>Prisantydning</dt><dd>1,5 mill</dd></div>` +
+        `<div data-testid="pricing-municipal-fees"><dt>Kommunale avg.</dt><dd>1 200 kr per måned</dd></div>` +
+        `<div data-testid="pricing-common-monthly-cost"><dt>Felleskost/mnd.</dt><dd>48 000 kr per år</dd></div></dl>`,
+    );
+    expect(u.fakta.kommunaleAvgAar).toBe(14_400);
+    expect(u.fakta.felleskostMnd).toBe(4_000);
+    expect(u.fakta).not.toHaveProperty("prisantydning");
+    expect(u.mangler).toContain("prisantydning");
   });
 
   it("faller tilbake på etiketten når data-testid er endret", () => {

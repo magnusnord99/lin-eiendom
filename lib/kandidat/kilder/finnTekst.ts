@@ -1,7 +1,7 @@
 import type { KandidatFakta, KandidatUtkast } from "../kandidat";
-import { tolkTall } from "./tall";
+import { tolkTallMedEnhet } from "./tall";
 import {
-  ANDRE_ETIKETTER, STRENG_ETIKETT, TALL_ETIKETT, erAdresselinje, lagUtkast, lesEnergimerke, renStreng, splittAdresse, tomtUtkast,
+  ANDRE_ETIKETTER, STRENG_ETIKETT, TALL_ETIKETT, TALL_PERIODE, erAdresselinje, lagUtkast, lesEnergimerke, renStreng, splittAdresse, tomtUtkast,
   type TallFelt,
 } from "./felles";
 
@@ -81,7 +81,7 @@ function tolk(tekst: string): KandidatUtkast {
 
   for (const felt of TALLFELT) {
     const verdi = verdiForEtikett(linjer, TALL_ETIKETT[felt]);
-    const tall = verdi === null ? null : tolkTall(verdi);
+    const tall = verdi === null ? null : tolkTallMedEnhet(verdi, TALL_PERIODE[felt] ?? null);
     if (tall !== null) fakta[felt] = tall;
   }
 

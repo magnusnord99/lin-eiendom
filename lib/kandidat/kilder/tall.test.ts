@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { tolkTall } from "./tall";
+import { tolkTall, tolkTallMedEnhet } from "./tall";
 
 describe("tolkTall", () => {
   it.each([
@@ -23,5 +23,31 @@ describe("tolkTall", () => {
 
   it("gir null for tall som ikke er trygge heltall", () => {
     expect(tolkTall("9".repeat(40))).toBeNull();
+  });
+});
+
+describe("tolkTallMedEnhet", () => {
+  it.each([
+    ["1 200 kr per måned", "aar", 14_400],
+    ["1 200 kr per mnd", "aar", 14_400],
+    ["1 200 kr/mnd.", "aar", 14_400],
+    ["1 200 kr pr. md.", "aar", 14_400],
+    ["1 200 kr månedlig", "aar", 14_400],
+    ["20 410 kr per år", "aar", 20_410],
+    ["20 410 kr", "aar", 20_410],
+    ["48 000 kr per år", "mnd", 4_000],
+    ["48 000 kr årlig", "mnd", 4_000],
+    ["10 000 kr/år", "mnd", 833],
+    ["3 450 kr per mnd", "mnd", 3_450],
+    ["3 450 kr", "mnd", 3_450],
+    ["2 490 000 kr", null, 2_490_000],
+    ["Byggeår 1957", null, 1957],
+  ] as const)("leser %j for et felt per %s som %i", (tekst, periode, forventet) => {
+    expect(tolkTallMedEnhet(tekst, periode)).toBe(forventet);
+  });
+
+  it.each(["1,5 mill", "1,5 mill. kr", "2 MILL", "Ikke oppgitt"])("gir null for %j", (tekst) => {
+    expect(tolkTallMedEnhet(tekst, null)).toBeNull();
+    expect(tolkTallMedEnhet(tekst, "aar")).toBeNull();
   });
 });

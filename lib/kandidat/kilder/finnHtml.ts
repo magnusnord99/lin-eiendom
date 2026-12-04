@@ -1,8 +1,8 @@
 import { parse, type HTMLElement } from "node-html-parser";
 import type { KandidatFakta, KandidatUtkast } from "../kandidat";
-import { tolkTall } from "./tall";
+import { tolkTallMedEnhet } from "./tall";
 import {
-  STRENG_ETIKETT, TALL_ETIKETT, lagUtkast, lesEnergimerke, renStreng, splittAdresse, tomtUtkast,
+  STRENG_ETIKETT, TALL_ETIKETT, TALL_PERIODE, lagUtkast, lesEnergimerke, renStreng, splittAdresse, tomtUtkast,
   type EtikettFelt, type TallFelt,
 } from "./felles";
 
@@ -68,7 +68,7 @@ function kandidater(rot: HTMLElement, testid: string, etikett: string): string[]
 
 function lesTall(rot: HTMLElement, felt: TallFelt): number | null {
   for (const t of kandidater(rot, TALL_TESTID[felt], TALL_ETIKETT[felt])) {
-    const tall = tolkTall(t);
+    const tall = tolkTallMedEnhet(t, TALL_PERIODE[felt] ?? null);
     if (tall !== null) return tall;
   }
   return null;
