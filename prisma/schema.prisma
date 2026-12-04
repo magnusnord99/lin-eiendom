@@ -332,8 +332,15 @@ model Okonomipost {
   type      String
   navn      String
   belop     Int
-  // maned | aar
+  // maned | aar | engang
   per       String   @default("maned")
+  // Løpende post: første dag den gjelder (null = løper allerede). Engangspost: datoen den forfaller.
+  fraDato   DateTime?
+  // Siste dag en løpende post gjelder (null = uten sluttdato).
+  tilDato   DateTime?
+  // avtalt | forventet | usikker
+  sikkerhet String   @default("avtalt")
+  notat     String?
   opprettet DateTime @default(now())
   oppdatert DateTime @updatedAt
 }
