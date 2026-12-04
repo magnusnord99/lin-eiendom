@@ -122,7 +122,7 @@ export function helemaneder(fra: string, til: string): number {
 }
 
 // Restgjeld etter `k` betalte terminer.
-function restgjeldEtter(laan: LaanVilkaar, k: number): number {
+export function restgjeldEtter(laan: LaanVilkaar, k: number): number {
   const n = laan.lopetidAar * 12;
   if (laan.type === "avdragsfri") return laan.belop;
   if (k >= n) return 0;
@@ -410,6 +410,16 @@ export type EiendomOkonomi = {
   status: string;
   kjopesum: number | null;
   estimertVerdiNa: number | null;
+  estimertVerdiEtterOppussing: number | null;
+  // åååå-mm-dd
+  kjopsdato: string | null;
+  planlagtFerdig: string | null;
+  // Egne forutsetninger for langtidsprognosen (null = selskapets standard).
+  prisvekstProsent: number | null;
+  leievekstProsent: number | null;
+  kostnadsvekstProsent: number | null;
+  planlagtSalgDato: string | null;
+  planlagtSalgssum: number | null;
   sumUtgifter: number;
   laan: LaanRad[];
   poster: PostRad[];
@@ -424,6 +434,8 @@ export async function hentOkonomi(prisma: PrismaClient, eiendomId?: number): Pro
       where: eiendomId != null ? { id: eiendomId } : undefined,
       select: {
         id: true, tittel: true, type: true, status: true, kjopesum: true, estimertVerdiNa: true,
+        estimertVerdiEtterOppussing: true, kjopsdato: true, planlagtFerdig: true,
+        prisvekstProsent: true, leievekstProsent: true, kostnadsvekstProsent: true, planlagtSalgDato: true, planlagtSalgssum: true,
         laan: { orderBy: { id: "asc" } },
         okonomiposter: { orderBy: { id: "asc" } },
       },
@@ -440,6 +452,14 @@ export async function hentOkonomi(prisma: PrismaClient, eiendomId?: number): Pro
     status: e.status,
     kjopesum: e.kjopesum,
     estimertVerdiNa: e.estimertVerdiNa,
+    estimertVerdiEtterOppussing: e.estimertVerdiEtterOppussing,
+    kjopsdato: e.kjopsdato ? iso(e.kjopsdato) : null,
+    planlagtFerdig: e.planlagtFerdig ? iso(e.planlagtFerdig) : null,
+    prisvekstProsent: e.prisvekstProsent,
+    leievekstProsent: e.leievekstProsent,
+    kostnadsvekstProsent: e.kostnadsvekstProsent,
+    planlagtSalgDato: e.planlagtSalgDato ? iso(e.planlagtSalgDato) : null,
+    planlagtSalgssum: e.planlagtSalgssum,
     sumUtgifter: rundTilOre(sumUtgifter.get(e.id) ?? 0),
     laan: e.laan.map((l) => ({
       id: l.id, navn: l.navn, belop: l.belop, rente: l.rente,
