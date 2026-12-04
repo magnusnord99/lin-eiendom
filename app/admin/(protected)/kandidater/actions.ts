@@ -12,6 +12,7 @@ import {
   opprettScenario, oppdaterScenario, slettScenario, settScenarioPost, slettScenarioPost,
   KANDIDAT_MELDINGER, ADRESSE_FEIL, TEKST_FEIL, KANDIDAT_FEIL, type KandidatUtkast, type KandidatEndring, type KandidatStatus,
 } from "@/lib/kandidat/kandidat";
+import { gjorOmTilEiendom, ALLEREDE_EIENDOM_FEIL, MANGLER_KJOPESUM_FEIL } from "@/lib/kandidat/tilEiendom";
 
 export type HandlingResultat<T extends object = object> = ({ ok: true } & T) | { ok: false; feilmelding: string };
 
@@ -20,6 +21,8 @@ async function krevInnlogget(): Promise<number> {
   if (!session?.user?.id) throw new Error("Ikke autorisert.");
   return Number(session.user.id);
 }
+
+const MELDINGER: readonly string[] = [...KANDIDAT_MELDINGER, ALLEREDE_EIENDOM_FEIL, MANGLER_KJOPESUM_FEIL];
 
 function oppfrisk() {
   revalidatePath("/admin/kandidater");
@@ -33,7 +36,7 @@ async function utfor<T extends object>(hva: string, handling: () => Promise<T>):
     oppfrisk();
     return { ok: true, ...resultat };
   } catch (err) {
-    if (err instanceof Error && KANDIDAT_MELDINGER.includes(err.message)) return { ok: false, feilmelding: err.message };
+    if (err instanceof Error && MELDINGER.includes(err.message)) return { ok: false, feilmelding: err.message };
     console.error(`Uventet feil ved ${hva}:`, err);
     return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
   }
@@ -167,4 +170,21 @@ export async function settScenarioPostAction(
 export async function slettScenarioPostAction(postId: number): Promise<HandlingResultat> {
   await krevInnlogget();
   return utfor("fjerning av kryss", () => tom(slettScenarioPost(prisma, postId)));
+}
+
+// Dagens dato i Oslo som åååå-mm-dd, slik OkonomiPanel gjør det.
+const iDagOslo = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Oslo" }).format(new Date());
+
+export async function gjorOmTilEiendomAction(
+  kandidatId: number,
+  valg: { scenarioId: number; type: "leie" | "salg" }
+): Promise<HandlingResultat<{ eiendomId: number }>> {
+  await krevInnlogget();
+  const renset = { scenarioId: valg?.scenarioId, type: valg?.type };
+  const resultat = await utfor("omgjøring til eiendom", () => gjorOmTilEiendom(prisma, kandidatId, renset, iDagOslo()));
+  if (resultat.ok) {
+    revalidatePath("/admin/boliger");
+    revalidatePath("/admin/boliger/[id]", "page");
+  }
+  return resultat;
 }

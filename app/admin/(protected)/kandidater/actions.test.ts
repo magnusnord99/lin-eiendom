@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   slettScenario: vi.fn(),
   settScenarioPost: vi.fn(),
   slettScenarioPost: vi.fn(),
+  gjorOmTilEiendom: vi.fn(),
 }));
 
 vi.mock("next-auth", () => ({ getServerSession: mocks.getServerSession }));
@@ -22,6 +23,10 @@ vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/prisma", () => ({ prisma: { kandidat: { findUnique: mocks.findUnique } } }));
 vi.mock("@/lib/kandidat/kilder/finnHent", () => ({ hentFinnAnnonse: mocks.hentFinnAnnonse }));
+vi.mock("@/lib/kandidat/tilEiendom", async (original) => ({
+  ...(await original<typeof import("@/lib/kandidat/tilEiendom")>()),
+  gjorOmTilEiendom: mocks.gjorOmTilEiendom,
+}));
 vi.mock("@/lib/kandidat/kandidat", async (original) => ({
   ...(await original<typeof import("@/lib/kandidat/kandidat")>()),
   opprettKandidat: mocks.opprettKandidat,
@@ -38,16 +43,17 @@ vi.mock("@/lib/kandidat/kandidat", async (original) => ({
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ADRESSE_FEIL, PROSENT_FEIL, SISTE_SCENARIO_FEIL } from "@/lib/kandidat/kandidat";
+import { ADRESSE_FEIL, PROSENT_FEIL, SISTE_SCENARIO_FEIL, KJOPT_STATUS_FEIL } from "@/lib/kandidat/kandidat";
+import { ALLEREDE_EIENDOM_FEIL, MANGLER_KJOPESUM_FEIL } from "@/lib/kandidat/tilEiendom";
 import {
   opprettManuellKandidatAction, oppdaterKandidatAction, settStatusAction, slettKandidatAction,
   opprettScenarioAction, oppdaterScenarioAction, slettScenarioAction, settScenarioPostAction, slettScenarioPostAction,
-  leggTilFraFinnAction, leggTilFraTekstAction, oppdaterFraFinnAction,
+  leggTilFraFinnAction, leggTilFraTekstAction, oppdaterFraFinnAction, gjorOmTilEiendomAction,
 } from "./actions";
 
 const libFunksjoner = [
   mocks.opprettKandidat, mocks.oppdaterFraUtkast, mocks.hentFinnAnnonse, mocks.oppdaterKandidat, mocks.settKandidatStatus, mocks.slettKandidat, mocks.opprettScenario,
-  mocks.oppdaterScenario, mocks.slettScenario, mocks.settScenarioPost, mocks.slettScenarioPost,
+  mocks.oppdaterScenario, mocks.slettScenario, mocks.settScenarioPost, mocks.slettScenarioPost, mocks.gjorOmTilEiendom,
 ];
 
 beforeEach(() => {
@@ -73,6 +79,7 @@ describe("kandidatactions", () => {
       () => leggTilFraFinnAction("481806339"),
       () => leggTilFraTekstAction("tekst"),
       () => oppdaterFraFinnAction(1),
+      () => gjorOmTilEiendomAction(1, { scenarioId: 2, type: "leie" }),
     ];
     for (const k of kall) await expect(k()).rejects.toThrow("Ikke autorisert.");
     for (const f of libFunksjoner) expect(f).not.toHaveBeenCalled();
@@ -106,6 +113,28 @@ describe("kandidatactions", () => {
     mocks.slettKandidat.mockRejectedValueOnce(new Error("database nede"));
     expect(await slettKandidatAction(1)).toEqual({ ok: false, feilmelding: "Noe gikk galt. Prøv igjen." });
     konsoll.mockRestore();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("returnerer feilen når status «Kjøpt» settes for hånd", async () => {
+    mocks.settKandidatStatus.mockRejectedValueOnce(new Error(KJOPT_STATUS_FEIL));
+    expect(await settStatusAction(1, "kjopt")).toEqual({ ok: false, feilmelding: KJOPT_STATUS_FEIL });
+  });
+
+  it("gjør om til eiendom med innlogging, ren input og dagens dato, og oppfrisker eiendomssidene", async () => {
+    mocks.gjorOmTilEiendom.mockResolvedValueOnce({ eiendomId: 42 });
+    expect(await gjorOmTilEiendomAction(3, { scenarioId: 5, type: "salg", ekstra: 1 } as never)).toEqual({ ok: true, eiendomId: 42 });
+    expect(mocks.gjorOmTilEiendom).toHaveBeenCalledWith(
+      expect.anything(), 3, { scenarioId: 5, type: "salg" }, expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)
+    );
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/boliger");
+  });
+
+  it("viser kjente omgjøringsfeil som melding", async () => {
+    mocks.gjorOmTilEiendom.mockRejectedValueOnce(new Error(ALLEREDE_EIENDOM_FEIL));
+    expect(await gjorOmTilEiendomAction(3, { scenarioId: 5, type: "leie" })).toEqual({ ok: false, feilmelding: ALLEREDE_EIENDOM_FEIL });
+    mocks.gjorOmTilEiendom.mockRejectedValueOnce(new Error(MANGLER_KJOPESUM_FEIL));
+    expect(await gjorOmTilEiendomAction(3, { scenarioId: 5, type: "leie" })).toEqual({ ok: false, feilmelding: MANGLER_KJOPESUM_FEIL });
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 

@@ -21,6 +21,8 @@ export default async function KandidatPage({ params }: { params: Promise<{ id: s
   ]);
   if (!data) notFound();
   const { kandidat, feltkilder, scenarier } = data;
+  const eiendomFinnes =
+    kandidat.eiendomId != null && (await prisma.bolig.findUnique({ where: { id: kandidat.eiendomId }, select: { id: true } })) != null;
 
   return (
     <div className="space-y-6">
@@ -28,7 +30,7 @@ export default async function KandidatPage({ params }: { params: Promise<{ id: s
         ← Alle kandidater
       </Link>
 
-      <KandidatPanel kandidat={kandidat} feltkilder={feltkilder} standard={standard} bilder={lesBilder(kandidat)} />
+      <KandidatPanel kandidat={kandidat} feltkilder={feltkilder} standard={standard} bilder={lesBilder(kandidat)} scenarier={scenarier} eiendomFinnes={eiendomFinnes} />
 
       <ScenarioTabell kandidatId={kandidat.id} braI={kandidat.braI} scenarier={scenarier} pakker={pakker} />
 

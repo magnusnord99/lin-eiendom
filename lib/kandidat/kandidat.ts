@@ -20,6 +20,7 @@ export const KANDIDAT_STATUS_LABELS: Record<KandidatStatus, string> = {
 export const KANDIDAT_FEIL = "Fant ikke kandidaten.";
 export const SCENARIO_FEIL = "Fant ikke scenariet.";
 export const STATUS_FEIL = "Ugyldig status.";
+export const KJOPT_STATUS_FEIL = "Status «Kjøpt» settes ved å gjøre kandidaten om til eiendom.";
 export const SISTE_SCENARIO_FEIL = "Kandidaten må ha minst ett scenario.";
 export const ADRESSE_FEIL = "Adressen må være mellom 1 og 200 tegn.";
 export const TEKST_FEIL = "Teksten er for lang.";
@@ -36,7 +37,7 @@ export const ENHETSPRIS_FEIL = "Enhetsprisen må være hele kroner, fra 0 og opp
 
 // Feilmeldinger fra denne modulen som kan vises til brukeren som de er.
 export const KANDIDAT_MELDINGER: readonly string[] = [
-  KANDIDAT_FEIL, SCENARIO_FEIL, STATUS_FEIL, SISTE_SCENARIO_FEIL, ADRESSE_FEIL, TEKST_FEIL, KOORDINAT_FEIL,
+  KANDIDAT_FEIL, SCENARIO_FEIL, STATUS_FEIL, KJOPT_STATUS_FEIL, SISTE_SCENARIO_FEIL, ADRESSE_FEIL, TEKST_FEIL, KOORDINAT_FEIL,
   BELOP_FEIL, PROSENT_FEIL, LOPETID_FEIL, LAANTYPE_FEIL, HELTALL_FEIL, SCENARIONAVN_FEIL, BYGGETID_FEIL,
   MENGDE_FEIL, ENHETSPRIS_FEIL, PAKKE_FEIL,
 ];
@@ -283,6 +284,8 @@ export async function oppdaterFraUtkast(
 
 export async function settKandidatStatus(prisma: PrismaClient, id: number, status: KandidatStatus): Promise<void> {
   if (!(KANDIDAT_STATUSER as readonly string[]).includes(status)) throw new Error(STATUS_FEIL);
+  // «Kjøpt» settes bare av gjorOmTilEiendom, sammen med at eiendommen opprettes.
+  if (status === "kjopt") throw new Error(KJOPT_STATUS_FEIL);
   if (!(await prisma.kandidat.findUnique({ where: { id }, select: { id: true } }))) throw new Error(KANDIDAT_FEIL);
   await prisma.kandidat.update({ where: { id }, data: { status } });
 }

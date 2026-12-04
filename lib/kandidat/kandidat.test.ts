@@ -7,7 +7,7 @@ import {
   opprettKandidat, oppdaterKandidat, oppdaterFraUtkast, settKandidatStatus, slettKandidat,
   opprettScenario, oppdaterScenario, slettScenario, settScenarioPost, slettScenarioPost,
   tilKalkyleInput, hentKandidat, hentKandidatliste,
-  KANDIDAT_FEIL, SCENARIO_FEIL, STATUS_FEIL, SISTE_SCENARIO_FEIL, ADRESSE_FEIL, BELOP_FEIL, PROSENT_FEIL,
+  KANDIDAT_FEIL, SCENARIO_FEIL, STATUS_FEIL, KJOPT_STATUS_FEIL, SISTE_SCENARIO_FEIL, ADRESSE_FEIL, BELOP_FEIL, PROSENT_FEIL,
   LOPETID_FEIL, LAANTYPE_FEIL, HELTALL_FEIL, SCENARIONAVN_FEIL, BYGGETID_FEIL, MENGDE_FEIL, ENHETSPRIS_FEIL,
   type KandidatRad, type ScenarioRad, type KandidatUtkast,
 } from "./kandidat";
@@ -214,6 +214,8 @@ describe("status og sletting", () => {
     await settKandidatStatus(prisma, id, "vurderes");
     expect((await prisma.kandidat.findUniqueOrThrow({ where: { id } })).status).toBe("vurderes");
     await expect(settKandidatStatus(prisma, id, "solgt" as never)).rejects.toThrow(STATUS_FEIL);
+    await expect(settKandidatStatus(prisma, id, "kjopt")).rejects.toThrow(KJOPT_STATUS_FEIL);
+    expect((await prisma.kandidat.findUniqueOrThrow({ where: { id } })).status).toBe("vurderes");
     await expect(settKandidatStatus(prisma, 999, "ny")).rejects.toThrow(KANDIDAT_FEIL);
 
     await slettKandidat(prisma, id);

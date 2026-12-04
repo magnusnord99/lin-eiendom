@@ -4,10 +4,12 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LAAN_TYPER, LAAN_TYPE_LABELS } from "@/lib/okonomi";
 import { formatHeleKr, tolkBelop } from "@/lib/penger";
+import Link from "next/link";
 import {
   KANDIDAT_STATUSER, KANDIDAT_STATUS_LABELS,
-  type KandidatRad, type KandidatStatus, type Feltkilde,
+  type KandidatRad, type KandidatStatus, type Feltkilde, type ScenarioVisning,
 } from "@/lib/kandidat/kandidat";
+import GjorOmDialog from "./GjorOmDialog";
 import type { KalkyleStandard } from "@/lib/innstilling";
 import { oppdaterKandidatAction, oppdaterFraFinnAction, settStatusAction, slettKandidatAction, type HandlingResultat } from "../actions";
 
@@ -164,8 +166,11 @@ function Rad({ label, hjelp, children }: { label: string; hjelp?: string; childr
 const kortKlasse = "bg-[var(--card)] rounded-xl border border-[var(--border)] p-5";
 
 export default function KandidatPanel({
-  kandidat, feltkilder, standard, bilder,
+  kandidat, feltkilder, standard, bilder, scenarier, eiendomFinnes,
 }: {
+  scenarier: ScenarioVisning[];
+  // Om eiendommen kandidaten ble gjort om til fortsatt finnes.
+  eiendomFinnes: boolean;
   kandidat: KandidatRad;
   feltkilder: Record<string, Feltkilde>;
   standard: KalkyleStandard;
@@ -221,20 +226,42 @@ export default function KandidatPanel({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <label className="text-sm text-[var(--muted)]" htmlFor="kandidat-status">Status</label>
-            <select
-              id="kandidat-status"
-              value={kandidat.status}
-              onChange={(e) => void endreStatus(e.target.value as KandidatStatus)}
-              className="px-2 py-1.5 border border-[var(--border)] rounded-md text-sm bg-[var(--card)] text-[var(--foreground)]"
-            >
-              {KANDIDAT_STATUSER.map((s) => (
-                <option key={s} value={s}>{KANDIDAT_STATUS_LABELS[s]}</option>
-              ))}
-            </select>
-            {/* Plass til «Gjør om til eiendom» (kommer i senere trinn). */}
-            <div className="flex items-center gap-2" data-plass="kandidat-handlinger">
+            {kandidat.status === "kjopt" ? (
+              <span className="text-sm text-[var(--foreground)]">
+                <span className="text-[var(--muted)]">Status </span>
+                {KANDIDAT_STATUS_LABELS.kjopt}
+              </span>
+            ) : (
+              <>
+                <label className="text-sm text-[var(--muted)]" htmlFor="kandidat-status">Status</label>
+                <select
+                  id="kandidat-status"
+                  value={kandidat.status}
+                  onChange={(e) => void endreStatus(e.target.value as KandidatStatus)}
+                  className="px-2 py-1.5 border border-[var(--border)] rounded-md text-sm bg-[var(--card)] text-[var(--foreground)]"
+                >
+                  {KANDIDAT_STATUSER.filter((s) => s !== "kjopt").map((s) => (
+                    <option key={s} value={s}>{KANDIDAT_STATUS_LABELS[s]}</option>
+                  ))}
+                </select>
+              </>
+            )}
+            <div className="flex items-start gap-2" data-plass="kandidat-handlinger">
               {kandidat.finnkode && <OppdaterFraFinn id={id} />}
+              {kandidat.eiendomId == null ? (
+                <GjorOmDialog
+                  kandidatId={id}
+                  scenarier={scenarier}
+                  kjopesum={kjopesum}
+                  harKjopesum={kandidat.kjopesum != null || kandidat.prisantydning != null}
+                />
+              ) : eiendomFinnes ? (
+                <Link href={`/admin/boliger/${kandidat.eiendomId}`} className="px-3 py-1.5 bg-[var(--primary)] text-white rounded-md text-sm font-medium hover:opacity-90">
+                  Åpne eiendommen
+                </Link>
+              ) : (
+                <span className="text-sm text-[var(--muted)] py-1.5">Eiendommen er slettet</span>
+              )}
             </div>
           </div>
         </div>
