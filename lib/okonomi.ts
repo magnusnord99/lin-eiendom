@@ -1,9 +1,9 @@
 import type { PrismaClient } from "@/app/generated/prisma/client";
 import { MAKS_BELOP, rundTilOre } from "./penger";
 
-// Økonomi per eiendom: lånekostnader, kontantstrøm og yield. Tallene er en
-// beregning ut fra lånevilkår og faste inntekter og kostnader som er lagt inn,
-// ikke et regnskap over faktiske betalinger.
+// Økonomi per eiendom: lånekostnader, kontantstrøm, yield og prognose. Tallene er
+// en beregning ut fra lånevilkår og de inntektene og kostnadene som er lagt inn
+// (løpende eller forventet), ikke et regnskap over faktiske betalinger.
 
 export const LAAN_TYPER = ["annuitet", "serie", "avdragsfri"] as const;
 export type LaanType = (typeof LAAN_TYPER)[number];
@@ -15,8 +15,16 @@ export const LAAN_TYPE_LABELS: Record<LaanType, string> = {
 
 export const POST_TYPER = ["inntekt", "kostnad"] as const;
 export type PostType = (typeof POST_TYPER)[number];
-export const POST_PERIODER = ["maned", "aar"] as const;
+export const POST_PERIODER = ["maned", "aar", "engang"] as const;
 export type PostPeriode = (typeof POST_PERIODER)[number];
+// Hvor sikker posten er: avtalt (kontrakt finnes), forventet eller usikker.
+export const POST_SIKKERHETER = ["avtalt", "forventet", "usikker"] as const;
+export type PostSikkerhet = (typeof POST_SIKKERHETER)[number];
+export const POST_SIKKERHET_LABELS: Record<PostSikkerhet, string> = {
+  avtalt: "Avtalt",
+  forventet: "Forventet",
+  usikker: "Usikker",
+};
 
 export const LAAN_FEIL = "Fant ikke lånet.";
 export const POST_FEIL = "Fant ikke posten.";
@@ -32,7 +40,19 @@ export type LaanInput = {
   termingebyr: number;
 };
 
-export type PostInput = { type: PostType; navn: string; belop: number; per: PostPeriode };
+export type PostInput = {
+  type: PostType;
+  navn: string;
+  belop: number;
+  per: PostPeriode;
+  // åååå-mm-dd. Løpende post: første dag den gjelder (tom = løper allerede).
+  // Engangspost: datoen beløpet forfaller (påkrevd).
+  fraDato?: string | null;
+  // Siste dag en løpende post gjelder. Brukes ikke for engangsposter.
+  tilDato?: string | null;
+  sikkerhet?: PostSikkerhet;
+  notat?: string | null;
+};
 
 function tilDato(iso: unknown): Date | null {
   if (typeof iso !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
@@ -64,6 +84,17 @@ export function validerPost(input: PostInput): string | null {
   if (input.navn.trim().length > 100) return "Navnet er for langt.";
   if (!erHeltBelop(input.belop, 1)) return "Beløpet må være et helt kronebeløp over 0.";
   if (!(POST_PERIODER as readonly string[]).includes(input.per)) return "Ugyldig periode.";
+  const fra = input.fraDato || null;
+  const til = input.tilDato || null;
+  if (fra != null && tilDato(fra) == null) return "Ugyldig fra-dato.";
+  if (input.per === "engang") {
+    if (fra == null) return "En engangspost må ha en dato.";
+  } else {
+    if (til != null && tilDato(til) == null) return "Ugyldig til-dato.";
+    if (fra != null && til != null && til < fra) return "Til-datoen kan ikke være før fra-datoen.";
+  }
+  if (input.sikkerhet != null && !(POST_SIKKERHETER as readonly string[]).includes(input.sikkerhet)) return "Ugyldig sikkerhet.";
+  if (input.notat != null && (typeof input.notat !== "string" || input.notat.length > 500)) return "Notatet er for langt.";
   return null;
 }
 
@@ -108,7 +139,12 @@ function restgjeldEtter(laan: LaanVilkaar, k: number): number {
 // Et avdragsfritt lån har ingen avdrag i løpetiden, og restgjelden står urørt.
 export function beregnLaan(laan: LaanVilkaar, iDag: string, renteTillegg = 0): LaanStatus {
   const n = laan.lopetidAar * 12;
-  const k = Math.min(n, Math.max(0, helemaneder(laan.startDato, iDag)));
+  return terminEtter(laan, Math.min(n, Math.max(0, helemaneder(laan.startDato, iDag))), renteTillegg);
+}
+
+// Neste termin og restgjeld når `k` terminer er betalt.
+function terminEtter(laan: LaanVilkaar, k: number, renteTillegg = 0): LaanStatus {
+  const n = laan.lopetidAar * 12;
   const medRente = { ...laan, rente: Math.max(0, laan.rente + renteTillegg) };
   // Restgjelden følger de avtalte vilkårene; tillegget gjelder bare neste termin.
   const rest = restgjeldEtter(laan, k);
@@ -139,7 +175,21 @@ export function beregnLaan(laan: LaanVilkaar, iDag: string, renteTillegg = 0): L
 
 // ---------- Nøkkeltall ----------
 
-export const perManed = (post: { belop: number; per: string }) => (post.per === "aar" ? post.belop / 12 : post.belop);
+// Månedsbeløpet for en løpende post. Engangsposter teller ikke per måned.
+export const perManed = (post: { belop: number; per: string }) =>
+  post.per === "engang" ? 0 : post.per === "aar" ? post.belop / 12 : post.belop;
+
+type PostPeriodefelt = { per: string; fraDato?: string | null; tilDato?: string | null };
+
+// Løper posten på datoen `iDag`? Engangsposter løper aldri.
+export function erAktiv(post: PostPeriodefelt, iDag: string): boolean {
+  if (post.per === "engang") return false;
+  return (post.fraDato == null || post.fraDato <= iDag) && (post.tilDato == null || post.tilDato >= iDag);
+}
+
+// Løper posten nå eller starter den senere? Poster som er avsluttet teller ikke.
+export const erAktivEllerKommende = (post: PostPeriodefelt, iDag: string): boolean =>
+  post.per !== "engang" && (post.tilDato == null || post.tilDato >= iDag);
 
 export type Nokkeltall = {
   // Per måned.
@@ -180,12 +230,16 @@ export function beregnNokkeltall(input: {
   sumUtgifter: number;
   estimertVerdiNa: number | null;
   laan: LaanVilkaar[];
-  poster: Array<{ type: string; belop: number; per: string }>;
+  poster: Array<{ type: string; belop: number; per: string; fraDato?: string | null; tilDato?: string | null }>;
   iDag: string;
   renteTillegg?: number;
+  // Regn også med løpende poster som starter senere («når alt er i gang»).
+  medKommende?: boolean;
 }): Nokkeltall {
-  const inntekt = input.poster.filter((p) => p.type === "inntekt").reduce((sum, p) => sum + perManed(p), 0);
-  const drift = input.poster.filter((p) => p.type === "kostnad").reduce((sum, p) => sum + perManed(p), 0);
+  const teller = input.medKommende ? erAktivEllerKommende : erAktiv;
+  const poster = input.poster.filter((p) => teller(p, input.iDag));
+  const inntekt = poster.filter((p) => p.type === "inntekt").reduce((sum, p) => sum + perManed(p), 0);
+  const drift = poster.filter((p) => p.type === "kostnad").reduce((sum, p) => sum + perManed(p), 0);
   const status = input.laan.map((l) => beregnLaan(l, input.iDag, input.renteTillegg ?? 0));
   const sum = (felt: "renter" | "avdrag" | "gebyr" | "restgjeld") => status.reduce((s, l) => s + l[felt], 0);
   const renter = sum("renter");
@@ -219,10 +273,135 @@ export function beregnNokkeltall(input: {
   };
 }
 
+// ---------- Prognose ----------
+
+export type PrognosePost = {
+  type: string; navn: string; belop: number; per: string;
+  fraDato?: string | null; tilDato?: string | null; sikkerhet?: string;
+};
+
+export type PrognoseManed = {
+  // åååå-mm
+  maned: string;
+  // Alle inntekter denne måneden, også engangsinntekter.
+  inntekt: number;
+  // Den delen av inntekten som er merket avtalt.
+  inntektAvtalt: number;
+  // Driftskostnader, også engangskostnader.
+  drift: number;
+  renter: number;
+  avdrag: number;
+  gebyr: number;
+  // Inntekt − drift − renter − gebyr − avdrag.
+  kontantstrom: number;
+  // Summen av kontantstrømmen fra og med første måned i prognosen.
+  akkumulert: number;
+  // Det som skjer denne måneden: poster som starter eller slutter, og engangsposter.
+  hendelser: string[];
+};
+
+const sisteDag = (aar: number, maned: number) => new Date(Date.UTC(aar, maned, 0)).getUTCDate();
+const to = (tall: number) => String(tall).padStart(2, "0");
+
+// Kontantstrøm måned for måned fra og med måneden `iDag` ligger i.
+// En løpende post teller med hele beløpet i hver måned den gjelder minst én dag,
+// årsbeløp fordeles likt på tolv måneder, og en engangspost havner i måneden den forfaller.
+// Lån betales med terminene som forfaller i måneden; første termin er én måned etter utbetaling.
+export function beregnPrognose(input: { laan: LaanVilkaar[]; poster: PrognosePost[]; iDag: string; maneder?: number }): PrognoseManed[] {
+  const [startAar, startManed] = input.iDag.split("-").map(Number);
+  const resultat: PrognoseManed[] = [];
+  let akkumulert = 0;
+
+  for (let i = 0; i < (input.maneder ?? 24); i++) {
+    const aar = startAar + Math.floor((startManed - 1 + i) / 12);
+    const maned = ((startManed - 1 + i) % 12) + 1;
+    const nokkel = `${aar}-${to(maned)}`;
+    const forste = `${nokkel}-01`;
+    const siste = `${nokkel}-${to(sisteDag(aar, maned))}`;
+    const forrigeSiste = new Date(Date.UTC(aar, maned - 1, 0)).toISOString().slice(0, 10);
+
+    let inntekt = 0, inntektAvtalt = 0, drift = 0;
+    const hendelser: string[] = [];
+    for (const post of input.poster) {
+      let belop = 0;
+      if (post.per === "engang") {
+        if (post.fraDato?.slice(0, 7) !== nokkel) continue;
+        belop = post.belop;
+        hendelser.push(post.navn);
+      } else {
+        if ((post.fraDato != null && post.fraDato > siste) || (post.tilDato != null && post.tilDato < forste)) continue;
+        belop = perManed(post);
+        if (post.fraDato?.slice(0, 7) === nokkel) hendelser.push(`${post.navn} starter`);
+        if (post.tilDato?.slice(0, 7) === nokkel) hendelser.push(`${post.navn} slutter`);
+      }
+      if (post.type === "inntekt") {
+        inntekt += belop;
+        if ((post.sikkerhet ?? "avtalt") === "avtalt") inntektAvtalt += belop;
+      } else {
+        drift += belop;
+      }
+    }
+
+    let renter = 0, avdrag = 0, gebyr = 0;
+    for (const laan of input.laan) {
+      const n = laan.lopetidAar * 12;
+      const betaltFor = Math.max(0, helemaneder(laan.startDato, forrigeSiste));
+      const betaltEtter = Math.max(0, helemaneder(laan.startDato, siste));
+      // Avdragsfrie lån betaler renter også etter løpetiden; andre lån er ferdige etter n terminer.
+      const tak = laan.type === "avdragsfri" ? Infinity : n;
+      for (let k = betaltFor; k < Math.min(betaltEtter, tak); k++) {
+        const termin = terminEtter(laan, Math.min(k, n));
+        renter += termin.renter;
+        avdrag += termin.avdrag;
+        gebyr += termin.gebyr;
+      }
+    }
+
+    const kontantstrom = inntekt - drift - renter - gebyr - avdrag;
+    akkumulert += kontantstrom;
+    resultat.push({
+      maned: nokkel,
+      inntekt: rundTilOre(inntekt),
+      inntektAvtalt: rundTilOre(inntektAvtalt),
+      drift: rundTilOre(drift),
+      renter: rundTilOre(renter),
+      avdrag: rundTilOre(avdrag),
+      gebyr: rundTilOre(gebyr),
+      kontantstrom: rundTilOre(kontantstrom),
+      akkumulert: rundTilOre(akkumulert),
+      hendelser,
+    });
+  }
+  return resultat;
+}
+
+// Legger sammen prognoser for flere eiendommer, måned for måned.
+export function summerPrognoser(prognoser: Array<{ tittel: string; maneder: PrognoseManed[] }>): PrognoseManed[] {
+  const lengde = Math.max(0, ...prognoser.map((p) => p.maneder.length));
+  const felt = ["inntekt", "inntektAvtalt", "drift", "renter", "avdrag", "gebyr", "kontantstrom", "akkumulert"] as const;
+  return Array.from({ length: lengde }, (_, i) => {
+    const rad: PrognoseManed = { maned: "", inntekt: 0, inntektAvtalt: 0, drift: 0, renter: 0, avdrag: 0, gebyr: 0, kontantstrom: 0, akkumulert: 0, hendelser: [] };
+    for (const { tittel, maneder } of prognoser) {
+      const m = maneder[i];
+      if (!m) continue;
+      rad.maned = m.maned;
+      for (const f of felt) rad[f] = rundTilOre(rad[f] + m[f]);
+      rad.hendelser.push(...m.hendelser.map((h) => `${tittel}: ${h}`));
+    }
+    return rad;
+  });
+}
+
+// Første måned (åååå-mm) i prognosen med positiv kontantstrøm, eller null.
+export const forstePlussManed = (prognose: PrognoseManed[]): string | null => prognose.find((m) => m.kontantstrom > 0)?.maned ?? null;
+
 // ---------- Database ----------
 
 export type LaanRad = LaanVilkaar & { id: number; navn: string };
-export type PostRad = { id: number; type: PostType; navn: string; belop: number; per: PostPeriode };
+export type PostRad = {
+  id: number; type: PostType; navn: string; belop: number; per: PostPeriode;
+  fraDato: string | null; tilDato: string | null; sikkerhet: PostSikkerhet; notat: string | null;
+};
 
 export type EiendomOkonomi = {
   eiendomId: number;
@@ -270,13 +449,20 @@ export async function hentOkonomi(prisma: PrismaClient, eiendomId?: number): Pro
     poster: e.okonomiposter.map((p) => ({
       id: p.id, navn: p.navn, belop: p.belop,
       type: (p.type === "inntekt" ? "inntekt" : "kostnad") as PostType,
-      per: (p.per === "aar" ? "aar" : "maned") as PostPeriode,
+      per: ((POST_PERIODER as readonly string[]).includes(p.per) ? p.per : "maned") as PostPeriode,
+      fraDato: p.fraDato ? iso(p.fraDato) : null,
+      tilDato: p.tilDato ? iso(p.tilDato) : null,
+      sikkerhet: ((POST_SIKKERHETER as readonly string[]).includes(p.sikkerhet) ? p.sikkerhet : "avtalt") as PostSikkerhet,
+      notat: p.notat,
     })),
   }));
 }
 
-export const nokkeltallFor = (e: EiendomOkonomi, iDag: string, renteTillegg = 0) =>
-  beregnNokkeltall({ kjopesum: e.kjopesum, sumUtgifter: e.sumUtgifter, estimertVerdiNa: e.estimertVerdiNa, laan: e.laan, poster: e.poster, iDag, renteTillegg });
+export const nokkeltallFor = (e: EiendomOkonomi, iDag: string, renteTillegg = 0, medKommende = false) =>
+  beregnNokkeltall({ kjopesum: e.kjopesum, sumUtgifter: e.sumUtgifter, estimertVerdiNa: e.estimertVerdiNa, laan: e.laan, poster: e.poster, iDag, renteTillegg, medKommende });
+
+// Finnes det løpende poster som ikke har startet ennå?
+export const harKommendePoster = (e: EiendomOkonomi, iDag: string) => e.poster.some((p) => !erAktiv(p, iDag) && erAktivEllerKommende(p, iDag));
 
 function laanFelt(input: LaanInput) {
   return {
@@ -301,7 +487,13 @@ export async function slettLaan(prisma: PrismaClient, eiendomId: number, id: num
   if (resultat.count === 0) throw new Error(LAAN_FEIL);
 }
 
-const postFelt = (input: PostInput) => ({ type: input.type, navn: input.navn.trim(), belop: input.belop, per: input.per });
+const postFelt = (input: PostInput) => ({
+  type: input.type, navn: input.navn.trim(), belop: input.belop, per: input.per,
+  fraDato: input.fraDato ? tilDato(input.fraDato) : null,
+  tilDato: input.per !== "engang" && input.tilDato ? tilDato(input.tilDato) : null,
+  sikkerhet: input.sikkerhet ?? "avtalt",
+  notat: input.notat?.trim() || null,
+});
 
 export async function opprettPost(prisma: PrismaClient, eiendomId: number, input: PostInput): Promise<{ id: number }> {
   return prisma.okonomipost.create({ data: { eiendomId, ...postFelt(input) }, select: { id: true } });

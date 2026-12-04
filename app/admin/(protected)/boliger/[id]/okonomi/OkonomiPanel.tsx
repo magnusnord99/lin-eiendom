@@ -3,14 +3,17 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  LAAN_TYPER, LAAN_TYPE_LABELS, perManed,
-  type LaanInput, type LaanRad, type LaanStatus, type LaanType, type PostInput, type PostPeriode, type PostRad, type PostType,
+  LAAN_TYPER, LAAN_TYPE_LABELS, POST_SIKKERHETER, POST_SIKKERHET_LABELS, perManed, erAktiv,
+  type LaanInput, type LaanRad, type LaanStatus, type LaanType, type PostInput, type PostPeriode, type PostRad, type PostSikkerhet, type PostType,
 } from "@/lib/okonomi";
 import { formatHeleKr, tolkBelop } from "@/lib/penger";
 import { lagreLaanAction, slettLaanAction, lagrePostAction, slettPostAction, type HandlingResultat } from "./actions";
 
 type LaanSkjema = { navn: string; belop: string; rente: string; type: LaanType; lopetidAar: string; startDato: string; termingebyr: string };
-type PostSkjema = { type: PostType; navn: string; belop: string; per: PostPeriode };
+type PostSkjema = {
+  type: PostType; navn: string; belop: string; per: PostPeriode;
+  fraDato: string; tilDato: string; sikkerhet: PostSikkerhet; notat: string;
+};
 
 const UVENTET = "Noe gikk galt. Prøv igjen.";
 const inputKlasse =
@@ -41,7 +44,25 @@ function tilLaanInput(skjema: LaanSkjema): LaanInput | string {
 function tilPostInput(skjema: PostSkjema): PostInput | string {
   const belop = tolkBelop(skjema.belop);
   if (belop == null || !Number.isInteger(belop)) return "Beløpet må være et helt kronebeløp.";
-  return { type: skjema.type, navn: skjema.navn, belop, per: skjema.per };
+  if (skjema.per === "engang" && !skjema.fraDato) return "Velg datoen beløpet kommer.";
+  return {
+    type: skjema.type, navn: skjema.navn, belop, per: skjema.per,
+    fraDato: skjema.fraDato || null,
+    tilDato: skjema.per === "engang" ? null : skjema.tilDato || null,
+    sikkerhet: skjema.sikkerhet,
+    notat: skjema.notat.trim() || null,
+  };
+}
+
+const PER_LABEL: Record<PostPeriode, string> = { maned: "/ mnd", aar: "/ år", engang: "én gang" };
+
+// Når posten gjelder, i klartekst. Tom streng for en løpende post uten datoer.
+function periodeTekst(post: PostRad, iDag: string): string {
+  if (post.per === "engang") return post.fraDato ? `${post.fraDato < iDag ? "kom" : "kommer"} ${formaterDato(post.fraDato)}` : "";
+  const deler: string[] = [];
+  if (post.fraDato) deler.push(`${post.fraDato > iDag ? "starter" : "fra"} ${formaterDato(post.fraDato)}`);
+  if (post.tilDato) deler.push(`${post.tilDato < iDag ? "sluttet" : "til"} ${formaterDato(post.tilDato)}`);
+  return deler.join(" ");
 }
 
 export default function OkonomiPanel({
@@ -57,7 +78,7 @@ export default function OkonomiPanel({
 }) {
   const router = useRouter();
   const tomtLaan: LaanSkjema = { navn: "", belop: "", rente: "", type: "annuitet", lopetidAar: "25", startDato: iDag, termingebyr: "" };
-  const tomPost = (type: PostType): PostSkjema => ({ type, navn: "", belop: "", per: "maned" });
+  const tomPost = (type: PostType): PostSkjema => ({ type, navn: "", belop: "", per: "maned", fraDato: "", tilDato: "", sikkerhet: "avtalt", notat: "" });
 
   const [laanSkjema, setLaanSkjema] = useState<LaanSkjema>(tomtLaan);
   const [laanId, setLaanId] = useState<number | null>(null);
@@ -113,24 +134,34 @@ export default function OkonomiPanel({
       <div>
         <div className="flex items-baseline justify-between mb-1">
           <h3 className="text-sm font-semibold text-[var(--foreground)]">{tittel}</h3>
-          <span className="text-sm tabular-nums text-[var(--muted)]">{kr(rader.reduce((sum, p) => sum + perManed(p), 0))} / mnd</span>
+          <span className="text-sm tabular-nums text-[var(--muted)]">{kr(rader.filter((p) => erAktiv(p, iDag)).reduce((sum, p) => sum + perManed(p), 0))} / mnd nå</span>
         </div>
         {rader.length === 0 ? (
           <p className="text-sm text-[var(--muted)] py-2">{tom}</p>
         ) : (
           <ul className="divide-y divide-[var(--border)]">
-            {rader.map((post) => (
+            {rader.map((post) => {
+              const periode = periodeTekst(post, iDag);
+              const lopende = erAktiv(post, iDag);
+              const detaljer = [periode, post.sikkerhet !== "avtalt" ? POST_SIKKERHET_LABELS[post.sikkerhet].toLowerCase() : "", post.notat ?? ""].filter(Boolean);
+              return (
               <li key={post.id} className={`py-2 flex items-center justify-between gap-3 text-sm ${postId === post.id ? "bg-[var(--surface)] -mx-2 px-2 rounded" : ""}`}>
-                <span className="text-[var(--foreground)] min-w-0 truncate">{post.navn}</span>
+                <span className="min-w-0">
+                  <span className={`block truncate ${lopende ? "text-[var(--foreground)]" : "text-[var(--muted)]"}`}>{post.navn}</span>
+                  {detaljer.length > 0 && <span className="block text-xs text-[var(--muted)] truncate">{detaljer.join(" · ")}</span>}
+                </span>
                 <span className="flex items-center gap-3 shrink-0">
-                  <span className="tabular-nums">
-                    {kr(post.belop)} {post.per === "aar" ? "/ år" : "/ mnd"}
+                  <span className={`tabular-nums ${lopende ? "" : "text-[var(--muted)]"}`}>
+                    {kr(post.belop)} {PER_LABEL[post.per]}
                   </span>
                   <button
                     type="button"
                     onClick={() => {
                       setPostId(post.id);
-                      setPostSkjema({ type: post.type, navn: post.navn, belop: String(post.belop), per: post.per });
+                      setPostSkjema({
+                        type: post.type, navn: post.navn, belop: String(post.belop), per: post.per,
+                        fraDato: post.fraDato ?? "", tilDato: post.tilDato ?? "", sikkerhet: post.sikkerhet, notat: post.notat ?? "",
+                      });
                       setPostFeil("");
                     }}
                     className="text-[var(--primary-text)] hover:underline"
@@ -149,7 +180,8 @@ export default function OkonomiPanel({
                   </button>
                 </span>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </div>
@@ -275,9 +307,14 @@ export default function OkonomiPanel({
       </section>
 
       <section className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 space-y-5">
-        <h2 className="font-semibold text-[var(--foreground)]">Faste inntekter og kostnader</h2>
+        <div>
+          <h2 className="font-semibold text-[var(--foreground)]">Inntekter og kostnader</h2>
+          <p className="text-sm text-[var(--muted)] mt-1">
+            Legg inn både det som løper nå og det dere venter, f.eks. leie fra den dagen leiligheten er ferdig. Poster som ikke har startet vises i grått og regnes med i prognosen fra datoen sin.
+          </p>
+        </div>
         <div className="grid md:grid-cols-2 gap-8">
-          <Postliste tittel="Inntekter" rader={inntekter} tom="Ingen inntekter lagt inn, f.eks. leie." />
+          <Postliste tittel="Inntekter" rader={inntekter} tom="Ingen inntekter lagt inn, f.eks. leie eller forventet leie." />
           <Postliste tittel="Driftskostnader" rader={kostnader} tom="Ingen kostnader lagt inn, f.eks. forsikring, kommunale avgifter og strøm." />
         </div>
 
@@ -304,7 +341,32 @@ export default function OkonomiPanel({
               <select id="post-per" value={postSkjema.per} onChange={(e) => setPostSkjema({ ...postSkjema, per: e.target.value as PostPeriode })} className={inputKlasse}>
                 <option value="maned">Per måned</option>
                 <option value="aar">Per år</option>
+                <option value="engang">Én gang</option>
               </select>
+            </div>
+            <div>
+              <label className={labelKlasse} htmlFor="post-fra">{postSkjema.per === "engang" ? "Dato *" : "Fra dato"}</label>
+              <input id="post-fra" type="date" required={postSkjema.per === "engang"} value={postSkjema.fraDato} onChange={(e) => setPostSkjema({ ...postSkjema, fraDato: e.target.value })} className={inputKlasse} />
+              {postSkjema.per !== "engang" && <p className="text-xs text-[var(--muted)] mt-1">Tom = løper allerede</p>}
+            </div>
+            {postSkjema.per !== "engang" && (
+              <div>
+                <label className={labelKlasse} htmlFor="post-til">Til dato</label>
+                <input id="post-til" type="date" value={postSkjema.tilDato} min={postSkjema.fraDato || undefined} onChange={(e) => setPostSkjema({ ...postSkjema, tilDato: e.target.value })} className={inputKlasse} />
+                <p className="text-xs text-[var(--muted)] mt-1">Tom = uten sluttdato</p>
+              </div>
+            )}
+            <div>
+              <label className={labelKlasse} htmlFor="post-sikkerhet">Hvor sikkert</label>
+              <select id="post-sikkerhet" value={postSkjema.sikkerhet} onChange={(e) => setPostSkjema({ ...postSkjema, sikkerhet: e.target.value as PostSikkerhet })} className={inputKlasse}>
+                {POST_SIKKERHETER.map((sikkerhet) => (
+                  <option key={sikkerhet} value={sikkerhet}>{POST_SIKKERHET_LABELS[sikkerhet]}</option>
+                ))}
+              </select>
+            </div>
+            <div className="col-span-2 md:col-span-4">
+              <label className={labelKlasse} htmlFor="post-notat">Notat</label>
+              <input id="post-notat" maxLength={500} value={postSkjema.notat} onChange={(e) => setPostSkjema({ ...postSkjema, notat: e.target.value })} className={inputKlasse} placeholder="F.eks. forutsetter at badet er ferdig i februar" />
             </div>
           </div>
           {postFeil && <p role="alert" className="text-red-600 dark:text-red-400 text-sm">{postFeil}</p>}

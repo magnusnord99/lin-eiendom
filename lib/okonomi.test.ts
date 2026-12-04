@@ -3,6 +3,7 @@ import { createTestDb } from "../tests/helpers/testDb";
 import {
   beregnLaan, beregnNokkeltall, helemaneder, validerLaan, validerPost, hentOkonomi, nokkeltallFor,
   opprettLaan, oppdaterLaan, slettLaan, opprettPost, oppdaterPost, slettPost, LAAN_FEIL, POST_FEIL,
+  beregnPrognose, summerPrognoser, forstePlussManed, erAktiv, harKommendePoster,
   type LaanInput, type LaanVilkaar,
 } from "./okonomi";
 
@@ -153,5 +154,128 @@ describe("økonomi i databasen", () => {
     await prisma.utgift.deleteMany({ where: { eiendomId: a.id } });
     await prisma.bolig.delete({ where: { id: a.id } });
     expect(await prisma.okonomipost.count()).toBe(0);
+  });
+});
+
+describe("poster med datoer", () => {
+  const leie = { type: "inntekt", navn: "Leie", belop: 12_000, per: "maned", fraDato: "2027-03-01", sikkerhet: "forventet" };
+  const forsikring = { type: "kostnad", navn: "Forsikring", belop: 6_000, per: "aar" };
+
+  it("en post løper fra og med fra-datoen til og med til-datoen, og engangsposter løper aldri", () => {
+    expect(erAktiv({ per: "maned" }, "2026-12-04")).toBe(true);
+    expect(erAktiv({ per: "maned", fraDato: "2027-03-01" }, "2027-02-28")).toBe(false);
+    expect(erAktiv({ per: "maned", fraDato: "2027-03-01" }, "2027-03-01")).toBe(true);
+    expect(erAktiv({ per: "maned", tilDato: "2027-03-31" }, "2027-03-31")).toBe(true);
+    expect(erAktiv({ per: "maned", tilDato: "2027-03-31" }, "2027-04-01")).toBe(false);
+    expect(erAktiv({ per: "engang", fraDato: "2026-12-04" }, "2026-12-04")).toBe(false);
+  });
+
+  it("nøkkeltallene regner bare med det som løper i dag, og med kommende poster når det bes om", () => {
+    const grunnlag = { kjopesum: 2_000_000, sumUtgifter: 400_000, estimertVerdiNa: null, laan: [], poster: [leie, forsikring], iDag: "2026-12-04" };
+    const na = beregnNokkeltall(grunnlag);
+    expect(na).toMatchObject({ inntekt: 0, drift: 500, kontantstrom: -500, bruttoYield: 0 });
+    const kommende = beregnNokkeltall({ ...grunnlag, medKommende: true });
+    expect(kommende).toMatchObject({ inntekt: 12_000, drift: 500, kontantstrom: 11_500, bruttoYield: 6 });
+    // En post som er avsluttet teller ikke, heller ikke som kommende.
+    const avsluttet = beregnNokkeltall({ ...grunnlag, poster: [{ ...leie, fraDato: "2025-01-01", tilDato: "2026-11-30" }], medKommende: true });
+    expect(avsluttet.inntekt).toBe(0);
+  });
+
+  it("validerer datoer, sikkerhet og notat", () => {
+    const post = { type: "inntekt" as const, navn: "Leie", belop: 12_000, per: "maned" as const };
+    expect(validerPost({ ...post, fraDato: "2027-03-01", tilDato: "2028-02-29", sikkerhet: "forventet", notat: "Etter oppussing" })).toBeNull();
+    expect(validerPost({ ...post, fraDato: "2027-02-30" })).not.toBeNull();
+    expect(validerPost({ ...post, fraDato: "2027-03-01", tilDato: "2027-02-28" })).not.toBeNull();
+    expect(validerPost({ ...post, sikkerhet: "kanskje" as never })).not.toBeNull();
+    expect(validerPost({ ...post, notat: "x".repeat(501) })).not.toBeNull();
+    expect(validerPost({ ...post, per: "engang" })).not.toBeNull();
+    expect(validerPost({ ...post, per: "engang", fraDato: "2027-03-01" })).toBeNull();
+  });
+});
+
+describe("beregnPrognose", () => {
+  it("legger leie fra startmåneden, årsbeløp hver måned og engangsposter i sin måned", () => {
+    const prognose = beregnPrognose({
+      laan: [],
+      poster: [
+        { type: "inntekt", navn: "Leie", belop: 12_000, per: "maned", fraDato: "2027-02-15", sikkerhet: "forventet" },
+        { type: "inntekt", navn: "Leie hybel", belop: 5_000, per: "maned", tilDato: "2027-01-31" },
+        { type: "kostnad", navn: "Forsikring", belop: 6_000, per: "aar" },
+        { type: "kostnad", navn: "Megler", belop: 20_000, per: "engang", fraDato: "2027-01-10" },
+        { type: "inntekt", navn: "Gammel engang", belop: 99_000, per: "engang", fraDato: "2026-11-01" },
+      ],
+      iDag: "2026-12-04",
+      maneder: 4,
+    });
+    expect(prognose.map((m) => m.maned)).toEqual(["2026-12", "2027-01", "2027-02", "2027-03"]);
+    expect(prognose.map((m) => m.inntekt)).toEqual([5_000, 5_000, 12_000, 12_000]);
+    expect(prognose.map((m) => m.inntektAvtalt)).toEqual([5_000, 5_000, 0, 0]);
+    expect(prognose.map((m) => m.drift)).toEqual([500, 20_500, 500, 500]);
+    expect(prognose.map((m) => m.kontantstrom)).toEqual([4_500, -15_500, 11_500, 11_500]);
+    expect(prognose.map((m) => m.akkumulert)).toEqual([4_500, -11_000, 500, 12_000]);
+    expect(prognose[1].hendelser).toEqual(["Leie hybel slutter", "Megler"]);
+    expect(prognose[2].hendelser).toEqual(["Leie starter"]);
+    expect(forstePlussManed(prognose)).toBe("2026-12");
+  });
+
+  it("betaler lånets terminer fra måneden etter utbetaling, med fallende renter på serielån", () => {
+    // 1,2 mill. serielån over 20 år til 6 %: avdrag 5 000, renter 6 000 første termin og 5 975 andre.
+    const prognose = beregnPrognose({ laan: [laan({ type: "serie", startDato: "2027-01-15", termingebyr: 50 })], poster: [], iDag: "2026-12-04", maneder: 4 });
+    expect(prognose.map((m) => m.avdrag)).toEqual([0, 0, 5_000, 5_000]);
+    expect(prognose.map((m) => m.renter)).toEqual([0, 0, 6_000, 5_975]);
+    expect(prognose.map((m) => m.gebyr)).toEqual([0, 0, 50, 50]);
+    expect(prognose[3].kontantstrom).toBe(-11_025);
+    expect(forstePlussManed(prognose)).toBeNull();
+  });
+
+  it("stemmer med nøkkeltallene for et lån som løper, og stopper når lånet er nedbetalt", () => {
+    const l = laan({ startDato: "2026-01-15" });
+    const prognose = beregnPrognose({ laan: [l], poster: [], iDag: "2027-01-20", maneder: 2 });
+    // Terminen som forfaller 15.02.2027 er den som er «neste» per 20.01.2027.
+    const neste = beregnLaan(l, "2027-01-20");
+    expect(prognose[1].renter).toBe(neste.renter);
+    expect(prognose[1].avdrag).toBe(neste.avdrag);
+
+    const kort = beregnPrognose({ laan: [laan({ lopetidAar: 1, startDato: "2026-01-15" })], poster: [], iDag: "2026-12-04", maneder: 3 });
+    expect(kort.map((m) => m.avdrag > 0)).toEqual([true, true, false]);
+  });
+
+  it("summerer prognoser for flere eiendommer og merker hendelsene med eiendommen", () => {
+    const a = beregnPrognose({ laan: [], poster: [{ type: "inntekt", navn: "Leie", belop: 10_000, per: "maned", fraDato: "2027-01-01" }], iDag: "2026-12-04", maneder: 2 });
+    const b = beregnPrognose({ laan: [], poster: [{ type: "kostnad", navn: "Strøm", belop: 1_000, per: "maned" }], iDag: "2026-12-04", maneder: 2 });
+    const sum = summerPrognoser([{ tittel: "A", maneder: a }, { tittel: "B", maneder: b }]);
+    expect(sum.map((m) => m.kontantstrom)).toEqual([-1_000, 9_000]);
+    expect(sum.map((m) => m.akkumulert)).toEqual([-1_000, 8_000]);
+    expect(sum[1].hendelser).toEqual(["A: Leie starter"]);
+    expect(summerPrognoser([])).toEqual([]);
+  });
+});
+
+describe("poster med datoer i databasen", () => {
+  it("lagrer og leser periode, sikkerhet og notat, og eldre poster løper som før", async () => {
+    const prisma = await createTestDb();
+    const bolig = await prisma.bolig.create({ data: { tittel: "Leilighet", adresse: "Gata 1", by: "Ålesund", type: "leie", beskrivelse: "x", kjopesum: 2_000_000 } });
+    await opprettPost(prisma, bolig.id, { type: "kostnad", navn: "Forsikring", belop: 6_000, per: "aar" });
+    const leie = await opprettPost(prisma, bolig.id, {
+      type: "inntekt", navn: "Leie", belop: 12_000, per: "maned", fraDato: "2027-03-01", tilDato: "2030-02-28", sikkerhet: "forventet", notat: "  Etter oppussing ",
+    });
+    await opprettPost(prisma, bolig.id, { type: "inntekt", navn: "Depositum", belop: 36_000, per: "engang", fraDato: "2027-03-01", tilDato: "2027-04-01" });
+
+    const [eiendom] = await hentOkonomi(prisma, bolig.id);
+    expect(eiendom.poster).toEqual([
+      expect.objectContaining({ navn: "Forsikring", fraDato: null, tilDato: null, sikkerhet: "avtalt", notat: null }),
+      expect.objectContaining({ navn: "Leie", fraDato: "2027-03-01", tilDato: "2030-02-28", sikkerhet: "forventet", notat: "Etter oppussing" }),
+      // En engangspost har ingen til-dato.
+      expect.objectContaining({ navn: "Depositum", per: "engang", fraDato: "2027-03-01", tilDato: null }),
+    ]);
+    expect(harKommendePoster(eiendom, "2026-12-04")).toBe(true);
+    expect(harKommendePoster(eiendom, "2027-03-01")).toBe(false);
+    expect(nokkeltallFor(eiendom, "2026-12-04").inntekt).toBe(0);
+    expect(nokkeltallFor(eiendom, "2026-12-04", 0, true).inntekt).toBe(12_000);
+
+    await oppdaterPost(prisma, bolig.id, leie.id, { type: "inntekt", navn: "Leie", belop: 13_000, per: "maned" });
+    const [etter] = await hentOkonomi(prisma, bolig.id);
+    expect(etter.poster[1]).toMatchObject({ belop: 13_000, fraDato: null, tilDato: null, sikkerhet: "avtalt", notat: null });
+    await prisma.$disconnect();
   });
 });
