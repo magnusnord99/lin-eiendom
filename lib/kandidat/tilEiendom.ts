@@ -6,21 +6,22 @@ import { KANDIDAT_FEIL, SCENARIO_FEIL, tilKalkyleInput } from "./kandidat";
 
 export const ALLEREDE_EIENDOM_FEIL = "Kandidaten er allerede gjort om til eiendom.";
 export const MANGLER_KJOPESUM_FEIL = "Kandidaten må ha en kjøpesum før den kan gjøres om.";
+export const UGYLDIG_VALG_FEIL = "Ugyldig valg.";
 
 export type OmgjoringValg = { scenarioId: number; type: "leie" | "salg" };
 
 const TYPER = ["leie", "salg"];
 
 // Gjør en vurdert kandidat om til en eid eiendom med lån, faste poster, delprosjekter og budsjett.
-// Alt skjer i én transaksjon, og kandidaten «tas» først med en betinget oppdatering, så to samtidige
-// kall ikke kan lage hver sin eiendom.
+// Alt skjer i én transaksjon, og kandidaten «tas» først med en betinget oppdatering. Gjettede tall
+// (leie og verdi etter oppussing som scenariet ikke har satt) føres ikke over som fakta.
 export async function gjorOmTilEiendom(
   prisma: PrismaClient,
   kandidatId: number,
   valg: OmgjoringValg,
   iDag: string
 ): Promise<{ eiendomId: number }> {
-  if (!TYPER.includes(valg?.type)) throw new Error(SCENARIO_FEIL);
+  if (!TYPER.includes(valg?.type)) throw new Error(UGYLDIG_VALG_FEIL);
   const standard = await hentKalkyleStandard(prisma);
 
   return prisma.$transaction(
@@ -36,14 +37,17 @@ export async function gjorOmTilEiendom(
       if (!scenario) throw new Error(SCENARIO_FEIL);
       if (kandidat.kjopesum == null && kandidat.prisantydning == null) throw new Error(MANGLER_KJOPESUM_FEIL);
 
-      // Skrivingen under tar skrivelåsen; en samtidig omgjøring finner kandidaten allerede tatt.
+      // Betinget «ta» av kandidaten. Innenfor én prosess kjører adapteren transaksjonene etter hverandre,
+      // så en samtidig omgjøring finner kandidaten allerede tatt. Mellom prosesser er det den unike
+      // indeksen på eiendomId og SQLites ene skriver som hindrer en ekstra eiendom; den som taper kan
+      // da få en generell feil i stedet for ALLEREDE_EIENDOM_FEIL.
       const tatt = await tx.kandidat.updateMany({
         where: { id: kandidatId, eiendomId: null },
         data: { status: "kjopt" },
       });
       if (tatt.count !== 1) throw new Error(ALLEREDE_EIENDOM_FEIL);
 
-      const { input } = tilKalkyleInput(kandidat, scenario, standard);
+      const { input, leieGjettet, verdiEtterGjettet } = tilKalkyleInput(kandidat, scenario, standard);
       const kalkyle = beregnKalkyle(input);
 
       // Nye eiendommer opprettes uten eksplisitt «aktiv» i app/api/boliger/route.ts, så databasens standard (true) gjelder.
@@ -61,7 +65,7 @@ export async function gjorOmTilEiendom(
           lng: kandidat.lng,
           kjopesum: input.kjopesum,
           estimertVerdiNa: input.kjopesum,
-          estimertVerdiEtterOppussing: input.verdiEtter,
+          estimertVerdiEtterOppussing: verdiEtterGjettet ? null : input.verdiEtter,
           budsjettRamme: Math.round(kalkyle.oppussing),
           bilder: "[]",
         },
@@ -88,7 +92,7 @@ export async function gjorOmTilEiendom(
         { type: "kostnad", navn: "Forsikring", belop: kandidat.forsikringAar ?? 0, per: "aar" },
         { type: "kostnad", navn: "Annet", belop: kandidat.annetAar ?? 0, per: "aar" },
       ];
-      if (valg.type === "leie") poster.push({ type: "inntekt", navn: "Leie", belop: input.leieMnd, per: "maned" });
+      if (valg.type === "leie" && !leieGjettet) poster.push({ type: "inntekt", navn: "Leie", belop: input.leieMnd, per: "maned" });
       for (const post of poster.filter((p) => p.belop > 0)) {
         await tx.okonomipost.create({ data: { eiendomId: bolig.id, ...post } });
       }

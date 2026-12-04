@@ -12,7 +12,7 @@ import {
   opprettScenario, oppdaterScenario, slettScenario, settScenarioPost, slettScenarioPost,
   KANDIDAT_MELDINGER, ADRESSE_FEIL, TEKST_FEIL, KANDIDAT_FEIL, type KandidatUtkast, type KandidatEndring, type KandidatStatus,
 } from "@/lib/kandidat/kandidat";
-import { gjorOmTilEiendom, ALLEREDE_EIENDOM_FEIL, MANGLER_KJOPESUM_FEIL } from "@/lib/kandidat/tilEiendom";
+import { gjorOmTilEiendom, ALLEREDE_EIENDOM_FEIL, MANGLER_KJOPESUM_FEIL, UGYLDIG_VALG_FEIL } from "@/lib/kandidat/tilEiendom";
 
 export type HandlingResultat<T extends object = object> = ({ ok: true } & T) | { ok: false; feilmelding: string };
 
@@ -22,7 +22,7 @@ async function krevInnlogget(): Promise<number> {
   return Number(session.user.id);
 }
 
-const MELDINGER: readonly string[] = [...KANDIDAT_MELDINGER, ALLEREDE_EIENDOM_FEIL, MANGLER_KJOPESUM_FEIL];
+const MELDINGER: readonly string[] = [...KANDIDAT_MELDINGER, ALLEREDE_EIENDOM_FEIL, MANGLER_KJOPESUM_FEIL, UGYLDIG_VALG_FEIL];
 
 function oppfrisk() {
   revalidatePath("/admin/kandidater");

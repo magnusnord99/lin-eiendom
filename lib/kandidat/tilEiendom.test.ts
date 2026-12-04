@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { createTestDb } from "../../tests/helpers/testDb";
 import { hentOffentligSynligeBoliger } from "../eiendom";
 import { SCENARIO_FEIL } from "./kandidat";
-import { gjorOmTilEiendom, ALLEREDE_EIENDOM_FEIL, MANGLER_KJOPESUM_FEIL } from "./tilEiendom";
+import { gjorOmTilEiendom, ALLEREDE_EIENDOM_FEIL, MANGLER_KJOPESUM_FEIL, UGYLDIG_VALG_FEIL } from "./tilEiendom";
 
 type Db = Awaited<ReturnType<typeof createTestDb>>;
 
@@ -136,6 +136,44 @@ describe("gjorOmTilEiendom", () => {
     const b = await nyKandidat(prisma, { belaaningsgrad: 0 });
     const r2 = await gjorOmTilEiendom(prisma, b.id, { scenarioId: b.scenarioId, type: "leie" }, IDAG);
     expect(await prisma.laan.count({ where: { eiendomId: r2.eiendomId } })).toBe(0);
+  });
+
+  it("gjettet leie gir ingen leieinntekt, men kostnadspostene opprettes", async () => {
+    const prisma = await createTestDb();
+    const { id, scenarioId } = await nyKandidat(prisma);
+    await prisma.scenario.update({ where: { id: scenarioId }, data: { leieMnd: null } });
+    const { eiendomId } = await gjorOmTilEiendom(prisma, id, { scenarioId, type: "leie" }, IDAG);
+    const poster = await prisma.okonomipost.findMany({ where: { eiendomId } });
+    expect(poster.map((p) => [p.type, p.navn, p.belop, p.per])).toEqual([["kostnad", "Kommunale avgifter", 20_000, "aar"]]);
+    expect((await prisma.bolig.findUniqueOrThrow({ where: { id: eiendomId } })).type).toBe("leie");
+  });
+
+  it("satt leie gir leieinntekt som før", async () => {
+    const prisma = await createTestDb();
+    const { id, scenarioId } = await nyKandidat(prisma);
+    const { eiendomId } = await gjorOmTilEiendom(prisma, id, { scenarioId, type: "leie" }, IDAG);
+    const inntekt = await prisma.okonomipost.findMany({ where: { eiendomId, type: "inntekt" } });
+    expect(inntekt.map((p) => [p.navn, p.belop, p.per])).toEqual([["Leie", 15_000, "maned"]]);
+  });
+
+  it("gjettet verdi etter oppussing føres ikke over", async () => {
+    const prisma = await createTestDb();
+    const { id, scenarioId } = await nyKandidat(prisma);
+    await prisma.scenario.update({ where: { id: scenarioId }, data: { verdiEtter: null } });
+    const { eiendomId } = await gjorOmTilEiendom(prisma, id, { scenarioId, type: "salg" }, IDAG);
+    const bolig = await prisma.bolig.findUniqueOrThrow({ where: { id: eiendomId } });
+    expect(bolig.estimertVerdiEtterOppussing).toBeNull();
+    expect(bolig.kjopesum).toBe(2_000_000);
+  });
+
+  it("ugyldig type gir UGYLDIG_VALG_FEIL og oppretter ingenting", async () => {
+    const prisma = await createTestDb();
+    const { id, scenarioId } = await nyKandidat(prisma);
+    await expect(gjorOmTilEiendom(prisma, id, { scenarioId, type: "utleie" as never }, IDAG)).rejects.toThrow(UGYLDIG_VALG_FEIL);
+    expect(UGYLDIG_VALG_FEIL).toBe("Ugyldig valg.");
+    expect(await prisma.bolig.count()).toBe(0);
+    expect(await prisma.okonomipost.count()).toBe(0);
+    expect((await prisma.kandidat.findUniqueOrThrow({ where: { id } })).status).toBe("ny");
   });
 
   it("annonsebilder følger ikke med", async () => {

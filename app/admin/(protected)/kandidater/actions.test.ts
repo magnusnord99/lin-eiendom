@@ -44,7 +44,7 @@ vi.mock("@/lib/kandidat/kandidat", async (original) => ({
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ADRESSE_FEIL, PROSENT_FEIL, SISTE_SCENARIO_FEIL, KJOPT_STATUS_FEIL } from "@/lib/kandidat/kandidat";
-import { ALLEREDE_EIENDOM_FEIL, MANGLER_KJOPESUM_FEIL } from "@/lib/kandidat/tilEiendom";
+import { ALLEREDE_EIENDOM_FEIL, MANGLER_KJOPESUM_FEIL, UGYLDIG_VALG_FEIL } from "@/lib/kandidat/tilEiendom";
 import {
   opprettManuellKandidatAction, oppdaterKandidatAction, settStatusAction, slettKandidatAction,
   opprettScenarioAction, oppdaterScenarioAction, slettScenarioAction, settScenarioPostAction, slettScenarioPostAction,
@@ -135,6 +135,8 @@ describe("kandidatactions", () => {
     expect(await gjorOmTilEiendomAction(3, { scenarioId: 5, type: "leie" })).toEqual({ ok: false, feilmelding: ALLEREDE_EIENDOM_FEIL });
     mocks.gjorOmTilEiendom.mockRejectedValueOnce(new Error(MANGLER_KJOPESUM_FEIL));
     expect(await gjorOmTilEiendomAction(3, { scenarioId: 5, type: "leie" })).toEqual({ ok: false, feilmelding: MANGLER_KJOPESUM_FEIL });
+    mocks.gjorOmTilEiendom.mockRejectedValueOnce(new Error(UGYLDIG_VALG_FEIL));
+    expect(await gjorOmTilEiendomAction(3, { scenarioId: 5, type: "x" as never })).toEqual({ ok: false, feilmelding: UGYLDIG_VALG_FEIL });
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 

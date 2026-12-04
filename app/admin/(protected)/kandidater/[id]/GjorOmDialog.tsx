@@ -33,7 +33,8 @@ export default function GjorOmDialog({
     setJobber(true);
     setFeil("");
     try {
-      const resultat = await gjorOmTilEiendomAction(kandidatId, { scenarioId, type });
+      // Scenariet som faktisk vises. Valget i state kan peke på et scenario som er slettet siden.
+      const resultat = await gjorOmTilEiendomAction(kandidatId, { scenarioId: valgt.id, type });
       if (resultat.ok) {
         router.push(`/admin/boliger/${resultat.eiendomId}`);
         return;
@@ -101,8 +102,20 @@ export default function GjorOmDialog({
                 {valgt.poster.length} {valgt.poster.length === 1 ? "delprosjekt" : "delprosjekter"} med budsjett
                 {" "}(ramme {formatHeleKr(Math.round(valgt.kalkyle.oppussing))})
               </li>
-              <li>Faste kostnader{type === "leie" ? " og leieinntekt" : ""} i økonomien</li>
+              <li>Faste kostnader{type === "leie" && !valgt.leieGjettet ? " og leieinntekt" : ""} i økonomien</li>
             </ul>
+            <dl className="mt-3 space-y-0.5">
+              <Tall label="Leie per måned" verdi={valgt.leieMnd} gjettet={valgt.leieGjettet} />
+              <Tall label="Verdi etter oppussing" verdi={valgt.verdiEtter} gjettet={valgt.verdiEtterGjettet} />
+            </dl>
+            {(valgt.leieGjettet || valgt.verdiEtterGjettet) && (
+              <p className="text-xs text-[var(--muted)] mt-1">
+                Gjettede tall føres ikke over. Sett dem i scenariet først hvis de skal følge med.
+              </p>
+            )}
+            <p className="text-xs text-[var(--muted)] mt-2">
+              Eiendomssiden regner yield av kjøpesum og førte utgifter, uten omkostninger, ledighet og vedlikehold, så tallet der blir høyere enn her.
+            </p>
             <p className="text-xs text-[var(--muted)] mt-2">
               Eiendommen blir ikke synlig for publikum. Kandidaten settes til «Kjøpt» og kan ikke gjøres om på nytt.
             </p>
@@ -131,5 +144,17 @@ export default function GjorOmDialog({
         </section>
       )}
     </span>
+  );
+}
+
+function Tall({ label, verdi, gjettet }: { label: string; verdi: number; gjettet: boolean }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <dt className="text-[var(--muted)]">{label}</dt>
+      <dd className={`tabular-nums text-[var(--foreground)] ${gjettet ? "italic" : ""}`}>
+        {formatHeleKr(verdi)}
+        {gjettet && <span className="ml-1.5 text-xs text-[var(--muted)]">gjettet</span>}
+      </dd>
+    </div>
   );
 }
