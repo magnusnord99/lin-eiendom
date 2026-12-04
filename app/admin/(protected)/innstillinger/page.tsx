@@ -1,13 +1,18 @@
 import { prisma } from "@/lib/prisma";
-import { hentInnstilling } from "@/lib/innstilling";
+import { hentInnstilling, hentKalkyleStandard } from "@/lib/innstilling";
+import { hentPakker } from "@/lib/oppussingspakke";
 import { hentForutsetninger } from "@/lib/langtidsprognose";
 import { ForutsetningerSkjema } from "@/components/admin/PrognoseSkjema";
 import InnstillingerForm from "./InnstillingerForm";
+import KalkyleForm from "./KalkyleForm";
+import PakkePanel from "./PakkePanel";
 
 export const dynamic = "force-dynamic";
 
 export default async function InnstillingerPage() {
   const innstilling = await hentInnstilling(prisma);
+  const kalkyle = await hentKalkyleStandard(prisma);
+  const pakker = await hentPakker(prisma);
   const forutsetninger = await hentForutsetninger(prisma);
 
   return (
@@ -24,7 +29,23 @@ export default async function InnstillingerPage() {
         <InnstillingerForm initial={innstilling} />
       </div>
 
-      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 mt-8">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 mt-6">
+        <h2 className="font-semibold text-[var(--foreground)] mb-5">Standardverdier for kalkyle</h2>
+        <p className="text-sm text-[var(--muted)] mb-5">
+          Brukes i kandidatkalkylen når en kandidat ikke har egne verdier.
+        </p>
+        <KalkyleForm initial={kalkyle} />
+      </div>
+
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 mt-6">
+        <h2 className="font-semibold text-[var(--foreground)] mb-5">Oppussingspakker</h2>
+        <p className="text-sm text-[var(--muted)] mb-5">
+          Prisene er grove anslag. Rett dem etter hvert som dere får faktiske tall.
+        </p>
+        <PakkePanel pakker={pakker} />
+      </div>
+
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 mt-6">
         <h2 className="font-semibold text-[var(--foreground)] mb-2">Forutsetninger for langtidsprognosen</h2>
         <p className="text-sm text-[var(--muted)] mb-5">
           Brukes for alle boliger som ikke har egne tall under Økonomi. Renteendringen legges på dagens lånerenter.

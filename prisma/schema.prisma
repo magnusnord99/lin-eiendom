@@ -63,42 +63,51 @@ model Innstilling {
   kostnadsvekstProsent     Float @default(3)
   // Forventet endring i lånerenten, prosentpoeng.
   renteendringProsentpoeng Float @default(0)
+  // Standardverdier for kandidatkalkylen.
+  kalkyleRente               Float @default(5.5)
+  kalkyleBelaaningsgrad      Float @default(85)
+  kalkyleLopetidAar          Int   @default(25)
+  kalkyleSalgskostnadProsent Float @default(2.5)
+  kalkyleSkattProsent        Float @default(22)
+  kalkyleLedighetProsent     Float @default(5)
+  kalkyleVedlikeholdProsent  Float @default(5)
+  kalkyleLeiePerM2           Int   @default(200)
 }
 
 model AdminUser {
-  id         Int      @id @default(autoincrement())
-  brukernavn String   @unique
-  passord    String
-  navn       String
-  rolle      String   @default("eier")
-  opprettet  DateTime @default(now())
+  id                 Int                @id @default(autoincrement())
+  brukernavn         String             @unique
+  passord            String
+  navn               String
+  rolle              String             @default("eier")
+  opprettet          DateTime           @default(now())
   timeregistreringer Timeregistrering[]
-  kapitalinnskudd Kapitalinnskudd[]
-  utgifterBetalt Utgift[] @relation("UtgiftBetaltAv")
-  dokumenter Dokument[]
-  tilgjengelighet Tilgjengelighet[]
-  oppgaveAnsvar OppgaveAnsvarlig[]
-  invitasjoner Invitasjon[]
-  apiNokler ApiNokkel[]
-  oauthKoder OAuthKode[]
-  arbeidshendelser Arbeidshendelse[]
+  kapitalinnskudd    Kapitalinnskudd[]
+  utgifterBetalt     Utgift[]           @relation("UtgiftBetaltAv")
+  dokumenter         Dokument[]
+  tilgjengelighet    Tilgjengelighet[]
+  oppgaveAnsvar      OppgaveAnsvarlig[]
+  invitasjoner       Invitasjon[]
+  apiNokler          ApiNokkel[]
+  oauthKoder         OAuthKode[]
+  arbeidshendelser   Arbeidshendelse[]
 }
 
 model Delprosjekt {
-  id          Int      @id @default(autoincrement())
-  eiendomId   Int
-  eiendom     Bolig    @relation(fields: [eiendomId], references: [id])
-  navn        String
-  beskrivelse String?
-  budsjett    Int?
-  status      String   @default("planlagt")
-  opprettet   DateTime @default(now())
-  oppdatert   DateTime @updatedAt
+  id                 Int                @id @default(autoincrement())
+  eiendomId          Int
+  eiendom            Bolig              @relation(fields: [eiendomId], references: [id])
+  navn               String
+  beskrivelse        String?
+  budsjett           Int?
+  status             String             @default("planlagt")
+  opprettet          DateTime           @default(now())
+  oppdatert          DateTime           @updatedAt
   timeregistreringer Timeregistrering[]
-  utgifter Utgift[]
-  dokumenter Dokument[]
-  budsjettposter Budsjettpost[]
-  oppgaver Oppgave[]
+  utgifter           Utgift[]
+  dokumenter         Dokument[]
+  budsjettposter     Budsjettpost[]
+  oppgaver           Oppgave[]
 }
 
 // En linje i det detaljerte budsjettet for et delprosjekt (pris x antall).
@@ -144,35 +153,35 @@ model Timeregistrering {
 }
 
 model Kapitalinnskudd {
-  id          Int       @id @default(autoincrement())
+  id          Int        @id @default(autoincrement())
   eiendomId   Int
-  eiendom     Bolig     @relation(fields: [eiendomId], references: [id])
+  eiendom     Bolig      @relation(fields: [eiendomId], references: [id])
   // null = ikke fra en eier (f.eks. lån satt inn på driftskontoen)
   brukerId    Int?
   bruker      AdminUser? @relation(fields: [brukerId], references: [id], onDelete: Restrict)
   dato        DateTime
   belop       Int
   beskrivelse String?
-  opprettet   DateTime  @default(now())
+  opprettet   DateTime   @default(now())
 }
 
 model Utgift {
-  id                  Int          @id @default(autoincrement())
-  eiendomId           Int
-  eiendom             Bolig        @relation(fields: [eiendomId], references: [id])
-  delprosjektId       Int?
-  delprosjekt         Delprosjekt? @relation(fields: [delprosjektId], references: [id], onDelete: Restrict)
-  dato                DateTime
-  kategori            String
-  beskrivelse         String?
-  leverandor          String?
+  id                 Int          @id @default(autoincrement())
+  eiendomId          Int
+  eiendom            Bolig        @relation(fields: [eiendomId], references: [id])
+  delprosjektId      Int?
+  delprosjekt        Delprosjekt? @relation(fields: [delprosjektId], references: [id], onDelete: Restrict)
+  dato               DateTime
+  kategori           String
+  beskrivelse        String?
+  leverandor         String?
   // Kroner med inntil to desimaler (øre).
-  belop               Float
-  betaltAvBrukerId    Int?
-  betaltAvBruker      AdminUser?   @relation("UtgiftBetaltAv", fields: [betaltAvBrukerId], references: [id], onDelete: Restrict)
-  kvitteringBilde     Bytes?
-  kvitteringMimeType  String?
-  opprettet           DateTime     @default(now())
+  belop              Float
+  betaltAvBrukerId   Int?
+  betaltAvBruker     AdminUser?   @relation("UtgiftBetaltAv", fields: [betaltAvBrukerId], references: [id], onDelete: Restrict)
+  kvitteringBilde    Bytes?
+  kvitteringMimeType String?
+  opprettet          DateTime     @default(now())
 }
 
 model Dokument {
@@ -192,15 +201,15 @@ model Dokument {
 }
 
 model Tilgjengelighet {
-  id             Int       @id @default(autoincrement())
-  brukerId       Int
-  bruker         AdminUser @relation(fields: [brukerId], references: [id])
-  dato           DateTime
-  status         String
-  fraKl          String?
-  tilKl          String?
-  gjentakelseId  String?
-  opprettet      DateTime  @default(now())
+  id            Int       @id @default(autoincrement())
+  brukerId      Int
+  bruker        AdminUser @relation(fields: [brukerId], references: [id])
+  dato          DateTime
+  status        String
+  fraKl         String?
+  tilKl         String?
+  gjentakelseId String?
+  opprettet     DateTime  @default(now())
 
   @@unique([brukerId, dato])
 }
@@ -234,11 +243,11 @@ model Henvendelse {
 // En oppgave på en eiendom: noe som mangler eller skal gjøres, med ansvarlige,
 // estimat og frist.
 model Oppgave {
-  id              Int          @id @default(autoincrement())
+  id              Int                @id @default(autoincrement())
   eiendomId       Int
-  eiendom         Bolig        @relation(fields: [eiendomId], references: [id], onDelete: Cascade)
+  eiendom         Bolig              @relation(fields: [eiendomId], references: [id], onDelete: Cascade)
   delprosjektId   Int?
-  delprosjekt     Delprosjekt? @relation(fields: [delprosjektId], references: [id], onDelete: SetNull)
+  delprosjekt     Delprosjekt?       @relation(fields: [delprosjektId], references: [id], onDelete: SetNull)
   tittel          String
   beskrivelse     String?
   estimerteTimer  Float?
@@ -246,10 +255,10 @@ model Oppgave {
   // Planlagt start. `frist` er planlagt ferdig.
   start           DateTime?
   frist           DateTime?
-  status          String       @default("apen")
+  status          String             @default("apen")
   ferdigDato      DateTime?
-  opprettet       DateTime     @default(now())
-  oppdatert       DateTime     @updatedAt
+  opprettet       DateTime           @default(now())
+  oppdatert       DateTime           @updatedAt
   ansvarlige      OppgaveAnsvarlig[]
 }
 
@@ -356,4 +365,88 @@ model Okonomipost {
   notat     String?
   opprettet DateTime @default(now())
   oppdatert DateTime @updatedAt
+}
+
+model Kandidat {
+  id               Int        @id @default(autoincrement())
+  kilde            String     @default("manuell") // finn | manuell
+  finnkode         String?    @unique
+  hentet           DateTime?
+  status           String     @default("ny") // ny | vurderes | bud_lagt | forkastet | kjopt
+  notat            String?
+  tittel           String?
+  adresse          String
+  postnummer       String?
+  poststed         String?
+  lat              Float?
+  lng              Float?
+  boligtype        String?
+  eieform          String?
+  braI             Int?
+  bra              Int?
+  tomteareal       Int?
+  rom              Int?
+  soverom          Int?
+  byggeaar         Int?
+  energimerke      String?
+  beskrivelse      String?
+  bilder           String     @default("[]") // JSON string[]
+  prisantydning    Int?
+  kjopesum         Int? // null = bruk prisantydning
+  omkostninger     Int?
+  fellesgjeld      Int?
+  formuesverdi     Int?
+  felleskostMnd    Int?
+  kommunaleAvgAar  Int?
+  eiendomsskattAar Int?
+  forsikringAar    Int?
+  annetAar         Int?
+  belaaningsgrad   Float? // null = standard
+  rente            Float? // null = standard
+  laanType         String     @default("annuitet")
+  lopetidAar       Int? // null = standard
+  feltkilder       String     @default("{}") // JSON { [felt]: "finn" | "bruker" }
+  opprettetAvId    Int?
+  eiendomId        Int?       @unique
+  opprettet        DateTime   @default(now())
+  oppdatert        DateTime   @updatedAt
+  scenarier        Scenario[]
+}
+
+model Scenario {
+  id          Int            @id @default(autoincrement())
+  kandidatId  Int
+  kandidat    Kandidat       @relation(fields: [kandidatId], references: [id], onDelete: Cascade)
+  navn        String
+  rekkefolge  Int            @default(0)
+  byggetidMnd Float          @default(0)
+  verdiEtter  Int? // null = gjettet
+  leieMnd     Int? // null = gjettet
+  poster      ScenarioPost[]
+}
+
+model ScenarioPost {
+  id         Int              @id @default(autoincrement())
+  scenarioId Int
+  scenario   Scenario         @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  pakkeId    Int?
+  pakke      Oppussingspakke? @relation(fields: [pakkeId], references: [id], onDelete: SetNull)
+  navn       String
+  enhet      String
+  mengde     Float
+  enhetspris Int
+
+  @@unique([scenarioId, pakkeId])
+}
+
+model Oppussingspakke {
+  id             Int            @id @default(autoincrement())
+  navn           String
+  enhet          String // m2 | stk | lm | fast
+  enhetspris     Int
+  standardMengde Float? // brukes når mengdeFraAreal er false
+  mengdeFraAreal Boolean        @default(false) // true = boligens BRA-i
+  rekkefolge     Int            @default(0)
+  aktiv          Boolean        @default(true)
+  poster         ScenarioPost[]
 }
