@@ -61,7 +61,7 @@ export default function UtgiftPanel({ eiendomId, delprosjekter, eiere, utgifter,
   const [filterBetaler, setFilterBetaler] = useState(ALLE);
   const [antallVist, setAntallVist] = useState(SIDE);
 
-  const inputKlasse = "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-white";
+  const inputKlasse = "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-[var(--card)]";
   const labelKlasse = "block text-sm font-medium text-[var(--foreground)] mb-1";
 
   function startRedigering(rad: Utgift) {
@@ -227,7 +227,7 @@ export default function UtgiftPanel({ eiendomId, delprosjekter, eiere, utgifter,
   return (
     <div className="space-y-6">
       <form id="utgift-skjema" onSubmit={handleSubmit} className={`space-y-4 ${redigerId != null ? "ring-2 ring-[var(--primary)] rounded-lg p-4" : ""}`}>
-        {redigerId != null && <p className="text-sm font-semibold text-[var(--primary)]">Endrer utgift</p>}
+        {redigerId != null && <p className="text-sm font-semibold text-[var(--primary-text)]">Endrer utgift</p>}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div>
             <label className={labelKlasse}>Delprosjekt</label>
@@ -315,7 +315,7 @@ export default function UtgiftPanel({ eiendomId, delprosjekter, eiere, utgifter,
           </div>
         </div>
 
-        {feil && <p className="text-red-600 text-sm">{feil}</p>}
+        {feil && <p className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
 
         <button
           type="submit"
@@ -331,7 +331,7 @@ export default function UtgiftPanel({ eiendomId, delprosjekter, eiere, utgifter,
         )}
       </form>
 
-      {sletteFeil && <p className="text-red-600 text-sm">{sletteFeil}</p>}
+      {sletteFeil && <p className="text-red-600 dark:text-red-400 text-sm">{sletteFeil}</p>}
 
       {utgifter.length === 0 ? (
         <p className="text-sm text-[var(--muted)]">Ingen utgifter registrert.</p>
@@ -396,7 +396,7 @@ export default function UtgiftPanel({ eiendomId, delprosjekter, eiere, utgifter,
                         {rad.harKvittering && (
                           <>
                             {rad.beskrivelse ? " · " : ""}
-                            <a href={`/api/utgifter/${rad.id}/kvittering`} target="_blank" rel="noopener noreferrer" className="text-[var(--primary)] hover:underline">
+                            <a href={`/api/utgifter/${rad.id}/kvittering`} target="_blank" rel="noopener noreferrer" className="text-[var(--primary-text)] hover:underline">
                               Kvittering
                             </a>
                           </>
@@ -406,14 +406,14 @@ export default function UtgiftPanel({ eiendomId, delprosjekter, eiere, utgifter,
                       <td className="py-2 pr-3 text-right whitespace-nowrap tabular-nums font-medium">{formatKr(rad.belop)}</td>
                       <td className="py-2 pr-3 whitespace-nowrap">{rad.betaltAvNavn ?? "Driftskonto"}</td>
                       <td className="py-2 text-right whitespace-nowrap">
-                        <button type="button" onClick={() => startRedigering(rad)} className="text-sm text-[var(--primary)] hover:underline mr-3">
+                        <button type="button" onClick={() => startRedigering(rad)} className="text-sm text-[var(--primary-text)] hover:underline mr-3">
                           Endre
                         </button>
                         <button
                           type="button"
                           onClick={() => handleSlett(rad.id)}
                           disabled={slettendeId === rad.id}
-                          className="text-sm text-red-600 hover:text-red-700 disabled:opacity-50"
+                          className="text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50"
                         >
                           {slettendeId === rad.id ? "Sletter..." : "Slett"}
                         </button>
@@ -425,7 +425,7 @@ export default function UtgiftPanel({ eiendomId, delprosjekter, eiere, utgifter,
             </div>
           )}
           {filtrert.length > antallVist && (
-            <button type="button" onClick={() => setAntallVist(antallVist + 200)} className="text-sm text-[var(--primary)] hover:underline">
+            <button type="button" onClick={() => setAntallVist(antallVist + 200)} className="text-sm text-[var(--primary-text)] hover:underline">
               Vis flere ({filtrert.length - antallVist} til)
             </button>
           )}

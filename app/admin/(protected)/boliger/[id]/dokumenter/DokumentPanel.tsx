@@ -52,7 +52,7 @@ export default function DokumentPanel({ eiendomId, delprosjekter, dokumenter }: 
   const [kategoriFilter, setKategoriFilter] = useState<string>(FILTER_ALLE);
   const [delprosjektFilter, setDelprosjektFilter] = useState<string>(FILTER_ALLE);
 
-  const inputKlasse = "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-white";
+  const inputKlasse = "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-[var(--card)]";
   const labelKlasse = "block text-sm font-medium text-[var(--foreground)] mb-1";
 
   function resetFormFelter() {
@@ -216,7 +216,7 @@ export default function DokumentPanel({ eiendomId, delprosjekter, dokumenter }: 
           </div>
         </div>
 
-        {feil && <p className="text-red-600 text-sm">{feil}</p>}
+        {feil && <p className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
 
         <button
           type="submit"
@@ -257,7 +257,7 @@ export default function DokumentPanel({ eiendomId, delprosjekter, dokumenter }: 
         </div>
       </div>
 
-      {sletteFeil && <p className="text-red-600 text-sm">{sletteFeil}</p>}
+      {sletteFeil && <p className="text-red-600 dark:text-red-400 text-sm">{sletteFeil}</p>}
 
       {dokumenterFiltrert.length === 0 ? (
         <p className="text-sm text-[var(--muted)]">Ingen dokumenter registrert.</p>
@@ -268,7 +268,7 @@ export default function DokumentPanel({ eiendomId, delprosjekter, dokumenter }: 
               <div>
                 <p className="text-sm font-medium text-[var(--foreground)]">
                   {d.navn}{" "}
-                  <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-medium">
+                  <span className="text-xs bg-blue-100 dark:bg-blue-400/15 text-blue-700 dark:text-blue-300 px-2 py-0.5 rounded-full font-medium">
                     {kategoriLabel(d.kategori)}
                   </span>
                 </p>
@@ -278,14 +278,14 @@ export default function DokumentPanel({ eiendomId, delprosjekter, dokumenter }: 
                 </p>
               </div>
               <div className="flex items-center gap-4 shrink-0">
-                <a href={`/api/dokumenter/${d.id}`} className="text-sm text-[var(--primary)] hover:underline">
+                <a href={`/api/dokumenter/${d.id}`} className="text-sm text-[var(--primary-text)] hover:underline">
                   Last ned
                 </a>
                 <button
                   type="button"
                   onClick={() => handleSlett(d.id)}
                   disabled={slettendeId === d.id}
-                  className="text-sm text-red-600 hover:text-red-700 disabled:opacity-50"
+                  className="text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50"
                 >
                   {slettendeId === d.id ? "Sletter..." : "Slett"}
                 </button>

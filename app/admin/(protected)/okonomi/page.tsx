@@ -41,17 +41,17 @@ export default async function OkonomiOversiktPage() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         {kort.map((k) => (
-          <div key={k.label} className="bg-white rounded-xl border border-[var(--border)] p-5">
+          <div key={k.label} className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-5">
             <p className="text-xs text-[var(--muted)] mb-1">{k.label}</p>
-            <p className={`text-xl font-bold tabular-nums ${k.negativ ? "text-red-600" : "text-[var(--foreground)]"}`}>{k.verdi}</p>
+            <p className={`text-xl font-bold tabular-nums ${k.negativ ? "text-red-600 dark:text-red-400" : "text-[var(--foreground)]"}`}>{k.verdi}</p>
           </div>
         ))}
       </div>
 
-      <div className="bg-white rounded-xl border border-[var(--border)] overflow-x-auto">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] overflow-x-auto">
         <table className="w-full text-sm whitespace-nowrap">
           <thead>
-            <tr className="text-xs text-[var(--muted)] bg-gray-50 border-b border-[var(--border)]">
+            <tr className="text-xs text-[var(--muted)] bg-[var(--surface)] border-b border-[var(--border)]">
               <th className="py-2 px-4 font-medium text-left">Bolig</th>
               <th className={th}>Inntekt / mnd</th>
               <th className={th}>Drift / mnd</th>
@@ -70,7 +70,7 @@ export default async function OkonomiOversiktPage() {
               return (
                 <tr key={eiendom.eiendomId} className="border-b border-[var(--border)] last:border-b-0">
                   <td className="py-2.5 px-4">
-                    <Link href={`/admin/boliger/${eiendom.eiendomId}/okonomi`} className="font-medium text-[var(--primary)] hover:underline">
+                    <Link href={`/admin/boliger/${eiendom.eiendomId}/okonomi`} className="font-medium text-[var(--primary-text)] hover:underline">
                       {eiendom.tittel}
                     </Link>
                     <span className="block text-xs text-[var(--muted)]">{tom ? "Ingen lån eller leie lagt inn ennå" : statusLabel(eiendom.status)}</span>
@@ -79,7 +79,7 @@ export default async function OkonomiOversiktPage() {
                   <td className={td}>{kr(tall.drift)}</td>
                   <td className={td}>{kr(tall.renter)}</td>
                   <td className={td}>{kr(tall.avdrag)}</td>
-                  <td className={`${td} font-semibold ${tall.kontantstrom < 0 ? "text-red-600" : ""}`}>{kr(tall.kontantstrom)}</td>
+                  <td className={`${td} font-semibold ${tall.kontantstrom < 0 ? "text-red-600 dark:text-red-400" : ""}`}>{kr(tall.kontantstrom)}</td>
                   <td className={td}>{pst(tall.bruttoYield)}</td>
                   <td className={td}>{pst(tall.nettoYield)}</td>
                   <td className={td}>{kr(tall.restgjeld)}</td>
@@ -95,13 +95,13 @@ export default async function OkonomiOversiktPage() {
           </tbody>
           {rader.length > 1 && (
             <tfoot>
-              <tr className="border-t-2 border-[var(--border)] font-semibold bg-gray-50">
+              <tr className="border-t-2 border-[var(--border)] font-semibold bg-[var(--surface)]">
                 <td className="py-2.5 px-4">Samlet</td>
                 <td className={td}>{kr(sum("inntekt"))}</td>
                 <td className={td}>{kr(sum("drift"))}</td>
                 <td className={td}>{kr(sum("renter"))}</td>
                 <td className={td}>{kr(sum("avdrag"))}</td>
-                <td className={`${td} ${totalt.kontantstrom < 0 ? "text-red-600" : ""}`}>{kr(totalt.kontantstrom)}</td>
+                <td className={`${td} ${totalt.kontantstrom < 0 ? "text-red-600 dark:text-red-400" : ""}`}>{kr(totalt.kontantstrom)}</td>
                 <td className={td}>{pst(totalt.bruttoYield)}</td>
                 <td className={td}>{pst(totalt.nettoYield)}</td>
                 <td className={td}>{kr(totalt.restgjeld)}</td>

@@ -77,7 +77,7 @@ export default function OmOssPage() {
               tekst: "Ferdig renoverte boliger selges eller leies ut. Oskar sørger for riktig pris og rask prosess.",
             },
           ].map((v) => (
-            <div key={v.tittel} className="bg-white p-8 lg:p-10">
+            <div key={v.tittel} className="bg-[var(--card)] p-8 lg:p-10">
               <p className="text-[var(--border)] font-bold text-sm mb-5">{v.nr}</p>
               <h3 className="font-bold text-[var(--foreground)] text-xl mb-3">{v.tittel}</h3>
               <p className="text-[var(--muted)] text-sm leading-relaxed">{v.tekst}</p>
@@ -98,7 +98,7 @@ export default function OmOssPage() {
             {team.map((person) => (
               <div
                 key={person.navn}
-                className="bg-white rounded-xl border border-[var(--border)] overflow-hidden group hover:shadow-md hover:-translate-y-0.5 transition-all duration-200"
+                className="bg-[var(--card)] rounded-xl border border-[var(--border)] overflow-hidden group hover:shadow-md hover:-translate-y-0.5 transition-all duration-200"
               >
                 <div className="h-32 bg-[var(--primary)] relative overflow-hidden flex items-center justify-center">
                   <div

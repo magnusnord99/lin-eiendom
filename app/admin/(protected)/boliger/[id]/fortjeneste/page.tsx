@@ -27,21 +27,21 @@ export default async function FortjenestePage({ params }: { params: Promise<{ id
   return (
     <div>
       <EiendomFaner eiendomId={eiendomId} tittel={eiendom.tittel} aktiv="fortjeneste">
-        <Link href="/admin/innstillinger" className="text-sm text-[var(--primary)] hover:underline">
+        <Link href="/admin/innstillinger" className="text-sm text-[var(--primary-text)] hover:underline">
           Juster fordelingsnøkkel
         </Link>
       </EiendomFaner>
 
       {!resultat.beregnet ? (
-        <div className="bg-white rounded-xl border border-[var(--border)] p-6">
+        <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
           <p className="text-sm text-[var(--muted)]">{resultat.grunn}</p>
         </div>
       ) : (
         <>
-          <div className="bg-white rounded-xl border border-[var(--border)] p-6 mb-8">
+          <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 mb-8">
             <h2 className="font-semibold text-[var(--foreground)] mb-2">Oppsummering</h2>
             {resultat.estimert ? (
-              <p className="text-sm text-[var(--foreground)] bg-amber-50 border border-amber-200 rounded-md px-3 py-2 mb-5">
+              <p className="text-sm text-[var(--foreground)] bg-amber-50 dark:bg-amber-400/10 border border-amber-200 dark:border-amber-400/30 rounded-md px-3 py-2 mb-5">
                 <strong>Estimat.</strong> Eiendommen er ikke solgt, så beregningen bruker forventet salgspris og det høyeste av
                 budsjett ({formatKr(resultat.budsjettert)}) og faktiske utgifter ({formatKr(resultat.totalUtgifter)}). Når
                 salgssummen er satt under Detaljer, brukes faktiske tall.
@@ -69,7 +69,7 @@ export default async function FortjenestePage({ params }: { params: Promise<{ id
             </div>
           </div>
 
-          <div className="bg-white rounded-xl border border-[var(--border)] p-6 mb-8">
+          <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 mb-8">
             <h2 className="font-semibold text-[var(--foreground)] mb-3">Fordelingsnøkkel</h2>
             <p className="text-sm text-[var(--foreground)]">
               Fordeling: {formatProsent(resultat.likedelProsent)} % likt, {formatProsent(resultat.arbeidstimerAndelProsent)} % etter arbeidstimer,{" "}
@@ -83,7 +83,7 @@ export default async function FortjenestePage({ params }: { params: Promise<{ id
             )}
           </div>
 
-          <div className="bg-white rounded-xl border border-[var(--border)] p-6">
+          <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
             <h2 className="font-semibold text-[var(--foreground)] mb-5">Fordeling per eier</h2>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">

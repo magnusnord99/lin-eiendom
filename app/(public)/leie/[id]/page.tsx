@@ -30,7 +30,7 @@ export default async function LeieDetalj({ params }: { params: Promise<{ id: str
           <div>
             <div className="flex items-start justify-between gap-4 mb-4">
               <div>
-                <span className="inline-block bg-[var(--secondary)] text-white text-xs font-semibold px-3 py-1 rounded-full mb-3">
+                <span className="inline-block bg-[var(--secondary)] text-white dark:text-[var(--background)] text-xs font-semibold px-3 py-1 rounded-full mb-3">
                   Til leie
                 </span>
                 <h1 className="text-2xl font-bold text-[var(--foreground)]">{bolig.tittel}</h1>
@@ -38,7 +38,7 @@ export default async function LeieDetalj({ params }: { params: Promise<{ id: str
               </div>
               {bolig.pris && (
                 <div className="text-right shrink-0">
-                  <p className="text-2xl font-bold text-[var(--primary)]">{formatPris(bolig.pris)}</p>
+                  <p className="text-2xl font-bold text-[var(--primary-text)]">{formatPris(bolig.pris)}</p>
                 </div>
               )}
             </div>
@@ -74,7 +74,7 @@ export default async function LeieDetalj({ params }: { params: Promise<{ id: str
 
         {/* Høyre: Kontaktskjema */}
         <div className="lg:col-span-1">
-          <div className="sticky top-24 bg-white border border-[var(--border)] rounded-xl p-6 shadow-sm">
+          <div className="sticky top-24 bg-[var(--card)] border border-[var(--border)] rounded-xl p-6 shadow-sm">
             <h2 className="text-lg font-semibold text-[var(--foreground)] mb-5">Ta kontakt</h2>
             <KontaktSkjema boligId={bolig.id} boligTittel={bolig.tittel} />
           </div>

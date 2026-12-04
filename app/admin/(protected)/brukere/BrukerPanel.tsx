@@ -15,13 +15,13 @@ type Bruker = {
 };
 
 const inputKlasse =
-  "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-white";
+  "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-[var(--card)]";
 const labelKlasse = "block text-sm font-medium text-[var(--foreground)] mb-1";
 
 const STATUS: Record<Bruker["status"], { label: string; klasse: string }> = {
-  aktiv: { label: "Aktiv", klasse: "bg-green-100 text-green-700" },
-  invitert: { label: "Invitert", klasse: "bg-blue-100 text-blue-700" },
-  utlopt: { label: "Invitasjon utløpt", klasse: "bg-amber-100 text-amber-800" },
+  aktiv: { label: "Aktiv", klasse: "bg-green-100 dark:bg-green-400/15 text-green-700 dark:text-green-300" },
+  invitert: { label: "Invitert", klasse: "bg-blue-100 dark:bg-blue-400/15 text-blue-700 dark:text-blue-300" },
+  utlopt: { label: "Invitasjon utløpt", klasse: "bg-amber-100 dark:bg-amber-400/15 text-amber-800 dark:text-amber-300" },
 };
 
 function formaterDato(iso: string): string {
@@ -104,7 +104,7 @@ export default function BrukerPanel({
   return (
     <div className="space-y-8">
       {sisteLenke && (
-        <div className="bg-white rounded-xl border border-[var(--primary)] p-6" role="status">
+        <div className="bg-[var(--card)] rounded-xl border border-[var(--primary-text)] p-6" role="status">
           <h2 className="font-semibold text-[var(--foreground)] mb-1">Invitasjonslenke til {sisteLenke.navn}</h2>
           <p className="text-sm text-[var(--muted)] mb-3">
             {sisteLenke.epostSendt
@@ -122,7 +122,7 @@ export default function BrukerPanel({
       )}
 
       {erEier && (
-        <form onSubmit={inviter} className="bg-white rounded-xl border border-[var(--border)] p-6">
+        <form onSubmit={inviter} className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
           <h2 className="font-semibold text-[var(--foreground)] mb-5">Inviter bruker</h2>
           <div className="grid grid-cols-1 md:grid-cols-[1fr_1.4fr_1.4fr_auto] gap-4 items-end">
             <div>
@@ -153,9 +153,9 @@ export default function BrukerPanel({
         </form>
       )}
 
-      {feil && <p className="text-red-600 text-sm">{feil}</p>}
+      {feil && <p className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
 
-      <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] overflow-hidden">
         <table className="w-full text-sm">
           <thead className="bg-[var(--surface)] border-b border-[var(--border)]">
             <tr>
@@ -184,11 +184,11 @@ export default function BrukerPanel({
                 <td className="px-6 py-4 text-right whitespace-nowrap">
                   {erEier && (
                     <>
-                      <button type="button" disabled={laster} onClick={() => haandter(() => fornyInvitasjonAction(bruker.id))} className="text-[var(--primary)] hover:underline disabled:opacity-50">
+                      <button type="button" disabled={laster} onClick={() => haandter(() => fornyInvitasjonAction(bruker.id))} className="text-[var(--primary-text)] hover:underline disabled:opacity-50">
                         {bruker.status === "aktiv" ? "Lenke for nytt passord" : "Ny invitasjonslenke"}
                       </button>
                       {bruker.status !== "aktiv" && (
-                        <button type="button" onClick={() => slett(bruker)} className="text-red-600 hover:text-red-700 ml-4">
+                        <button type="button" onClick={() => slett(bruker)} className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 ml-4">
                           Trekk tilbake
                         </button>
                       )}

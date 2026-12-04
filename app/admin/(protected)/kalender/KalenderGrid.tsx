@@ -51,8 +51,8 @@ export interface KalenderOppgave {
 }
 
 function oppgaveFarge(oppgave: KalenderOppgave): string {
-  if (oppgave.forfalt) return "bg-red-100 text-red-800";
-  return oppgave.status === "pagar" ? "bg-blue-100 text-blue-800" : "bg-slate-200 text-slate-800";
+  if (oppgave.forfalt) return "bg-red-100 dark:bg-red-400/15 text-red-800 dark:text-red-300";
+  return oppgave.status === "pagar" ? "bg-blue-100 dark:bg-blue-400/15 text-blue-800 dark:text-blue-300" : "bg-slate-200 dark:bg-slate-600/40 text-slate-800 dark:text-slate-200";
 }
 
 interface KalenderGridProps {
@@ -93,7 +93,7 @@ function TilgjengelighetEtikett({ rad, kort = false }: { rad: TilgjengelighetRad
       title={tekst}
       style={ledig ? undefined : { backgroundImage: SKRAVERT }}
       className={`flex items-center gap-1 rounded px-1 py-0.5 leading-tight ${kort ? "text-[10px]" : "text-xs"} ${
-        ledig ? "bg-emerald-100 text-emerald-900" : "bg-slate-100 text-slate-600"
+        ledig ? "bg-emerald-100 dark:bg-emerald-400/15 text-emerald-900 dark:text-emerald-200" : "bg-slate-100 dark:bg-slate-700/40 text-slate-600 dark:text-slate-300"
       }`}
     >
       <span className="inline-block w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: paletteFarge(rad.brukerId) }} />
@@ -224,19 +224,19 @@ export default function KalenderGrid({
         <div className="flex items-center gap-2">
           <Link
             href={`/admin/kalender?dato=${forsteIManed(anker, -1)}&visning=maned`}
-            className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-gray-50"
+            className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
           >
             ‹ Forrige måned
           </Link>
           <Link
             href="/admin/kalender?visning=maned"
-            className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-gray-50"
+            className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
           >
             I dag
           </Link>
           <Link
             href={`/admin/kalender?dato=${forsteIManed(anker, 1)}&visning=maned`}
-            className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-gray-50"
+            className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
           >
             Neste måned ›
           </Link>
@@ -248,13 +248,13 @@ export default function KalenderGrid({
             <>
               <Link
                 href={`/admin/kalender?dato=${leggTilDager(anker, -7)}&visning=uke`}
-                className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-gray-50"
+                className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
               >
                 ‹ Forrige uke
               </Link>
               <Link
                 href={`/admin/kalender?dato=${leggTilDager(anker, 7)}&visning=uke`}
-                className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-gray-50"
+                className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
               >
                 Neste uke ›
               </Link>
@@ -264,14 +264,14 @@ export default function KalenderGrid({
             <button
               type="button"
               onClick={() => setVisning("maned")}
-              className={`px-3 py-1.5 ${visning === "maned" ? "bg-[var(--primary)] text-white" : "bg-white hover:bg-gray-50"}`}
+              className={`px-3 py-1.5 ${visning === "maned" ? "bg-[var(--primary)] text-white" : "bg-[var(--card)] hover:bg-[var(--surface)]"}`}
             >
               Måned
             </button>
             <button
               type="button"
               onClick={() => setVisning("uke")}
-              className={`px-3 py-1.5 ${visning === "uke" ? "bg-[var(--primary)] text-white" : "bg-white hover:bg-gray-50"}`}
+              className={`px-3 py-1.5 ${visning === "uke" ? "bg-[var(--primary)] text-white" : "bg-[var(--card)] hover:bg-[var(--surface)]"}`}
             >
               Uke
             </button>
@@ -284,10 +284,10 @@ export default function KalenderGrid({
           <span className="inline-block w-3 h-2.5 rounded-sm bg-emerald-200" /> Ledig
         </span>
         <span className="flex items-center gap-1">
-          <span className="inline-block w-3 h-2.5 rounded-sm bg-slate-200" style={{ backgroundImage: SKRAVERT }} /> Ikke ledig
+          <span className="inline-block w-3 h-2.5 rounded-sm bg-slate-200 dark:bg-slate-600/40" style={{ backgroundImage: SKRAVERT }} /> Ikke ledig
         </span>
         <span className="flex items-center gap-1">
-          <span className="inline-block w-3 h-2.5 rounded-sm bg-slate-300" /> Oppgave planlagt
+          <span className="inline-block w-3 h-2.5 rounded-sm bg-slate-300 dark:bg-slate-500" /> Oppgave planlagt
         </span>
         <span className="flex items-center gap-1">
           <span className="inline-block w-3 h-2.5 rounded-sm bg-blue-300" /> Oppgave pågår
@@ -297,8 +297,8 @@ export default function KalenderGrid({
         </span>
       </div>
 
-      <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
-        <div className="grid grid-cols-7 bg-gray-50 border-b border-[var(--border)]">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] overflow-hidden">
+        <div className="grid grid-cols-7 bg-[var(--surface)] border-b border-[var(--border)]">
           {UKEDAG_NAVN.map((navn) => (
             <div key={navn} className="px-2 py-2 text-xs font-medium text-[var(--muted)] text-center">
               {navn}
@@ -325,12 +325,12 @@ export default function KalenderGrid({
                   key={dato}
                   onClick={() => setValgtDato(dato)}
                   className={`min-h-[6.5rem] p-1.5 text-left border-r border-[var(--border)] last:border-r-0 flex flex-col gap-1 transition-colors ${
-                    erMaksOverlapp ? "bg-amber-50" : "bg-white hover:bg-gray-50"
+                    erMaksOverlapp ? "bg-amber-50 dark:bg-amber-400/10" : "bg-[var(--card)] hover:bg-[var(--surface)]"
                   } ${erValgt ? "ring-2 ring-[var(--primary)] ring-inset" : ""} ${!iManed ? "opacity-50" : ""}`}
                 >
                   <div className="flex items-center justify-between">
                     <span
-                      className={`text-xs ${erAnker ? "font-bold text-[var(--primary)]" : "text-[var(--foreground)]"}`}
+                      className={`text-xs ${erAnker ? "font-bold text-[var(--primary-text)]" : "text-[var(--foreground)]"}`}
                     >
                       {dag}
                     </span>
@@ -354,7 +354,7 @@ export default function KalenderGrid({
                       {hendelser.slice(0, 2).map((h) => (
                         <span
                           key={h.id}
-                          className="text-[10px] px-1 py-0.5 rounded bg-gray-100 text-[var(--foreground)] truncate"
+                          className="text-[10px] px-1 py-0.5 rounded bg-[var(--surface)] text-[var(--foreground)] truncate"
                           title={h.tittel}
                         >
                           {h.tittel}
@@ -448,7 +448,7 @@ function DagDetaljer({
   const [slettendeHendelseId, setSlettendeHendelseId] = useState<number | null>(null);
 
   const inputKlasse =
-    "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-white";
+    "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-[var(--card)]";
   const labelKlasse = "block text-sm font-medium text-[var(--foreground)] mb-1";
 
   async function handleSettTilgjengelighet(e: React.FormEvent) {
@@ -564,7 +564,7 @@ function DagDetaljer({
   }
 
   return (
-    <div className="bg-white rounded-xl border border-[var(--border)] p-6 space-y-6">
+    <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 space-y-6">
       <div className="flex items-center justify-between">
         <h2 className="font-semibold text-[var(--foreground)]">{formaterDatoNorsk(dato)}</h2>
         <button type="button" onClick={onLukk} className="text-sm text-[var(--muted)] hover:text-[var(--foreground)]">
@@ -581,7 +581,7 @@ function DagDetaljer({
                 <span className={`text-xs px-2 py-0.5 rounded-full ${oppgaveFarge(o)}`}>
                   {o.forfalt ? "Over ferdigdato" : o.status === "pagar" ? "Pågår" : "Planlagt"}
                 </span>
-                <Link href={`/admin/boliger/${o.eiendomId}/oppgaver`} className="font-medium text-[var(--foreground)] hover:text-[var(--primary)]">
+                <Link href={`/admin/boliger/${o.eiendomId}/oppgaver`} className="font-medium text-[var(--foreground)] hover:text-[var(--primary-text)]">
                   {o.tittel}
                 </Link>
                 <span className="text-[var(--muted)]">
@@ -616,7 +616,7 @@ function DagDetaljer({
                       type="button"
                       onClick={() => handleSlettTilgjengelighet(rad.id)}
                       disabled={slettendeTilgId === rad.id}
-                      className="text-xs text-red-600 hover:text-red-700 disabled:opacity-50"
+                      className="text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50"
                     >
                       {slettendeTilgId === rad.id ? "Sletter..." : "Slett"}
                     </button>
@@ -695,7 +695,7 @@ function DagDetaljer({
                 />
               </div>
             )}
-            {tilgFeil && <p className="text-red-600 text-sm">{tilgFeil}</p>}
+            {tilgFeil && <p className="text-red-600 dark:text-red-400 text-sm">{tilgFeil}</p>}
             <button
               type="submit"
               disabled={tilgLaster}
@@ -728,7 +728,7 @@ function DagDetaljer({
                     type="button"
                     onClick={() => handleSlettHendelse(rad.id)}
                     disabled={slettendeHendelseId === rad.id}
-                    className="text-xs text-red-600 hover:text-red-700 disabled:opacity-50 shrink-0"
+                    className="text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50 shrink-0"
                   >
                     {slettendeHendelseId === rad.id ? "Sletter..." : "Slett"}
                   </button>
@@ -793,7 +793,7 @@ function DagDetaljer({
                 />
               </div>
             </div>
-            {hendelseFeil && <p className="text-red-600 text-sm">{hendelseFeil}</p>}
+            {hendelseFeil && <p className="text-red-600 dark:text-red-400 text-sm">{hendelseFeil}</p>}
             <button
               type="submit"
               disabled={hendelseLaster || boliger.length === 0}

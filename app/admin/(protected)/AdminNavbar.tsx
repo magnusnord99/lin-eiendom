@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { signOut } from "next-auth/react";
 import { usePathname } from "next/navigation";
+import TemaKnapp from "@/components/TemaKnapp";
 
 export default function AdminNavbar({ brukerNavn }: { brukerNavn: string }) {
   const pathname = usePathname();
@@ -99,6 +100,7 @@ export default function AdminNavbar({ brukerNavn }: { brukerNavn: string }) {
             </nav>
           </div>
           <div className="flex items-center gap-4 shrink-0">
+            <TemaKnapp className="text-white/70 hover:text-white hover:bg-white/10" />
             <Link href="/" target="_blank" className="text-white/70 text-sm hover:text-white hidden lg:block">
               Se nettside ↗
             </Link>

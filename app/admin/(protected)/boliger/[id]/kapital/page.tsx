@@ -38,14 +38,14 @@ export default async function KapitalPage({ params }: { params: Promise<{ id: st
           { label: "Innbetalt til driftskonto", verdi: formatKr(driftskonto.innbetalt) },
           { label: "Betalt fra driftskonto", verdi: formatKr(driftskonto.betaltFraDriftskonto) },
         ].map((tall) => (
-          <div key={tall.label} className="bg-white rounded-xl border border-[var(--border)] p-5">
+          <div key={tall.label} className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-5">
             <p className="text-xs text-[var(--muted)] mb-1">{tall.label}</p>
             <p className="text-xl font-bold text-[var(--foreground)] tabular-nums">{tall.verdi}</p>
           </div>
         ))}
       </div>
 
-      <div className="bg-white rounded-xl border border-[var(--border)] p-6 mb-8">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 mb-8">
         <h2 className="font-semibold text-[var(--foreground)] mb-1">Eierandeler</h2>
         <p className="text-xs text-[var(--muted)] mb-5">
           Investert = innskudd på driftskontoen + utgifter eieren har betalt selv. Lån og andre innskudd uten eier gir ingen andel.
@@ -80,7 +80,7 @@ export default async function KapitalPage({ params }: { params: Promise<{ id: st
         )}
       </div>
 
-      <div className="bg-white rounded-xl border border-[var(--border)] p-6">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
         <h2 className="font-semibold text-[var(--foreground)] mb-5">Innbetalinger til driftskonto</h2>
         <KapitalPanel
           eiendomId={eiendomId}

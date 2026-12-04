@@ -14,7 +14,7 @@ type PostSkjema = { type: PostType; navn: string; belop: string; per: PostPeriod
 
 const UVENTET = "Noe gikk galt. Prøv igjen.";
 const inputKlasse =
-  "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-white";
+  "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-[var(--card)]";
 const labelKlasse = "block text-sm font-medium text-[var(--foreground)] mb-1";
 const knappKlasse =
   "px-4 py-2 bg-[var(--primary)] text-white rounded-md text-sm font-semibold hover:bg-[var(--primary-light)] transition-colors disabled:opacity-50";
@@ -133,7 +133,7 @@ export default function OkonomiPanel({
                       setPostSkjema({ type: post.type, navn: post.navn, belop: String(post.belop), per: post.per });
                       setPostFeil("");
                     }}
-                    className="text-[var(--primary)] hover:underline"
+                    className="text-[var(--primary-text)] hover:underline"
                   >
                     Endre
                   </button>
@@ -143,7 +143,7 @@ export default function OkonomiPanel({
                     onClick={() => {
                       if (window.confirm(`Slette «${post.navn}»?`)) void kjor(() => slettPostAction(eiendomId, post.id), setPostFeil, () => setPostId(null));
                     }}
-                    className="text-red-600 hover:text-red-700 disabled:opacity-50"
+                    className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50"
                   >
                     Slett
                   </button>
@@ -158,7 +158,7 @@ export default function OkonomiPanel({
 
   return (
     <div className="space-y-8">
-      <section className="bg-white rounded-xl border border-[var(--border)] p-6 space-y-5">
+      <section className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 space-y-5">
         <h2 className="font-semibold text-[var(--foreground)]">Lån</h2>
         {laan.length === 0 ? (
           <p className="text-sm text-[var(--muted)]">Ingen lån lagt inn på denne boligen.</p>
@@ -202,7 +202,7 @@ export default function OkonomiPanel({
                           });
                           setLaanFeil("");
                         }}
-                        className="text-[var(--primary)] hover:underline mr-3"
+                        className="text-[var(--primary-text)] hover:underline mr-3"
                       >
                         Endre
                       </button>
@@ -212,7 +212,7 @@ export default function OkonomiPanel({
                         onClick={() => {
                           if (window.confirm(`Slette lånet «${l.navn}»?`)) void kjor(() => slettLaanAction(eiendomId, l.id), setLaanFeil, () => setLaanId(null));
                         }}
-                        className="text-red-600 hover:text-red-700 disabled:opacity-50"
+                        className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50"
                       >
                         Slett
                       </button>
@@ -260,7 +260,7 @@ export default function OkonomiPanel({
               <input id="laan-gebyr" inputMode="numeric" value={laanSkjema.termingebyr} onChange={(e) => setLaanSkjema({ ...laanSkjema, termingebyr: e.target.value })} className={inputKlasse} placeholder="0" />
             </div>
           </div>
-          {laanFeil && <p role="alert" className="text-red-600 text-sm">{laanFeil}</p>}
+          {laanFeil && <p role="alert" className="text-red-600 dark:text-red-400 text-sm">{laanFeil}</p>}
           <div>
             <button type="submit" disabled={laster} className={knappKlasse}>
               {laster ? "Lagrer..." : laanId != null ? "Lagre endringer" : "Legg til lån"}
@@ -274,7 +274,7 @@ export default function OkonomiPanel({
         </form>
       </section>
 
-      <section className="bg-white rounded-xl border border-[var(--border)] p-6 space-y-5">
+      <section className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 space-y-5">
         <h2 className="font-semibold text-[var(--foreground)]">Faste inntekter og kostnader</h2>
         <div className="grid md:grid-cols-2 gap-8">
           <Postliste tittel="Inntekter" rader={inntekter} tom="Ingen inntekter lagt inn, f.eks. leie." />
@@ -307,7 +307,7 @@ export default function OkonomiPanel({
               </select>
             </div>
           </div>
-          {postFeil && <p role="alert" className="text-red-600 text-sm">{postFeil}</p>}
+          {postFeil && <p role="alert" className="text-red-600 dark:text-red-400 text-sm">{postFeil}</p>}
           <div>
             <button type="submit" disabled={laster} className={knappKlasse}>
               {laster ? "Lagrer..." : postId != null ? "Lagre endringer" : "Legg til"}

@@ -54,7 +54,7 @@ export default function EiendomFaner({
             aria-current={fane.id === aktiv ? "page" : undefined}
             className={`px-3 py-2 text-sm whitespace-nowrap border-b-2 transition-colors ${
               fane.id === aktiv
-                ? "border-[var(--primary)] text-[var(--primary)] font-semibold"
+                ? "border-[var(--primary-text)] text-[var(--primary-text)] font-semibold"
                 : "border-transparent text-[var(--muted)] hover:text-[var(--foreground)]"
             }`}
           >

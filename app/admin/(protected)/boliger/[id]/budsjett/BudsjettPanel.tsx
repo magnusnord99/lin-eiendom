@@ -13,7 +13,7 @@ import {
 } from "./actions";
 
 const inputKlasse =
-  "w-full px-2 py-1.5 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-white";
+  "w-full px-2 py-1.5 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-[var(--card)]";
 const antallFormat = new Intl.NumberFormat("nb-NO", { maximumFractionDigits: 2 });
 
 type PostUtkast = { kategori: string; beskrivelse: string; pris: string; antall: string };
@@ -137,7 +137,7 @@ function DelprosjektKort({ eiendomId, delprosjekt }: { eiendomId: number; delpro
   }
 
   return (
-    <section className="bg-white rounded-xl border border-[var(--border)] p-6">
+    <section className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
       {redigerHode ? (
         <form onSubmit={lagreHode} className="grid grid-cols-1 md:grid-cols-[2fr_1fr_1fr_auto] gap-3 items-end mb-5">
           <label className="text-xs text-[var(--muted)]">
@@ -175,7 +175,7 @@ function DelprosjektKort({ eiendomId, delprosjekt }: { eiendomId: number; delpro
               {delprosjektStatusLabel(delprosjekt.status)}
               {delprosjekt.timer > 0 && ` · ${antallFormat.format(delprosjekt.timer)} timer`}
               {" · "}
-              <button type="button" onClick={() => setRedigerHode(true)} className="text-[var(--primary)] hover:underline">Endre</button>
+              <button type="button" onClick={() => setRedigerHode(true)} className="text-[var(--primary-text)] hover:underline">Endre</button>
             </p>
           </div>
           <div className="text-right">
@@ -184,7 +184,7 @@ function DelprosjektKort({ eiendomId, delprosjekt }: { eiendomId: number; delpro
               <span className="text-[var(--muted)]"> brukt av {delprosjekt.budsjett != null ? formatHeleKr(delprosjekt.budsjett) : "–"}</span>
             </p>
             {rest != null && (
-              <p className={`text-xs ${rest < 0 ? "text-red-600 font-medium" : "text-[var(--muted)]"}`}>
+              <p className={`text-xs ${rest < 0 ? "text-red-600 dark:text-red-400 font-medium" : "text-[var(--muted)]"}`}>
                 {rest < 0 ? `${formatHeleKr(-rest)} over budsjett` : `${formatHeleKr(rest)} igjen`}
               </p>
             )}
@@ -214,7 +214,7 @@ function DelprosjektKort({ eiendomId, delprosjekt }: { eiendomId: number; delpro
                     {kategori.poster.length === 0 && <span className="text-xs font-normal text-[var(--muted)]"> (ikke budsjettert)</span>}
                   </td>
                   <td className="py-2 pr-3 text-right tabular-nums font-medium">{kategori.poster.length > 0 ? formatHeleKr(kategori.budsjett) : "–"}</td>
-                  <td className={`py-2 pr-3 text-right tabular-nums font-medium ${kategori.faktisk > kategori.budsjett && kategori.poster.length > 0 ? "text-red-600" : ""}`}>
+                  <td className={`py-2 pr-3 text-right tabular-nums font-medium ${kategori.faktisk > kategori.budsjett && kategori.poster.length > 0 ? "text-red-600 dark:text-red-400" : ""}`}>
                     {kategori.faktisk > 0 ? formatHeleKr(kategori.faktisk) : "–"}
                   </td>
                   <td />
@@ -252,11 +252,11 @@ function DelprosjektKort({ eiendomId, delprosjekt }: { eiendomId: number; delpro
                               antall: String(post.antall).replace(".", ","),
                             });
                           }}
-                          className="text-sm text-[var(--primary)] hover:underline mr-3"
+                          className="text-sm text-[var(--primary-text)] hover:underline mr-3"
                         >
                           Endre
                         </button>
-                        <button type="button" disabled={laster} onClick={() => slettPost(post.id)} className="text-sm text-red-600 hover:text-red-700 disabled:opacity-50">
+                        <button type="button" disabled={laster} onClick={() => slettPost(post.id)} className="text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50">
                           Slett
                         </button>
                       </td>
@@ -271,7 +271,7 @@ function DelprosjektKort({ eiendomId, delprosjekt }: { eiendomId: number; delpro
 
       <form onSubmit={leggTil} className="grid grid-cols-2 md:grid-cols-[1.2fr_2fr_1fr_0.8fr_auto] gap-2 items-center mt-4">
         <PostFelter utkast={nyPost} settUtkast={setNyPost} kategoriListeId={listeId} />
-        <button type="submit" disabled={laster} className="px-3 py-1.5 border border-[var(--primary)] text-[var(--primary)] rounded-md text-sm font-semibold hover:bg-[var(--surface)] disabled:opacity-50">
+        <button type="submit" disabled={laster} className="px-3 py-1.5 border border-[var(--primary-text)] text-[var(--primary-text)] rounded-md text-sm font-semibold hover:bg-[var(--surface)] disabled:opacity-50">
           Legg til post
         </button>
       </form>
@@ -281,7 +281,7 @@ function DelprosjektKort({ eiendomId, delprosjekt }: { eiendomId: number; delpro
         ))}
       </datalist>
 
-      {feil && <p className="text-red-600 text-sm mt-3">{feil}</p>}
+      {feil && <p className="text-red-600 dark:text-red-400 text-sm mt-3">{feil}</p>}
     </section>
   );
 }
@@ -289,7 +289,7 @@ function DelprosjektKort({ eiendomId, delprosjekt }: { eiendomId: number; delpro
 export default function BudsjettPanel({ eiendomId, delprosjekter }: { eiendomId: number; delprosjekter: BudsjettDelprosjekt[] }) {
   if (delprosjekter.length === 0) {
     return (
-      <div className="bg-white rounded-xl border border-[var(--border)] p-6">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
         <p className="text-sm text-[var(--muted)]">Ingen delprosjekter ennå. Opprett det første nedenfor, og legg så inn budsjettposter på det.</p>
       </div>
     );

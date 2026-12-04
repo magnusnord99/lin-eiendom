@@ -7,7 +7,7 @@ import { opprettNokkelAction, slettTilgangAction } from "./actions";
 type Tilgang = { id: number; type: string; navn: string; sistBrukt: string | null; opprettet: string };
 
 const inputKlasse =
-  "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-white";
+  "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-[var(--card)]";
 
 function formaterTid(iso: string): string {
   return new Intl.DateTimeFormat("nb-NO", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" }).format(new Date(iso));
@@ -28,7 +28,7 @@ function Kopierbar({ verdi, label }: { verdi: string; label: string }) {
             setKopiert(false);
           }
         }}
-        className="px-4 py-2 border border-[var(--primary)] text-[var(--primary)] rounded-md text-sm font-semibold whitespace-nowrap hover:bg-[var(--surface)]"
+        className="px-4 py-2 border border-[var(--primary-text)] text-[var(--primary-text)] rounded-md text-sm font-semibold whitespace-nowrap hover:bg-[var(--surface)]"
       >
         {kopiert ? "Kopiert" : "Kopier"}
       </button>
@@ -73,7 +73,7 @@ export default function ClaudePanel({ mcpUrl, tilganger }: { mcpUrl: string; til
 
   return (
     <div className="space-y-8">
-      <section className="bg-white rounded-xl border border-[var(--border)] p-6">
+      <section className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
         <h2 className="font-semibold text-[var(--foreground)] mb-1">1. Claude-appen (nett, mobil og desktop)</h2>
         <p className="text-sm text-[var(--muted)] mb-4">
           I Claude: Innstillinger → Koblinger → Legg til egendefinert kobling, og lim inn adressen under. Du blir sendt hit for å logge inn og godkjenne.
@@ -82,7 +82,7 @@ export default function ClaudePanel({ mcpUrl, tilganger }: { mcpUrl: string; til
         <Kopierbar verdi={mcpUrl} label="MCP-adresse" />
       </section>
 
-      <section className="bg-white rounded-xl border border-[var(--border)] p-6">
+      <section className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
         <h2 className="font-semibold text-[var(--foreground)] mb-1">2. Claude Code og andre verktøy</h2>
         <p className="text-sm text-[var(--muted)] mb-4">
           Lag en personlig nøkkel og bruk den som Bearer-token. Nøkkelen gir samme tilgang som innloggingen din, så behandle den som et passord.
@@ -99,7 +99,7 @@ export default function ClaudePanel({ mcpUrl, tilganger }: { mcpUrl: string; til
         </form>
 
         {nyNokkel && (
-          <div className="border border-[var(--primary)] rounded-lg p-4 space-y-3" role="status">
+          <div className="border border-[var(--primary-text)] rounded-lg p-4 space-y-3" role="status">
             <p className="text-sm text-[var(--foreground)]">
               <strong>Nøkkelen vises bare nå.</strong> Kopier den, eller kopier hele kommandoen for Claude Code:
             </p>
@@ -112,9 +112,9 @@ export default function ClaudePanel({ mcpUrl, tilganger }: { mcpUrl: string; til
         )}
       </section>
 
-      {feil && <p className="text-red-600 text-sm">{feil}</p>}
+      {feil && <p className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
 
-      <section className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+      <section className="bg-[var(--card)] rounded-xl border border-[var(--border)] overflow-hidden">
         <h2 className="font-semibold text-[var(--foreground)] px-6 pt-6 pb-4">Dine tilkoblinger</h2>
         {tilganger.length === 0 ? (
           <p className="text-sm text-[var(--muted)] px-6 pb-6">Ingen tilkoblinger ennå.</p>
@@ -135,7 +135,7 @@ export default function ClaudePanel({ mcpUrl, tilganger }: { mcpUrl: string; til
                   <td className="px-6 py-4 text-[var(--foreground)]">{tilgang.type === "oauth" ? "Claude-appen" : "Personlig nøkkel"}</td>
                   <td className="px-6 py-4 text-[var(--muted)]">{tilgang.sistBrukt ? formaterTid(tilgang.sistBrukt) : "Aldri"}</td>
                   <td className="px-6 py-4 text-right">
-                    <button type="button" onClick={() => slett(tilgang)} className="text-red-600 hover:text-red-700">
+                    <button type="button" onClick={() => slett(tilgang)} className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300">
                       Trekk tilbake
                     </button>
                   </td>

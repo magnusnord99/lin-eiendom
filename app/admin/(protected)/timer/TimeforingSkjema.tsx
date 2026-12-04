@@ -31,8 +31,8 @@ const stor = (tekst: string) => tekst.charAt(0).toUpperCase() + tekst.slice(1);
 function valgKlasse(valgt: boolean): string {
   return `px-4 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
     valgt
-      ? "bg-[var(--primary)] border-[var(--primary)] text-white"
-      : "bg-white border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]"
+      ? "bg-[var(--primary)] border-[var(--primary-text)] text-white"
+      : "bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary-text)]"
   }`;
 }
 
@@ -132,7 +132,7 @@ export default function TimeforingSkjema({
   return (
     <div className="space-y-6">
       {kvittering && (
-        <div role="status" className="flex items-center justify-between gap-3 bg-green-50 border border-green-200 text-green-900 rounded-xl px-4 py-3 text-sm">
+        <div role="status" className="flex items-center justify-between gap-3 bg-green-50 dark:bg-green-400/10 border border-green-200 dark:border-green-400/30 text-green-900 dark:text-green-200 rounded-xl px-4 py-3 text-sm">
           <span>✓ {kvittering.tekst}</span>
           <button type="button" onClick={() => void slett(kvittering.id)} disabled={slettendeId === kvittering.id} className="font-semibold underline shrink-0 disabled:opacity-50">
             Angre
@@ -147,7 +147,7 @@ export default function TimeforingSkjema({
           onClick={() =>
             void forTimer({ delprosjektId: sist.delprosjektId, navn: sist.delprosjektNavn, hus: sist.eiendomTittel }, sist.antallTimer, iDag, sist.beskrivelse ?? "")
           }
-          className="w-full text-left bg-white rounded-xl border border-[var(--border)] px-4 py-3 hover:border-[var(--primary)] transition-colors disabled:opacity-50"
+          className="w-full text-left bg-[var(--card)] rounded-xl border border-[var(--border)] px-4 py-3 hover:border-[var(--primary-text)] transition-colors disabled:opacity-50"
         >
           <span className="block text-xs text-[var(--muted)]">Samme som sist, i dag</span>
           <span className="block text-sm font-semibold text-[var(--foreground)]">
@@ -158,7 +158,7 @@ export default function TimeforingSkjema({
         </button>
       )}
 
-      <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-[var(--border)] p-5 space-y-6">
+      <form onSubmit={handleSubmit} className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-5 space-y-6">
         {eiendommer.length > 1 && (
           <fieldset>
             <legend className={overskrift}>Hus</legend>
@@ -261,7 +261,7 @@ export default function TimeforingSkjema({
           />
         </div>
 
-        {feil && <p role="alert" className="text-red-600 text-sm">{feil}</p>}
+        {feil && <p role="alert" className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
 
         <button
           type="submit"
@@ -278,7 +278,7 @@ export default function TimeforingSkjema({
         </button>
       </form>
 
-      <section className="bg-white rounded-xl border border-[var(--border)] p-5">
+      <section className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-5">
         <div className="flex items-baseline justify-between gap-3 mb-2">
           <h2 className="font-semibold text-[var(--foreground)]">Dine siste føringer</h2>
           <p className="text-sm text-[var(--muted)] tabular-nums">Denne uken: {timerFormat.format(grunnlag.timerDenneUken)} t</p>
@@ -299,7 +299,7 @@ export default function TimeforingSkjema({
                     {rad.beskrivelse ? ` – ${rad.beskrivelse}` : ""}
                   </p>
                 </div>
-                <button type="button" onClick={() => void slett(rad.id)} disabled={slettendeId === rad.id} className="text-sm text-red-600 hover:text-red-700 disabled:opacity-50 shrink-0">
+                <button type="button" onClick={() => void slett(rad.id)} disabled={slettendeId === rad.id} className="text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50 shrink-0">
                   {slettendeId === rad.id ? "Sletter..." : "Slett"}
                 </button>
               </li>

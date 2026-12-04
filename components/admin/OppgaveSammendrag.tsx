@@ -16,9 +16,9 @@ export default function OppgaveSammendrag({ oppgaver, iDag }: { oppgaver: Oppgav
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
       {tall.map((t) => (
-        <div key={t.label} className="bg-white rounded-xl border border-[var(--border)] p-5">
+        <div key={t.label} className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-5">
           <p className="text-xs text-[var(--muted)] mb-1">{t.label}</p>
-          <p className={`text-xl font-bold tabular-nums ${t.varsel ? "text-red-600" : "text-[var(--foreground)]"}`}>{t.verdi}</p>
+          <p className={`text-xl font-bold tabular-nums ${t.varsel ? "text-red-600 dark:text-red-400" : "text-[var(--foreground)]"}`}>{t.verdi}</p>
         </div>
       ))}
     </div>

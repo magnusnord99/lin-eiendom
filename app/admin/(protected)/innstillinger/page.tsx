@@ -13,7 +13,7 @@ export default async function InnstillingerPage() {
         <h1 className="text-2xl font-bold text-[var(--foreground)]">Innstillinger</h1>
       </div>
 
-      <div className="bg-white rounded-xl border border-[var(--border)] p-6">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
         <h2 className="font-semibold text-[var(--foreground)] mb-5">Fordelingsnøkkel for fortjeneste</h2>
         <p className="text-sm text-[var(--muted)] mb-5">
           Resten av fortjenesten fordeles likt mellom eierne.

@@ -19,7 +19,7 @@ export default async function AdminBoliger() {
         </Link>
       </div>
 
-      <div className="bg-white rounded-xl border border-[var(--border)] overflow-hidden">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] overflow-hidden">
         <table className="w-full text-sm">
           <thead className="bg-[var(--surface)] border-b border-[var(--border)]">
             <tr>
@@ -39,7 +39,7 @@ export default async function AdminBoliger() {
                 </td>
                 <td className="px-6 py-4">
                   <span className={`text-xs font-medium px-2 py-1 rounded-full ${
-                    bolig.type === "salg" ? "bg-blue-100 text-blue-700" : "bg-cyan-100 text-cyan-700"
+                    bolig.type === "salg" ? "bg-blue-100 dark:bg-blue-400/15 text-blue-700 dark:text-blue-300" : "bg-cyan-100 dark:bg-cyan-400/15 text-cyan-700 dark:text-cyan-300"
                   }`}>
                     {bolig.type === "salg" ? "Salg" : "Leie"}
                   </span>
@@ -51,7 +51,7 @@ export default async function AdminBoliger() {
                 </td>
                 <td className="px-6 py-4">
                   <span className={`text-xs font-medium px-2 py-1 rounded-full ${
-                    erOffentligSynlig(bolig.status) ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-600"
+                    erOffentligSynlig(bolig.status) ? "bg-green-100 dark:bg-green-400/15 text-green-700 dark:text-green-300" : "bg-[var(--surface)] text-[var(--muted)]"
                   }`}>
                     {statusLabel(bolig.status)}
                   </span>
@@ -59,13 +59,13 @@ export default async function AdminBoliger() {
                 <td className="px-6 py-4 text-right">
                   <Link
                     href={`/admin/boliger/${bolig.id}/oversikt`}
-                    className="text-[var(--primary)] hover:underline text-sm mr-4"
+                    className="text-[var(--primary-text)] hover:underline text-sm mr-4"
                   >
                     Oversikt
                   </Link>
                   <Link
                     href={`/admin/boliger/${bolig.id}`}
-                    className="text-[var(--primary)] hover:underline text-sm"
+                    className="text-[var(--primary-text)] hover:underline text-sm"
                   >
                     Rediger
                   </Link>
@@ -76,7 +76,7 @@ export default async function AdminBoliger() {
               <tr>
                 <td colSpan={5} className="px-6 py-12 text-center text-[var(--muted)]">
                   Ingen boliger ennå.{" "}
-                  <Link href="/admin/boliger/ny" className="text-[var(--primary)] hover:underline">
+                  <Link href="/admin/boliger/ny" className="text-[var(--primary-text)] hover:underline">
                     Legg til den første!
                   </Link>
                 </td>

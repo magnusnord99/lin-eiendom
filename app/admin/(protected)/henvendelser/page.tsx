@@ -15,7 +15,7 @@ export default async function HenvendelserPage() {
       </div>
 
       {henvendelser.length === 0 ? (
-        <div className="bg-white rounded-xl border border-[var(--border)] px-6 py-16 text-center text-[var(--muted)] text-sm">
+        <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] px-6 py-16 text-center text-[var(--muted)] text-sm">
           Ingen henvendelser ennå.
         </div>
       ) : (
@@ -23,7 +23,7 @@ export default async function HenvendelserPage() {
           {henvendelser.map((h) => (
             <div
               key={h.id}
-              className={`bg-white rounded-xl border p-6 ${
+              className={`bg-[var(--card)] rounded-xl border p-6 ${
                 !h.lest ? "border-[var(--secondary)] shadow-sm" : "border-[var(--border)]"
               }`}
             >
@@ -32,7 +32,7 @@ export default async function HenvendelserPage() {
                   <div className="flex items-center gap-2">
                     <p className="font-semibold text-[var(--foreground)]">{h.navn}</p>
                     {!h.lest && (
-                      <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-medium">Ny</span>
+                      <span className="text-xs bg-blue-100 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300 px-2 py-0.5 rounded-full font-medium">Ny</span>
                     )}
                   </div>
                   <p className="text-sm text-[var(--muted)] mt-0.5">
@@ -50,7 +50,7 @@ export default async function HenvendelserPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4 text-sm">
                 <div>
                   <p className="text-[var(--muted)] text-xs mb-0.5">E-post</p>
-                  <a href={`mailto:${h.epost}`} className="text-[var(--primary)] hover:underline">{h.epost}</a>
+                  <a href={`mailto:${h.epost}`} className="text-[var(--primary-text)] hover:underline">{h.epost}</a>
                 </div>
                 {h.telefon && (
                   <div>
