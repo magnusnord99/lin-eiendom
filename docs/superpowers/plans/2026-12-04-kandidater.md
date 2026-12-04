@@ -217,7 +217,7 @@ Flere tester:
 - `fellesgjeld øker investeringen men ikke egenkapitalbehovet`: `fellesgjeld: 300_000` gir `totalinvestering: 2_561_000` og `egenkapital: 561_000`.
 - `tap gir ingen skatt`: `verdiEtter: 2_000_000` gir `skatt: 0` og negativ `fortjeneste`.
 - `tomt grunnlag gir null og aldri NaN` (Review Focus 3): kjøpesum 0, omkostninger 0, ingen poster, leie 0, lån 0, byggetid 0 gir `bruttoYield`, `nettoYield`, begge `egenkapitalavkastning` og `verdiPerOppussingskrone` lik `null`, og ingen tallverdi i resultatet er `NaN` eller uendelig. Samme sjekk med lån lik kjøpesum + alt annet (egenkapital 0).
-- `stresstest`: `beregnStresstest(grunn).rente.baerekostnad` er `26_666.67` og `.rente.leie.kontantstromMnd` er `166.67`; `.oppussing.oppussing` er `228_000`; `.leie.leie.bruttoYield` er `7.2`.
+- `stresstest`: `beregnStresstest(grunn).rente.baerekostnad` er `26_666.66` og `.rente.leie.kontantstromMnd` er `166.67`; `.oppussing.oppussing` er `228_000`; `.leie.leie.bruttoYield` er `7.2`.
 
 - [ ] **Step 2: Kjør** `npx vitest run lib/kalkyle.test.ts`. Forventet: FAIL.
 - [ ] **Step 3: Implementer `beregnKalkyle` og `beregnStresstest`** etter reglene over.
