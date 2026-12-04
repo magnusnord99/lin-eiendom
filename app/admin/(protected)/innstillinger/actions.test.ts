@@ -5,11 +5,18 @@ vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
 import { getServerSession } from "next-auth";
 import { oppdaterInnstilling, INNSTILLING_FEIL } from "@/lib/innstilling";
-import { oppdaterInnstillingAction } from "./actions";
+import { oppdaterKalkyleStandard } from "@/lib/innstilling";
+import { lagrePakke, slettPakke, PAKKE_FEIL, type PakkeInput } from "@/lib/oppussingspakke";
+import { oppdaterInnstillingAction, lagreKalkyleStandardAction, lagrePakkeAction, slettPakkeAction } from "./actions";
 
 vi.mock("@/lib/innstilling", async () => {
   const faktisk = await vi.importActual<typeof import("@/lib/innstilling")>("@/lib/innstilling");
-  return { ...faktisk, oppdaterInnstilling: vi.fn() };
+  return { ...faktisk, oppdaterInnstilling: vi.fn(), oppdaterKalkyleStandard: vi.fn() };
+});
+
+vi.mock("@/lib/oppussingspakke", async () => {
+  const faktisk = await vi.importActual<typeof import("@/lib/oppussingspakke")>("@/lib/oppussingspakke");
+  return { ...faktisk, lagrePakke: vi.fn(), slettPakke: vi.fn() };
 });
 
 describe("oppdaterInnstillingAction", () => {
@@ -53,5 +60,50 @@ describe("oppdaterInnstillingAction", () => {
       expect(resultat.feilmelding).not.toBe("boom");
       expect(resultat.feilmelding).not.toBe(INNSTILLING_FEIL);
     }
+  });
+});
+
+const kalkyle = {
+  rente: 5.5, belaaningsgrad: 85, lopetidAar: 25, salgskostnadProsent: 2.5,
+  skattProsent: 22, ledighetProsent: 5, vedlikeholdProsent: 5, leiePerM2: 200,
+};
+const pakke: PakkeInput = { navn: "Tak", enhet: "m2", enhetspris: 1000, standardMengde: null, mengdeFraAreal: true, aktiv: true };
+
+describe("kalkyle- og pakkeactions", () => {
+  it("krever innlogging", async () => {
+    await expect(lagreKalkyleStandardAction(kalkyle)).rejects.toThrow(/ikke autorisert/i);
+    await expect(lagrePakkeAction(null, pakke)).rejects.toThrow(/ikke autorisert/i);
+    await expect(slettPakkeAction(1)).rejects.toThrow(/ikke autorisert/i);
+    expect(oppdaterKalkyleStandard).not.toHaveBeenCalled();
+    expect(lagrePakke).not.toHaveBeenCalled();
+    expect(slettPakke).not.toHaveBeenCalled();
+  });
+
+  it("lagrer kalkylestandard når innlogget", async () => {
+    vi.mocked(getServerSession).mockResolvedValueOnce({ user: { id: "1", role: "eier" } } as never);
+    expect(await lagreKalkyleStandardAction(kalkyle)).toEqual({ ok: true, data: null });
+    expect(oppdaterKalkyleStandard).toHaveBeenCalledWith(expect.anything(), kalkyle);
+  });
+
+  it("lagrer og sletter pakke når innlogget", async () => {
+    vi.mocked(getServerSession).mockResolvedValueOnce({ user: { id: "1", role: "eier" } } as never);
+    expect(await lagrePakkeAction(null, pakke)).toEqual({ ok: true, data: null });
+    expect(lagrePakke).toHaveBeenCalledWith(expect.anything(), null, pakke);
+
+    vi.mocked(getServerSession).mockResolvedValueOnce({ user: { id: "1", role: "eier" } } as never);
+    expect(await slettPakkeAction(3)).toEqual({ ok: true, data: null });
+    expect(slettPakke).toHaveBeenCalledWith(expect.anything(), 3);
+  });
+
+  it("avviser ugyldig pakke uten å skrive, og oversetter PAKKE_FEIL", async () => {
+    vi.mocked(getServerSession).mockResolvedValueOnce({ user: { id: "1", role: "eier" } } as never);
+    vi.mocked(lagrePakke).mockClear();
+    const ugyldig = await lagrePakkeAction(null, { ...pakke, navn: "" });
+    expect(ugyldig.ok).toBe(false);
+    expect(lagrePakke).not.toHaveBeenCalled();
+
+    vi.mocked(getServerSession).mockResolvedValueOnce({ user: { id: "1", role: "eier" } } as never);
+    vi.mocked(slettPakke).mockRejectedValueOnce(new Error(PAKKE_FEIL));
+    expect(await slettPakkeAction(99)).toEqual({ ok: false, feilmelding: PAKKE_FEIL });
   });
 });

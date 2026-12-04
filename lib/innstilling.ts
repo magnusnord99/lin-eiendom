@@ -49,3 +49,72 @@ export async function oppdaterInnstilling(
     create: { id: 1, ...felter },
   });
 }
+
+export type KalkyleStandard = {
+  rente: number;
+  belaaningsgrad: number;
+  lopetidAar: number;
+  salgskostnadProsent: number;
+  skattProsent: number;
+  ledighetProsent: number;
+  vedlikeholdProsent: number;
+  leiePerM2: number;
+};
+
+export const KALKYLE_FEIL = "Ugyldige standardverdier.";
+
+export async function hentKalkyleStandard(prisma: PrismaClient): Promise<KalkyleStandard> {
+  const rad = await prisma.innstilling.upsert({
+    where: { id: 1 },
+    update: {},
+    create: { id: 1, arbeidstimerAndelProsent: 10, kapitalAndelProsent: 10 },
+  });
+
+  return {
+    rente: rad.kalkyleRente,
+    belaaningsgrad: rad.kalkyleBelaaningsgrad,
+    lopetidAar: rad.kalkyleLopetidAar,
+    salgskostnadProsent: rad.kalkyleSalgskostnadProsent,
+    skattProsent: rad.kalkyleSkattProsent,
+    ledighetProsent: rad.kalkyleLedighetProsent,
+    vedlikeholdProsent: rad.kalkyleVedlikeholdProsent,
+    leiePerM2: rad.kalkyleLeiePerM2,
+  };
+}
+
+function erProsent(v: number): boolean {
+  return Number.isFinite(v) && v >= 0 && v <= 100;
+}
+
+export async function oppdaterKalkyleStandard(prisma: PrismaClient, input: KalkyleStandard): Promise<void> {
+  if (
+    !erProsent(input.rente) ||
+    !erProsent(input.belaaningsgrad) ||
+    !erProsent(input.salgskostnadProsent) ||
+    !erProsent(input.skattProsent) ||
+    !erProsent(input.ledighetProsent) ||
+    !erProsent(input.vedlikeholdProsent) ||
+    !Number.isInteger(input.lopetidAar) || input.lopetidAar < 1 || input.lopetidAar > 50 ||
+    !Number.isInteger(input.leiePerM2) || input.leiePerM2 < 0
+  ) {
+    throw new Error(KALKYLE_FEIL);
+  }
+
+  // Navngitte felt, aldri spre input inn i Prisma-kallet.
+  const felter = {
+    kalkyleRente: input.rente,
+    kalkyleBelaaningsgrad: input.belaaningsgrad,
+    kalkyleLopetidAar: input.lopetidAar,
+    kalkyleSalgskostnadProsent: input.salgskostnadProsent,
+    kalkyleSkattProsent: input.skattProsent,
+    kalkyleLedighetProsent: input.ledighetProsent,
+    kalkyleVedlikeholdProsent: input.vedlikeholdProsent,
+    kalkyleLeiePerM2: input.leiePerM2,
+  };
+
+  await prisma.innstilling.upsert({
+    where: { id: 1 },
+    update: felter,
+    create: { id: 1, arbeidstimerAndelProsent: 10, kapitalAndelProsent: 10, ...felter },
+  });
+}
