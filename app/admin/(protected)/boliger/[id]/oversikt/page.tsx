@@ -13,7 +13,7 @@ const timerFormat = new Intl.NumberFormat("nb-NO", { maximumFractionDigits: 1 })
 
 function Nokkeltall({ label, verdi, hjelp }: { label: string; verdi: string; hjelp?: string }) {
   return (
-    <div className="bg-white rounded-xl border border-[var(--border)] p-5">
+    <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-5">
       <p className="text-xs text-[var(--muted)] mb-1">{label}</p>
       <p className="text-xl font-bold text-[var(--foreground)] tabular-nums">{verdi}</p>
       {hjelp && <p className="text-xs text-[var(--muted)] mt-1">{hjelp}</p>}
@@ -47,7 +47,7 @@ export default async function OversiktPage({ params }: { params: Promise<{ id: s
   return (
     <div>
       <EiendomFaner eiendomId={eiendomId} tittel={eiendom.tittel} aktiv="oversikt">
-        <span className="text-xs font-medium px-2 py-1 rounded-full bg-gray-100 text-gray-600">{statusLabel(eiendom.status)}</span>
+        <span className="text-xs font-medium px-2 py-1 rounded-full bg-[var(--surface)] text-[var(--muted)]">{statusLabel(eiendom.status)}</span>
       </EiendomFaner>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
@@ -97,7 +97,7 @@ export default async function OversiktPage({ params }: { params: Promise<{ id: s
         <Nokkeltall label="Investert av eierne" verdi={formatKr(o.totalInvestert)} hjelp="Innskudd + egne utlegg" />
       </div>
 
-      <div className="bg-white rounded-xl border border-[var(--border)] p-6 mb-8">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 mb-8">
         <h2 className="font-semibold text-[var(--foreground)] mb-1">Fremdrift mot plan</h2>
         <p className="text-xs text-[var(--muted)] mb-5">Akkumulert per 14 dager fra prosjektstart. Planen er budsjettet fordelt jevnt frem til planlagt ferdig-dato.</p>
         {o.burnup ? (
@@ -108,16 +108,16 @@ export default async function OversiktPage({ params }: { params: Promise<{ id: s
         ) : (
           <p className="text-sm text-[var(--muted)]">
             {o.burnupMangler}{" "}
-            <Link href={`/admin/boliger/${eiendomId}`} className="text-[var(--primary)] hover:underline">Gå til Detaljer</Link>
+            <Link href={`/admin/boliger/${eiendomId}`} className="text-[var(--primary-text)] hover:underline">Gå til Detaljer</Link>
           </p>
         )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <div className="bg-white rounded-xl border border-[var(--border)] p-6">
+        <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
           <div className="flex items-center justify-between mb-5">
             <h2 className="font-semibold text-[var(--foreground)]">Budsjettstatus per delprosjekt</h2>
-            <Link href={`/admin/boliger/${eiendomId}/budsjett`} className="text-[var(--primary)] text-sm hover:underline">Åpne budsjett</Link>
+            <Link href={`/admin/boliger/${eiendomId}/budsjett`} className="text-[var(--primary-text)] text-sm hover:underline">Åpne budsjett</Link>
           </div>
           {o.perDelprosjekt.length === 0 ? (
             <p className="text-sm text-[var(--muted)]">Ingen delprosjekter ennå.</p>
@@ -153,10 +153,10 @@ export default async function OversiktPage({ params }: { params: Promise<{ id: s
           )}
         </div>
 
-        <div className="bg-white rounded-xl border border-[var(--border)] p-6">
+        <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
           <div className="flex items-center justify-between mb-5">
             <h2 className="font-semibold text-[var(--foreground)]">Per eier</h2>
-            <Link href={`/admin/boliger/${eiendomId}/fortjeneste`} className="text-[var(--primary)] text-sm hover:underline">Se fortjenestefordeling</Link>
+            <Link href={`/admin/boliger/${eiendomId}/fortjeneste`} className="text-[var(--primary-text)] text-sm hover:underline">Se fortjenestefordeling</Link>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

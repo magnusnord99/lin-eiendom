@@ -16,7 +16,7 @@ export default function NyttDelprosjektSkjema({ eiendomId }: NyttDelprosjektSkje
   const [laster, setLaster] = useState(false);
   const [feil, setFeil] = useState("");
 
-  const inputKlasse = "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-white";
+  const inputKlasse = "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-[var(--card)]";
   const labelKlasse = "block text-sm font-medium text-[var(--foreground)] mb-1";
 
   async function handleSubmit(e: React.FormEvent) {
@@ -58,7 +58,7 @@ export default function NyttDelprosjektSkjema({ eiendomId }: NyttDelprosjektSkje
         </div>
       </div>
 
-      {feil && <p className="text-red-600 text-sm">{feil}</p>}
+      {feil && <p className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
 
       <button
         type="submit"

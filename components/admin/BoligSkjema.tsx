@@ -172,13 +172,13 @@ export default function BoligSkjema({ initial }: BoligSkjemaProps) {
     }
   }
 
-  const inputKlasse = "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-white";
+  const inputKlasse = "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-[var(--card)]";
   const labelKlasse = "block text-sm font-medium text-[var(--foreground)] mb-1";
 
   return (
     <form onSubmit={handleSubmit} className="space-y-8">
       {/* Grunninfo */}
-      <div className="bg-white rounded-xl border border-[var(--border)] p-6">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
         <h2 className="font-semibold text-[var(--foreground)] mb-5">Grunnleggende info</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div className="md:col-span-2">
@@ -208,7 +208,7 @@ export default function BoligSkjema({ initial }: BoligSkjemaProps) {
       </div>
 
       {/* Detaljer */}
-      <div className="bg-white rounded-xl border border-[var(--border)] p-6">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
         <h2 className="font-semibold text-[var(--foreground)] mb-5">Detaljer</h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           <div>
@@ -231,7 +231,7 @@ export default function BoligSkjema({ initial }: BoligSkjemaProps) {
       </div>
 
       {/* Økonomi (internt) */}
-      <div className="bg-white rounded-xl border border-[var(--border)] p-6">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
         <h2 className="font-semibold text-[var(--foreground)] mb-5">Økonomi (internt)</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div>
@@ -272,7 +272,7 @@ export default function BoligSkjema({ initial }: BoligSkjemaProps) {
       </div>
 
       {/* Bilder */}
-      <div className="bg-white rounded-xl border border-[var(--border)] p-6">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
         <h2 className="font-semibold text-[var(--foreground)] mb-5">Bilder</h2>
         <div className="grid grid-cols-3 md:grid-cols-5 gap-3 mb-4">
           {form.bilder.map((bilde, i) => (
@@ -287,7 +287,7 @@ export default function BoligSkjema({ initial }: BoligSkjemaProps) {
               </button>
             </div>
           ))}
-          <label className="aspect-square rounded-lg border-2 border-dashed border-[var(--border)] flex flex-col items-center justify-center cursor-pointer hover:border-[var(--primary)] hover:bg-[var(--surface)] transition-colors">
+          <label className="aspect-square rounded-lg border-2 border-dashed border-[var(--border)] flex flex-col items-center justify-center cursor-pointer hover:border-[var(--primary-text)] hover:bg-[var(--surface)] transition-colors">
             <input type="file" accept="image/*" multiple className="hidden" onChange={lastOppBilde} disabled={lasterBilde} />
             {lasterBilde ? (
               <Loader2 className="w-5 h-5 text-[var(--muted)] animate-spin" />
@@ -302,7 +302,7 @@ export default function BoligSkjema({ initial }: BoligSkjemaProps) {
       </div>
 
       {/* Kart */}
-      <div className="bg-white rounded-xl border border-[var(--border)] p-6">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
         <h2 className="font-semibold text-[var(--foreground)] mb-2">Koordinater (valgfritt)</h2>
         <p className="text-xs text-[var(--muted)] mb-5">Finn koordinater på maps.google.com eller openstreetmap.org</p>
         <div className="grid grid-cols-2 gap-5">
@@ -318,7 +318,7 @@ export default function BoligSkjema({ initial }: BoligSkjemaProps) {
       </div>
 
       {/* Status */}
-      <div className="bg-white rounded-xl border border-[var(--border)] p-6">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
         <label htmlFor="bolig-status" className={labelKlasse}>Status</label>
         <select id="bolig-status" value={form.status} onChange={(e) => oppdater("status", e.target.value)} className={inputKlasse}>
           {statuserFor(form.type).map((s) => (
@@ -330,7 +330,7 @@ export default function BoligSkjema({ initial }: BoligSkjemaProps) {
         <p className="text-xs text-[var(--muted)] mt-1">Kun «Til salgs» og «Klar for utleie» vises på den offentlige siden.</p>
       </div>
 
-      {feil && <p className="text-red-600 text-sm">{feil}</p>}
+      {feil && <p className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
 
       {/* Handlinger */}
       <div className="flex items-center justify-between">
@@ -339,8 +339,8 @@ export default function BoligSkjema({ initial }: BoligSkjemaProps) {
             <>
               {slettBekreft ? (
                 <div className="flex items-center gap-3">
-                  <span className="text-sm text-red-600">Er du sikker?</span>
-                  <button type="button" onClick={handleSlett} className="text-sm text-red-600 font-medium hover:underline">
+                  <span className="text-sm text-red-600 dark:text-red-400">Er du sikker?</span>
+                  <button type="button" onClick={handleSlett} className="text-sm text-red-600 dark:text-red-400 font-medium hover:underline">
                     Ja, slett
                   </button>
                   <button type="button" onClick={() => setSlettBekreft(false)} className="text-sm text-[var(--muted)] hover:underline">
@@ -348,7 +348,7 @@ export default function BoligSkjema({ initial }: BoligSkjemaProps) {
                   </button>
                 </div>
               ) : (
-                <button type="button" onClick={() => setSlettBekreft(true)} className="text-sm text-red-500 hover:text-red-700 transition-colors">
+                <button type="button" onClick={() => setSlettBekreft(true)} className="text-sm text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 transition-colors">
                   Slett bolig
                 </button>
               )}

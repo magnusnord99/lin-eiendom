@@ -125,8 +125,8 @@ export default function BurnupDiagram({
         >
           {ticks.map((t) => (
             <g key={t}>
-              <line x1={MARG.venstre} x2={B - MARG.hoyre} y1={y(t)} y2={y(t)} stroke="#E2E8F0" strokeWidth={1} />
-              <text x={MARG.venstre - 8} y={y(t) + 4} textAnchor="end" fontSize={11} fill="#718096">
+              <line x1={MARG.venstre} x2={B - MARG.hoyre} y1={y(t)} y2={y(t)} stroke="var(--border)" strokeWidth={1} />
+              <text x={MARG.venstre - 8} y={y(t) + 4} textAnchor="end" fontSize={11} fill="var(--muted)">
                 {formaterAkse(t)}
               </text>
             </g>
@@ -134,7 +134,7 @@ export default function BurnupDiagram({
           {punkter.map((p, i) =>
             i % etikettSteg === 0 || i === punkter.length - 1 ? (
               i !== punkter.length - 1 && punkter.length - 1 - i < etikettSteg * 0.75 ? null : (
-                <text key={p.dato} x={x(i)} y={H - 8} textAnchor="middle" fontSize={11} fill="#718096">
+                <text key={p.dato} x={x(i)} y={H - 8} textAnchor="middle" fontSize={11} fill="var(--muted)">
                   {kortDato(p.dato)}
                 </text>
               )
@@ -143,7 +143,7 @@ export default function BurnupDiagram({
           <path d={planSti} fill="none" stroke={FARGE_PLANLAGT} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
           <path d={faktiskSti} fill="none" stroke={FARGE_FAKTISK} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
 
-          <text x={B - MARG.hoyre + 8} y={planEtikettY + 4} fontSize={11} fill="#2D2D2D">
+          <text x={B - MARG.hoyre + 8} y={planEtikettY + 4} fontSize={11} fill="var(--foreground)">
             {formaterAkse(sistePlan.planlagt)}
           </text>
           {sisteF && (
@@ -154,7 +154,7 @@ export default function BurnupDiagram({
                 y={faktiskEtikettY + 4}
                 fontSize={11}
                 fontWeight={600}
-                fill="#2D2D2D"
+                fill="var(--foreground)"
               >
                 {formaterAkse(sisteF.faktisk ?? 0)}
               </text>
@@ -163,7 +163,7 @@ export default function BurnupDiagram({
 
           {valgt && aktiv != null && (
             <g pointerEvents="none">
-              <line x1={x(aktiv)} x2={x(aktiv)} y1={MARG.topp} y2={H - MARG.bunn} stroke="#718096" strokeWidth={1} />
+              <line x1={x(aktiv)} x2={x(aktiv)} y1={MARG.topp} y2={H - MARG.bunn} stroke="var(--muted)" strokeWidth={1} />
               <circle cx={x(aktiv)} cy={y(valgt.planlagt)} r={4} fill={FARGE_PLANLAGT} stroke="#fff" strokeWidth={2} />
               {valgt.faktisk != null && (
                 <circle cx={x(aktiv)} cy={y(valgt.faktisk)} r={4} fill={FARGE_FAKTISK} stroke="#fff" strokeWidth={2} />
@@ -173,7 +173,7 @@ export default function BurnupDiagram({
         </svg>
         {valgt && aktiv != null && (
           <div
-            className="absolute top-1 pointer-events-none bg-white border border-[var(--border)] rounded-md shadow-sm px-3 py-2 text-xs"
+            className="absolute top-1 pointer-events-none bg-[var(--card)] border border-[var(--border)] rounded-md shadow-sm px-3 py-2 text-xs"
             style={
               x(aktiv) > B / 2
                 ? { right: `${100 - (x(aktiv) / B) * 100 + 2}%` }
@@ -193,7 +193,7 @@ export default function BurnupDiagram({
         )}
       </div>
       <details className="mt-2">
-        <summary className="text-xs text-[var(--primary)] cursor-pointer hover:underline">Vis som tabell</summary>
+        <summary className="text-xs text-[var(--primary-text)] cursor-pointer hover:underline">Vis som tabell</summary>
         <div className="overflow-x-auto mt-2 max-h-64 overflow-y-auto">
           <table className="w-full text-xs">
             <thead>

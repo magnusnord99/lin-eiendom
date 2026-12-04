@@ -62,7 +62,7 @@ export default async function AdminDashboard() {
           </Link>
           <Link
             href="/admin/boliger/ny"
-            className="border border-[var(--border)] bg-white text-[var(--foreground)] px-4 py-2 rounded-md text-sm font-medium hover:bg-[var(--surface)] transition-colors"
+            className="border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] px-4 py-2 rounded-md text-sm font-medium hover:bg-[var(--surface)] transition-colors"
           >
             + Ny bolig
           </Link>
@@ -73,13 +73,13 @@ export default async function AdminDashboard() {
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-10">
         {[
           { label: "Totalt boliger", verdi: totalt, farge: "text-[var(--foreground)]" },
-          { label: "Til salgs", verdi: salg, farge: "text-[var(--primary)]" },
+          { label: "Til salgs", verdi: salg, farge: "text-[var(--primary-text)]" },
           { label: "Til leie", verdi: leie, farge: "text-[var(--secondary)]" },
-          { label: "Synlig offentlig", verdi: synligOffentlig, farge: "text-green-600" },
+          { label: "Synlig offentlig", verdi: synligOffentlig, farge: "text-green-600 dark:text-green-400" },
           { label: "Totalt investert", verdi: `${nok.format(totalInvestert)} kr`, farge: "text-[var(--foreground)]" },
           { label: "Utgifter denne måneden", verdi: `${nok.format(totalUtgifterDenneManeden)} kr`, farge: "text-[var(--foreground)]" },
         ].map((stat) => (
-          <div key={stat.label} className="bg-white rounded-xl border border-[var(--border)] p-6">
+          <div key={stat.label} className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
             <p className="text-[var(--muted)] text-sm mb-1">{stat.label}</p>
             <p className={`text-3xl font-bold ${stat.farge}`}>{stat.verdi}</p>
           </div>
@@ -87,10 +87,10 @@ export default async function AdminDashboard() {
       </div>
 
       {/* Siste boliger */}
-      <div className="bg-white rounded-xl border border-[var(--border)]">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)]">
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border)]">
           <h2 className="font-semibold text-[var(--foreground)]">Siste boliger</h2>
-          <Link href="/admin/boliger" className="text-[var(--primary)] text-sm hover:underline">
+          <Link href="/admin/boliger" className="text-[var(--primary-text)] text-sm hover:underline">
             Se alle
           </Link>
         </div>
@@ -104,19 +104,19 @@ export default async function AdminDashboard() {
               <div className="flex items-center gap-3">
                 <span className={`text-xs font-medium px-2 py-1 rounded-full ${
                   bolig.type === "salg"
-                    ? "bg-blue-100 text-blue-700"
-                    : "bg-cyan-100 text-cyan-700"
+                    ? "bg-blue-100 dark:bg-blue-400/15 text-blue-700 dark:text-blue-300"
+                    : "bg-cyan-100 dark:bg-cyan-400/15 text-cyan-700 dark:text-cyan-300"
                 }`}>
                   {bolig.type === "salg" ? "Salg" : "Leie"}
                 </span>
                 <span className={`text-xs font-medium px-2 py-1 rounded-full ${
-                  erOffentligSynlig(bolig.status) ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-600"
+                  erOffentligSynlig(bolig.status) ? "bg-green-100 dark:bg-green-400/15 text-green-700 dark:text-green-300" : "bg-[var(--surface)] text-[var(--muted)]"
                 }`}>
                   {statusLabel(bolig.status)}
                 </span>
                 <Link
                   href={`/admin/boliger/${bolig.id}`}
-                  className="text-[var(--primary)] text-xs hover:underline"
+                  className="text-[var(--primary-text)] text-xs hover:underline"
                 >
                   Rediger
                 </Link>
@@ -126,7 +126,7 @@ export default async function AdminDashboard() {
           {sisteeBoliger.length === 0 && (
             <div className="px-6 py-10 text-center text-[var(--muted)] text-sm">
               Ingen boliger ennå.{" "}
-              <Link href="/admin/boliger/ny" className="text-[var(--primary)] hover:underline">
+              <Link href="/admin/boliger/ny" className="text-[var(--primary-text)] hover:underline">
                 Opprett den første!
               </Link>
             </div>
@@ -135,7 +135,7 @@ export default async function AdminDashboard() {
       </div>
 
       {/* Budsjett og utgifter per eiendom */}
-      <div className="bg-white rounded-xl border border-[var(--border)] mt-8">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] mt-8">
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border)]">
           <h2 className="font-semibold text-[var(--foreground)]">Budsjett og utgifter per eiendom</h2>
           <div className="flex gap-6 text-xs text-[var(--muted)]">
@@ -172,7 +172,7 @@ export default async function AdminDashboard() {
           {eiendomOversikt.length === 0 && (
             <div className="px-6 py-10 text-center text-[var(--muted)] text-sm">
               Ingen boliger ennå.{" "}
-              <Link href="/admin/boliger/ny" className="text-[var(--primary)] hover:underline">
+              <Link href="/admin/boliger/ny" className="text-[var(--primary-text)] hover:underline">
                 Opprett den første!
               </Link>
             </div>
@@ -181,10 +181,10 @@ export default async function AdminDashboard() {
       </div>
 
       {/* Kommende arbeidshendelser */}
-      <div className="bg-white rounded-xl border border-[var(--border)] mt-8">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] mt-8">
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border)]">
           <h2 className="font-semibold text-[var(--foreground)]">Kommende arbeidshendelser</h2>
-          <Link href="/admin/kalender" className="text-[var(--primary)] text-sm hover:underline">
+          <Link href="/admin/kalender" className="text-[var(--primary-text)] text-sm hover:underline">
             Se kalenderen
           </Link>
         </div>
@@ -195,7 +195,7 @@ export default async function AdminDashboard() {
                 <p className="font-medium text-sm text-[var(--foreground)]">{hendelse.tittel}</p>
                 <Link
                   href={`/admin/boliger/${hendelse.eiendomId}`}
-                  className="text-xs text-[var(--primary)] hover:underline"
+                  className="text-xs text-[var(--primary-text)] hover:underline"
                 >
                   {hendelse.eiendomTittel}
                 </Link>
@@ -206,7 +206,7 @@ export default async function AdminDashboard() {
           {kommendeArbeidshendelser.length === 0 && (
             <div className="px-6 py-10 text-center text-[var(--muted)] text-sm">
               Ingen kommende arbeidshendelser.{" "}
-              <Link href="/admin/kalender" className="text-[var(--primary)] hover:underline">
+              <Link href="/admin/kalender" className="text-[var(--primary-text)] hover:underline">
                 Se kalenderen!
               </Link>
             </div>

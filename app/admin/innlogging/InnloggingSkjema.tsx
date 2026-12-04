@@ -59,7 +59,7 @@ export default function InnloggingSkjema() {
           placeholder="••••••••"
         />
       </div>
-      {feil && <p className="text-red-600 text-sm">{feil}</p>}
+      {feil && <p className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
       <button
         type="submit"
         disabled={laster}

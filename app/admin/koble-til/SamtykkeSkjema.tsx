@@ -30,7 +30,7 @@ export default function SamtykkeSkjema({ params }: { params: Record<string, stri
           {laster ? "Kobler til..." : "Tillat"}
         </button>
       </div>
-      {feil && <p className="text-red-600 text-sm mt-3">{feil}</p>}
+      {feil && <p className="text-red-600 dark:text-red-400 text-sm mt-3">{feil}</p>}
     </div>
   );
 }

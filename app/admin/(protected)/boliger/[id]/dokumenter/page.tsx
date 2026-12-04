@@ -45,7 +45,7 @@ export default async function DokumenterPage({ params }: { params: Promise<{ id:
     <div>
       <EiendomFaner eiendomId={eiendomId} tittel={eiendom.tittel} aktiv="dokumenter" />
 
-      <div className="bg-white rounded-xl border border-[var(--border)] p-6">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
         <h2 className="font-semibold text-[var(--foreground)] mb-5">Dokumenter</h2>
         <DokumentPanel
           eiendomId={eiendomId}

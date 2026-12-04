@@ -5,7 +5,8 @@
       "name": "lin-eiendom",
       "runtimeExecutable": "/bin/bash",
       "runtimeArgs": ["/Users/magnusnordmo/LIN_eiendom/start-dev.sh"],
-      "port": 3000
+      "port": 3000,
+      "autoPort": true
     }
   ]
 }

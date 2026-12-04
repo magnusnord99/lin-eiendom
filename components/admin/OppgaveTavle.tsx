@@ -42,8 +42,8 @@ const ALLE = "alle";
 const INGEN = "ingen";
 const UVENTET = "Noe gikk galt. Prøv igjen.";
 const inputKlasse =
-  "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-white";
-const filterKlasse = "px-3 py-2 border border-[var(--border)] rounded-md text-sm bg-white disabled:opacity-50";
+  "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-[var(--card)]";
+const filterKlasse = "px-3 py-2 border border-[var(--border)] rounded-md text-sm bg-[var(--card)] disabled:opacity-50";
 const labelKlasse = "block text-sm font-medium text-[var(--foreground)] mb-1";
 const timerFormat = new Intl.NumberFormat("nb-NO", { maximumFractionDigits: 1 });
 
@@ -55,9 +55,9 @@ const KOLONNE_FARGE: Record<OppgaveStatus, string> = {
 
 // Kortene farges etter kolonnen de ligger i: grå, blå og grønn.
 const KORT_FARGE: Record<OppgaveStatus, string> = {
-  apen: "bg-slate-50 border-slate-200 border-l-slate-400",
-  pagar: "bg-blue-50 border-blue-200 border-l-blue-500",
-  ferdig: "bg-green-50 border-green-200 border-l-green-600",
+  apen: "bg-slate-50 dark:bg-slate-400/10 border-slate-200 dark:border-slate-600 border-l-slate-400",
+  pagar: "bg-blue-50 dark:bg-blue-400/10 border-blue-200 dark:border-blue-400/30 border-l-blue-500",
+  ferdig: "bg-green-50 dark:bg-green-400/10 border-green-200 dark:border-green-400/30 border-l-green-600",
 };
 
 function formaterDato(iso: string): string {
@@ -95,7 +95,7 @@ function Fremdriftslinje({ oppgaver, className = "" }: { oppgaver: OppgaveKort[]
       aria-valuemax={100}
       aria-valuenow={f.prosent}
       aria-label={`${f.ferdig} av ${f.totalt} oppgaver ferdig`}
-      className={`flex h-2 rounded-full overflow-hidden bg-gray-200 ${className}`}
+      className={`flex h-2 rounded-full overflow-hidden bg-gray-200 dark:bg-white/10 ${className}`}
     >
       <div className="bg-green-600" style={{ width: andel(f.ferdig) }} />
       <div className="bg-blue-400" style={{ width: andel(f.pagar) }} />
@@ -317,7 +317,7 @@ export default function OppgaveTavle({
         {visProsjekt && oppgave.delprosjektNavn && <span>{oppgave.delprosjektNavn}</span>}
         {oppgave.start && <span>Start {formaterDato(oppgave.start)}</span>}
         {oppgave.frist && (
-          <span className={forfalt ? "text-red-600 font-semibold" : ""}>
+          <span className={forfalt ? "text-red-600 dark:text-red-400 font-semibold" : ""}>
             {forfalt ? "Forfalt" : "Ferdig innen"} {formaterDato(oppgave.frist)}
           </span>
         )}
@@ -334,7 +334,7 @@ export default function OppgaveTavle({
         aria-label={`Status for «${oppgave.tittel}»`}
         value={oppgave.status}
         onChange={(e) => byttStatus(oppgave, e.target.value as OppgaveStatus)}
-        className="px-2 py-1 border border-[var(--border)] rounded-md text-xs bg-white"
+        className="px-2 py-1 border border-[var(--border)] rounded-md text-xs bg-[var(--card)]"
       >
         {OPPGAVE_STATUSER.map((s) => (
           <option key={s} value={s}>{OPPGAVE_STATUS_LABELS[s]}</option>
@@ -368,7 +368,7 @@ export default function OppgaveTavle({
                 if (oppgave) byttStatus(oppgave, status);
               }}
               className={`rounded-xl border p-3 min-h-40 transition-colors ${
-                overKolonne === status ? "border-[var(--primary)] bg-[var(--surface)]" : "border-[var(--border)] bg-gray-100/70"
+                overKolonne === status ? "border-[var(--primary-text)] bg-[var(--surface)]" : "border-[var(--border)] bg-gray-100/70 dark:bg-white/5"
               }`}
             >
               <div className="flex items-center justify-between px-1 mb-3">
@@ -381,7 +381,7 @@ export default function OppgaveTavle({
                   type="button"
                   onClick={() => nyOppgave(status)}
                   aria-label={`Ny oppgave i «${OPPGAVE_STATUS_LABELS[status]}»`}
-                  className="w-7 h-7 rounded-md text-[var(--muted)] hover:bg-white hover:text-[var(--foreground)]"
+                  className="w-7 h-7 rounded-md text-[var(--muted)] hover:bg-[var(--card)] hover:text-[var(--foreground)]"
                 >
                   +
                 </button>
@@ -407,7 +407,7 @@ export default function OppgaveTavle({
                     <button
                       type="button"
                       onClick={() => startRedigering(oppgave)}
-                      className={`block w-full text-left text-sm font-medium hover:text-[var(--primary)] ${
+                      className={`block w-full text-left text-sm font-medium hover:text-[var(--primary-text)] ${
                         status === "ferdig" ? "text-[var(--muted)] line-through" : "text-[var(--foreground)]"
                       }`}
                     >
@@ -438,7 +438,7 @@ export default function OppgaveTavle({
           const f = tellFremdrift(gruppe.oppgaver);
           const rader = gruppe.oppgaver.filter((o) => visFerdige || o.status !== "ferdig");
           return (
-            <section key={gruppe.nokkel} className="bg-white rounded-xl border border-[var(--border)]">
+            <section key={gruppe.nokkel} className="bg-[var(--card)] rounded-xl border border-[var(--border)]">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 border-b border-[var(--border)]">
                 <h2 className="font-semibold text-[var(--foreground)]">{gruppe.navn}</h2>
                 <span className="text-sm text-[var(--muted)] tabular-nums">
@@ -465,7 +465,7 @@ export default function OppgaveTavle({
                           <button
                             type="button"
                             onClick={() => startRedigering(oppgave)}
-                            className={`text-left text-sm font-medium hover:text-[var(--primary)] ${
+                            className={`text-left text-sm font-medium hover:text-[var(--primary-text)] ${
                               ferdig ? "text-[var(--muted)] line-through" : "text-[var(--foreground)]"
                             }`}
                           >
@@ -486,7 +486,7 @@ export default function OppgaveTavle({
           );
         })}
         {listeGrupper.length === 0 && (
-          <p className="bg-white rounded-xl border border-[var(--border)] px-5 py-4 text-sm text-[var(--muted)]">Ingen oppgaver i dette utvalget.</p>
+          <p className="bg-[var(--card)] rounded-xl border border-[var(--border)] px-5 py-4 text-sm text-[var(--muted)]">Ingen oppgaver i dette utvalget.</p>
         )}
       </div>
     );
@@ -523,8 +523,8 @@ export default function OppgaveTavle({
                   type="button"
                   aria-pressed={valgtEiendom ? valgt : undefined}
                   onClick={() => (valgtEiendom ? velg({ prosjekt: valgt ? ALLE : gruppe.nokkel }) : velg({ hus: gruppe.nokkel }))}
-                  className={`text-left bg-white rounded-xl border p-4 transition-colors hover:border-[var(--primary)] ${
-                    valgt ? "border-[var(--primary)] ring-1 ring-[var(--primary)]" : "border-[var(--border)]"
+                  className={`text-left bg-[var(--card)] rounded-xl border p-4 transition-colors hover:border-[var(--primary-text)] ${
+                    valgt ? "border-[var(--primary-text)] ring-1 ring-[var(--primary)]" : "border-[var(--border)]"
                   }`}
                 >
                   <div className="flex items-baseline justify-between gap-2 mb-2">
@@ -534,7 +534,7 @@ export default function OppgaveTavle({
                   <Fremdriftslinje oppgaver={gruppe.oppgaver} />
                   <p className="text-xs text-[var(--muted)] mt-2 tabular-nums">
                     {f.ferdig} av {f.totalt} ferdig · {f.pagar} pågår
-                    {forfalt > 0 && <span className="text-red-600 font-semibold"> · {forfalt} forfalt</span>}
+                    {forfalt > 0 && <span className="text-red-600 dark:text-red-400 font-semibold"> · {forfalt} forfalt</span>}
                   </p>
                 </button>
               );
@@ -575,7 +575,7 @@ export default function OppgaveTavle({
         </select>
 
         <div className="ml-auto flex items-center gap-3">
-          <div role="group" aria-label="Visning" className="inline-flex rounded-md border border-[var(--border)] bg-white p-0.5">
+          <div role="group" aria-label="Visning" className="inline-flex rounded-md border border-[var(--border)] bg-[var(--card)] p-0.5">
             {(["tavle", "liste"] as const).map((v) => (
               <button
                 key={v}
@@ -601,7 +601,7 @@ export default function OppgaveTavle({
         </div>
       </div>
 
-      {listeFeil && <p role="alert" className="text-red-600 text-sm">{listeFeil}</p>}
+      {listeFeil && <p role="alert" className="text-red-600 dark:text-red-400 text-sm">{listeFeil}</p>}
 
       {visning === "tavle" ? Tavle() : Liste()}
 
@@ -620,7 +620,7 @@ export default function OppgaveTavle({
             onKeyDown={(e) => {
               if (e.key === "Escape") lukkSkjema();
             }}
-            className="bg-white rounded-xl shadow-xl w-full max-w-2xl p-6 space-y-4"
+            className="bg-[var(--card)] rounded-xl shadow-xl w-full max-w-2xl p-6 space-y-4"
           >
             <h2 id="oppgave-skjema-tittel" className="font-semibold text-lg text-[var(--foreground)]">
               {redigerId != null ? "Endre oppgave" : "Ny oppgave"}
@@ -697,7 +697,7 @@ export default function OppgaveTavle({
                       <label
                         key={bruker.id}
                         className={`px-3 py-1.5 rounded-full border text-sm cursor-pointer select-none ${
-                          valgt ? "bg-[var(--primary)] border-[var(--primary)] text-white" : "border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface)]"
+                          valgt ? "bg-[var(--primary)] border-[var(--primary-text)] text-white" : "border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface)]"
                         }`}
                       >
                         <input
@@ -731,7 +731,7 @@ export default function OppgaveTavle({
               </div>
             </div>
 
-            {feil && <p role="alert" className="text-red-600 text-sm">{feil}</p>}
+            {feil && <p role="alert" className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <button type="submit" disabled={laster} className="px-4 py-2 bg-[var(--primary)] text-white rounded-md text-sm font-semibold hover:bg-[var(--primary-light)] transition-colors disabled:opacity-50">
@@ -753,7 +753,7 @@ export default function OppgaveTavle({
                 Avbryt
               </button>
               {redigert && (
-                <button type="button" disabled={laster} onClick={() => void slett(redigert)} className="ml-auto text-sm text-red-600 hover:text-red-700 disabled:opacity-50">
+                <button type="button" disabled={laster} onClick={() => void slett(redigert)} className="ml-auto text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50">
                   Slett oppgave
                 </button>
               )}

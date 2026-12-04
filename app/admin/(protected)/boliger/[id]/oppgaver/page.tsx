@@ -40,7 +40,7 @@ export default async function OppgaverPage({
   return (
     <div>
       <EiendomFaner eiendomId={eiendomId} tittel={eiendom.tittel} aktiv="oppgaver">
-        <Link href="/admin/oppgaver" className="text-sm text-[var(--primary)] hover:underline">
+        <Link href="/admin/oppgaver" className="text-sm text-[var(--primary-text)] hover:underline">
           Oppgaver for alle hus →
         </Link>
       </EiendomFaner>

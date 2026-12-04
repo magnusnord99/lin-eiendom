@@ -14,9 +14,16 @@ export const metadata: Metadata = {
     "Yappuccino AS kjøper boliger som trenger renovering, pusser dem opp og selger eller leier dem ut.",
 };
 
+// Setter tema før første tegning, så siden ikke blinker lyst i mørk modus.
+// Lagret valg vinner; ellers følges maskinens innstilling.
+const temaSkript = `(function(){try{var m=matchMedia("(prefers-color-scheme: dark)"),d=document.documentElement,l=localStorage.getItem("tema");d.dataset.theme=l==="dark"||l==="light"?l:m.matches?"dark":"light";m.addEventListener("change",function(e){if(!localStorage.getItem("tema"))d.dataset.theme=e.matches?"dark":"light"})}catch(e){}})()`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="no" className={`${geistSans.variable} h-full antialiased`}>
+    <html lang="no" className={`${geistSans.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: temaSkript }} />
+      </head>
       <body className="min-h-full flex flex-col">
         <SessionProvider>{children}</SessionProvider>
       </body>

@@ -32,7 +32,7 @@ export default async function BudsjettPage({ params }: { params: Promise<{ id: s
           },
           { label: "Brukt så langt", verdi: formatKr(budsjett.totalFaktisk) },
         ].map((tall) => (
-          <div key={tall.label} className="bg-white rounded-xl border border-[var(--border)] p-5">
+          <div key={tall.label} className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-5">
             <p className="text-xs text-[var(--muted)] mb-1">{tall.label}</p>
             <p className="text-xl font-bold text-[var(--foreground)] tabular-nums">{tall.verdi}</p>
           </div>
@@ -47,7 +47,7 @@ export default async function BudsjettPage({ params }: { params: Promise<{ id: s
         </p>
       )}
 
-      <div className="bg-white rounded-xl border border-[var(--border)] p-6 mt-8">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 mt-8">
         <h2 className="font-semibold text-[var(--foreground)] mb-5">Nytt delprosjekt</h2>
         <NyttDelprosjektSkjema eiendomId={eiendomId} />
       </div>

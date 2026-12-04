@@ -62,10 +62,10 @@ export default async function DelprosjekterPage({ params }: { params: Promise<{ 
       <EiendomFaner eiendomId={eiendomId} tittel={eiendom.tittel} aktiv="delprosjekter" />
 
       {eiendom.delprosjekter.length === 0 && (
-        <div className="bg-white rounded-xl border border-[var(--border)] p-6 mb-8">
+        <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 mb-8">
           <p className="text-sm text-[var(--muted)]">
             Ingen delprosjekter ennå.{" "}
-            <Link href={`/admin/boliger/${eiendomId}/budsjett`} className="text-[var(--primary)] hover:underline">
+            <Link href={`/admin/boliger/${eiendomId}/budsjett`} className="text-[var(--primary-text)] hover:underline">
               Opprett delprosjekter under Budsjett
             </Link>{" "}
             for å kunne føre timer og fordele utgifter.
@@ -73,7 +73,7 @@ export default async function DelprosjekterPage({ params }: { params: Promise<{ 
         </div>
       )}
 
-      <div className="bg-white rounded-xl border border-[var(--border)] p-6">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
         <h2 className="font-semibold text-[var(--foreground)] mb-5">Utgifter</h2>
         <UtgiftPanel
           eiendomId={eiendomId}
@@ -84,10 +84,10 @@ export default async function DelprosjekterPage({ params }: { params: Promise<{ 
         />
       </div>
 
-      <div className="bg-white rounded-xl border border-[var(--border)] p-6 mt-8">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 mt-8">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
           <h2 className="font-semibold text-[var(--foreground)]">Timeregistrering</h2>
-          <Link href={`/admin/timer?hus=${eiendomId}`} className="text-sm text-[var(--primary)] hover:underline">
+          <Link href={`/admin/timer?hus=${eiendomId}`} className="text-sm text-[var(--primary-text)] hover:underline">
             Før timer raskt →
           </Link>
         </div>

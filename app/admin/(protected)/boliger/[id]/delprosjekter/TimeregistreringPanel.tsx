@@ -45,7 +45,7 @@ export default function TimeregistreringPanel({
   const [sletteFeil, setSletteFeil] = useState("");
   const [visAlle, setVisAlle] = useState(false);
 
-  const inputKlasse = "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-white";
+  const inputKlasse = "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-[var(--card)]";
   const labelKlasse = "block text-sm font-medium text-[var(--foreground)] mb-1";
 
   const effectiveDelprosjektId = delprosjekter.some((d) => String(d.id) === delprosjektId)
@@ -152,7 +152,7 @@ export default function TimeregistreringPanel({
           </div>
         </div>
 
-        {feil && <p className="text-red-600 text-sm">{feil}</p>}
+        {feil && <p className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
 
         <button
           type="submit"
@@ -163,7 +163,7 @@ export default function TimeregistreringPanel({
         </button>
       </form>
 
-      {sletteFeil && <p className="text-red-600 text-sm">{sletteFeil}</p>}
+      {sletteFeil && <p className="text-red-600 dark:text-red-400 text-sm">{sletteFeil}</p>}
 
       {timer.length === 0 ? (
         <p className="text-sm text-[var(--muted)]">Ingen timer registrert.</p>
@@ -196,7 +196,7 @@ export default function TimeregistreringPanel({
                   type="button"
                   onClick={() => handleSlett(rad.id)}
                   disabled={slettendeId === rad.id}
-                  className="text-sm text-red-600 hover:text-red-700 disabled:opacity-50"
+                  className="text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50"
                 >
                   {slettendeId === rad.id ? "Sletter..." : "Slett"}
                 </button>
@@ -205,7 +205,7 @@ export default function TimeregistreringPanel({
           ))}
         </ul>
         {timer.length > 20 && (
-          <button type="button" onClick={() => setVisAlle(!visAlle)} className="text-sm text-[var(--primary)] hover:underline">
+          <button type="button" onClick={() => setVisAlle(!visAlle)} className="text-sm text-[var(--primary-text)] hover:underline">
             {visAlle ? "Vis færre" : `Vis alle ${timer.length} registreringer`}
           </button>
         )}

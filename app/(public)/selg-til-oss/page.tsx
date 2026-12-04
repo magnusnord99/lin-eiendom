@@ -4,7 +4,7 @@ export default function SelgTilOssPage() {
   return (
     <div>
       {/* Hero */}
-      <section className="bg-[var(--foreground)] text-white relative overflow-hidden">
+      <section className="bg-[var(--inverse)] text-white relative overflow-hidden">
         <div
           className="absolute inset-0 opacity-[0.04]"
           style={{
@@ -41,7 +41,7 @@ export default function SelgTilOssPage() {
               { nr: "∞", tittel: "Alle tilstander", tekst: "Vi er spesialister på krevende objekter. Jo mer jobb, jo bedre." },
             ].map((item) => (
               <div key={item.tittel} className="text-center p-6">
-                <p className="text-4xl font-black text-[var(--primary)] mb-3">{item.nr}</p>
+                <p className="text-4xl font-black text-[var(--primary-text)] mb-3">{item.nr}</p>
                 <h3 className="font-bold text-[var(--foreground)] mb-2">{item.tittel}</h3>
                 <p className="text-[var(--muted)] text-sm leading-relaxed">{item.tekst}</p>
               </div>
@@ -83,7 +83,7 @@ export default function SelgTilOssPage() {
 
           {/* Høyre: skjema */}
           <div className="lg:col-span-3">
-            <div className="bg-white border border-[var(--border)] rounded-xl p-8 shadow-sm">
+            <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-8 shadow-sm">
               <h2 className="font-bold text-[var(--foreground)] text-lg mb-2">Send oss objektet ditt</h2>
               <p className="text-[var(--muted)] text-sm mb-7">Uforpliktende — vi kommer tilbake til deg raskt.</p>
               <SelgSkjema />

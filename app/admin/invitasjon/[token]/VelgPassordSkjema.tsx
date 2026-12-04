@@ -52,7 +52,7 @@ export default function VelgPassordSkjema({ token, epost }: { token: string; epo
         <label htmlFor="gjenta-passord" className="block text-sm font-medium text-[var(--foreground)] mb-1">Gjenta passord</label>
         <input id="gjenta-passord" type="password" required autoComplete="new-password" value={gjenta} onChange={(e) => setGjenta(e.target.value)} className={inputKlasse} />
       </div>
-      {feil && <p className="text-red-600 text-sm">{feil}</p>}
+      {feil && <p className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
       <button type="submit" disabled={laster} className="w-full bg-[var(--primary)] text-white py-2.5 rounded-md text-sm font-semibold hover:bg-[var(--primary-light)] transition-colors disabled:opacity-50">
         {laster ? "Lagrer..." : "Lagre passord og logg inn"}
       </button>

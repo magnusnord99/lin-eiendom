@@ -30,9 +30,9 @@ export default async function ForTimerPage({
     <div className="max-w-xl mx-auto">
       <h1 className="text-2xl font-bold text-[var(--foreground)] mb-6">Før timer</h1>
       {grunnlag.eiendommer.length === 0 ? (
-        <p className="bg-white rounded-xl border border-[var(--border)] p-6 text-sm text-[var(--muted)]">
+        <p className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 text-sm text-[var(--muted)]">
           Ingen hus har prosjekter ennå.{" "}
-          <Link href="/admin/boliger" className="text-[var(--primary)] hover:underline">
+          <Link href="/admin/boliger" className="text-[var(--primary-text)] hover:underline">
             Opprett delprosjekter under Budsjett på et hus
           </Link>{" "}
           for å kunne føre timer.
