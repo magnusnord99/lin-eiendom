@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { hentOkonomi, nokkeltallFor } from "@/lib/okonomi";
+import { hentOkonomi, nokkeltallFor, beregnPrognose, summerPrognoser, forstePlussManed, harKommendePoster } from "@/lib/okonomi";
+import PrognoseTabell, { manedLabel } from "@/components/admin/PrognoseTabell";
 import { statusLabel } from "@/lib/eiendom-status";
 import { formatHeleKr } from "@/lib/penger";
 
@@ -12,7 +13,19 @@ const kr = (verdi: number) => formatHeleKr(Math.round(verdi));
 // Kontantstrøm, yield og lånekostnader for alle boliger side om side.
 export default async function OkonomiOversiktPage() {
   const iDag = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Oslo" }).format(new Date());
-  const rader = (await hentOkonomi(prisma)).map((eiendom) => ({ eiendom, tall: nokkeltallFor(eiendom, iDag) }));
+  const rader = (await hentOkonomi(prisma)).map((eiendom) => ({
+    eiendom,
+    tall: nokkeltallFor(eiendom, iDag),
+    // Med løpende poster som starter senere, eller null når det ikke finnes noen.
+    kommende: harKommendePoster(eiendom, iDag) ? nokkeltallFor(eiendom, iDag, 0, true) : null,
+  }));
+  const prognose = summerPrognoser(
+    rader.map(({ eiendom }) => ({ tittel: eiendom.tittel, maneder: beregnPrognose({ laan: eiendom.laan, poster: eiendom.poster, iDag }) })),
+  );
+  const harPrognose = rader.some(({ eiendom }) => eiendom.laan.length > 0 || eiendom.poster.length > 0);
+  const pluss = forstePlussManed(prognose);
+  const harKommende = rader.some((r) => r.kommende != null);
+  const kommendeKontantstrom = rader.reduce((s, r) => s + (r.kommende ?? r.tall).kontantstrom, 0);
 
   const sum = (felt: "inntekt" | "drift" | "renter" | "avdrag" | "laanekostnad" | "kontantstrom" | "restgjeld" | "totalkostnad" | "verdi") =>
     rader.reduce((s, r) => s + r.tall[felt], 0);
@@ -27,7 +40,12 @@ export default async function OkonomiOversiktPage() {
   };
 
   const kort = [
-    { label: "Kontantstrøm per måned", verdi: kr(totalt.kontantstrom), negativ: totalt.kontantstrom < 0 },
+    {
+      label: "Kontantstrøm per måned",
+      verdi: kr(totalt.kontantstrom),
+      negativ: totalt.kontantstrom < 0,
+      hjelp: harKommende ? `${kr(kommendeKontantstrom)} når alt er i gang` : undefined,
+    },
     { label: "Lånekostnader per måned", verdi: kr(totalt.laanekostnad) },
     { label: "Netto yield samlet", verdi: pst(totalt.nettoYield) },
     { label: "Samlet restgjeld", verdi: kr(totalt.restgjeld) },
@@ -37,13 +55,17 @@ export default async function OkonomiOversiktPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-[var(--foreground)] mb-8">Økonomi</h1>
+      <div className="flex flex-wrap items-baseline justify-between gap-3 mb-8">
+        <h1 className="text-2xl font-bold text-[var(--foreground)]">Økonomi</h1>
+        <Link href="/admin/okonomi/prognose" className="text-sm font-medium text-[var(--primary-text)] hover:underline">Langtidsprognose, flere år frem →</Link>
+      </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         {kort.map((k) => (
           <div key={k.label} className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-5">
             <p className="text-xs text-[var(--muted)] mb-1">{k.label}</p>
             <p className={`text-xl font-bold tabular-nums ${k.negativ ? "text-red-600 dark:text-red-400" : "text-[var(--foreground)]"}`}>{k.verdi}</p>
+            {"hjelp" in k && k.hjelp && <p className="text-xs text-[var(--muted)] mt-1">{k.hjelp}</p>}
           </div>
         ))}
       </div>
@@ -65,7 +87,7 @@ export default async function OkonomiOversiktPage() {
             </tr>
           </thead>
           <tbody>
-            {rader.map(({ eiendom, tall }) => {
+            {rader.map(({ eiendom, tall, kommende }) => {
               const tom = eiendom.laan.length === 0 && eiendom.poster.length === 0;
               return (
                 <tr key={eiendom.eiendomId} className="border-b border-[var(--border)] last:border-b-0">
@@ -75,11 +97,17 @@ export default async function OkonomiOversiktPage() {
                     </Link>
                     <span className="block text-xs text-[var(--muted)]">{tom ? "Ingen lån eller leie lagt inn ennå" : statusLabel(eiendom.status)}</span>
                   </td>
-                  <td className={td}>{kr(tall.inntekt)}</td>
+                  <td className={td}>
+                    {kr(tall.inntekt)}
+                    {kommende && kommende.inntekt !== tall.inntekt && <span className="block text-xs text-[var(--muted)] font-normal">forventet {kr(kommende.inntekt)}</span>}
+                  </td>
                   <td className={td}>{kr(tall.drift)}</td>
                   <td className={td}>{kr(tall.renter)}</td>
                   <td className={td}>{kr(tall.avdrag)}</td>
-                  <td className={`${td} font-semibold ${tall.kontantstrom < 0 ? "text-red-600 dark:text-red-400" : ""}`}>{kr(tall.kontantstrom)}</td>
+                  <td className={`${td} font-semibold ${tall.kontantstrom < 0 ? "text-red-600 dark:text-red-400" : ""}`}>
+                    {kr(tall.kontantstrom)}
+                    {kommende && <span className="block text-xs text-[var(--muted)] font-normal">forventet {kr(kommende.kontantstrom)}</span>}
+                  </td>
                   <td className={td}>{pst(tall.bruttoYield)}</td>
                   <td className={td}>{pst(tall.nettoYield)}</td>
                   <td className={td}>{kr(tall.restgjeld)}</td>
@@ -112,8 +140,24 @@ export default async function OkonomiOversiktPage() {
         </table>
       </div>
 
+      {harPrognose && (
+        <section className="bg-[var(--card)] rounded-xl border border-[var(--border)] mt-8 overflow-hidden">
+          <div className="p-6 pb-4">
+            <h2 className="font-semibold text-[var(--foreground)]">Prognose 24 måneder, alle boliger</h2>
+            <p className="text-sm text-[var(--muted)] mt-1">
+              {pluss == null
+                ? "Ingen måned med positiv kontantstrøm i perioden."
+                : pluss === prognose[0].maned
+                  ? "Kontantstrømmen er positiv allerede denne måneden."
+                  : `Første måned med positiv kontantstrøm: ${manedLabel(pluss)}.`}
+            </p>
+          </div>
+          <PrognoseTabell maneder={prognose} />
+        </section>
+      )}
+
       <p className="text-xs text-[var(--muted)] mt-6 max-w-3xl">
-        Lån, leie og driftskostnader legges inn under Økonomi på hver bolig. Tallene er beregnet ut fra det som er lagt inn, ikke fra faktiske betalinger.
+        Lån, leie og driftskostnader legges inn under Økonomi på hver bolig, også forventede inntekter med startdato. «Forventet» viser tallene når alt som er lagt inn har startet. Tallene er beregnet ut fra det som er lagt inn, ikke fra faktiske betalinger.
         Yield regnes av kjøpesum pluss registrerte utgifter.
       </p>
     </div>

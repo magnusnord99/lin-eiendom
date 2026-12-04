@@ -53,7 +53,7 @@ function tilRad(r: {
   };
 }
 
-// Startsettet legges inn av migrasjonen 20261204120000_kandidater, ikke her.
+// Startsettet legges inn av migrasjonen 20261204190000_kandidater, ikke her.
 export async function hentPakker(prisma: PrismaClient, opts?: { kunAktive?: boolean }): Promise<PakkeRad[]> {
   const rader = await prisma.oppussingspakke.findMany({
     where: opts?.kunAktive ? { aktiv: true } : undefined,

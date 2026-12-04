@@ -8,48 +8,62 @@ datasource db {
 }
 
 model Bolig {
-  id                          Int               @id @default(autoincrement())
-  tittel                      String
-  adresse                     String
-  by                          String
-  pris                        Int?
-  type                        String
-  storrelse                   Int?
-  rom                         Int?
-  bad                         Int?
-  beskrivelse                 String
-  bilder                      String            @default("[]")
-  lat                         Float?
-  lng                         Float?
-  aktiv                       Boolean           @default(true)
-  opprettet                   DateTime          @default(now())
-  oppdatert                   DateTime          @updatedAt
-  status                      String            @default("til_salgs")
-  kjopesum                    Int?
-  kjopsdato                   DateTime?
-  finansiering                String?
-  estimertVerdiNa             Int?
-  estimertVerdiEtterOppussing Int?
-  salgssum                    Int?
-  budsjettRamme               Int?
-  estimerteTimer              Int?
-  prosjektStart               DateTime?
-  planlagtFerdig              DateTime?
-  delprosjekter               Delprosjekt[]
-  kapitalinnskudd             Kapitalinnskudd[]
-  utgifter                    Utgift[]
-  dokumenter                  Dokument[]
-  arbeidshendelser            Arbeidshendelse[]
-  tabeller                    Tabell[]
-  oppgaver                    Oppgave[]
-  laan                        Laan[]
-  okonomiposter               Okonomipost[]
+  id          Int      @id @default(autoincrement())
+  tittel      String
+  adresse     String
+  by          String
+  pris        Int?
+  type        String
+  storrelse   Int?
+  rom         Int?
+  bad         Int?
+  beskrivelse String
+  bilder      String   @default("[]")
+  lat         Float?
+  lng         Float?
+  aktiv       Boolean  @default(true)
+  opprettet   DateTime @default(now())
+  oppdatert   DateTime @updatedAt
+  status                      String    @default("til_salgs")
+  kjopesum                     Int?
+  kjopsdato                    DateTime?
+  finansiering                 String?
+  estimertVerdiNa              Int?
+  estimertVerdiEtterOppussing  Int?
+  salgssum                     Int?
+  budsjettRamme                Int?
+  estimerteTimer               Int?
+  prosjektStart                DateTime?
+  planlagtFerdig               DateTime?
+  // Egne forutsetninger for langtidsprognosen (null = selskapets standard).
+  prisvekstProsent             Float?
+  leievekstProsent             Float?
+  kostnadsvekstProsent         Float?
+  // Planlagt salg i langtidsprognosen. Uten sum brukes beregnet verdi på datoen.
+  planlagtSalgDato             DateTime?
+  planlagtSalgssum             Int?
+  delprosjekter Delprosjekt[]
+  kapitalinnskudd Kapitalinnskudd[]
+  utgifter Utgift[]
+  dokumenter Dokument[]
+  arbeidshendelser Arbeidshendelse[]
+  tabeller Tabell[]
+  oppgaver Oppgave[]
+  laan Laan[]
+  okonomiposter Okonomipost[]
 }
 
 model Innstilling {
-  id                         Int   @id @default(1)
-  arbeidstimerAndelProsent   Float @default(10)
-  kapitalAndelProsent        Float @default(10)
+  id                       Int   @id @default(1)
+  arbeidstimerAndelProsent Float @default(10)
+  kapitalAndelProsent      Float @default(10)
+  // Forutsetninger for langtidsprognosen, prosent per år.
+  prisvekstProsent         Float @default(3)
+  leievekstProsent         Float @default(3)
+  kostnadsvekstProsent     Float @default(3)
+  // Forventet endring i lånerenten, prosentpoeng.
+  renteendringProsentpoeng Float @default(0)
+  // Standardverdier for kandidatkalkylen.
   kalkyleRente               Float @default(5.5)
   kalkyleBelaaningsgrad      Float @default(85)
   kalkyleLopetidAar          Int   @default(25)
@@ -340,8 +354,15 @@ model Okonomipost {
   type      String
   navn      String
   belop     Int
-  // maned | aar
+  // maned | aar | engang
   per       String   @default("maned")
+  // Løpende post: første dag den gjelder (null = løper allerede). Engangspost: datoen den forfaller.
+  fraDato   DateTime?
+  // Siste dag en løpende post gjelder (null = uten sluttdato).
+  tilDato   DateTime?
+  // avtalt | forventet | usikker
+  sikkerhet String   @default("avtalt")
+  notat     String?
   opprettet DateTime @default(now())
   oppdatert DateTime @updatedAt
 }

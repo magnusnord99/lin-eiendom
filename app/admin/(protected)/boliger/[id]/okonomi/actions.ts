@@ -52,7 +52,10 @@ export async function slettLaanAction(eiendomId: number, id: number): Promise<Ha
 
 export async function lagrePostAction(eiendomId: number, id: number | null, raa: PostInput): Promise<HandlingResultat> {
   await krevInnlogget();
-  const input: PostInput = { type: raa.type, navn: raa.navn, belop: raa.belop, per: raa.per };
+  const input: PostInput = {
+    type: raa.type, navn: raa.navn, belop: raa.belop, per: raa.per,
+    fraDato: raa.fraDato || null, tilDato: raa.tilDato || null, sikkerhet: raa.sikkerhet ?? "avtalt", notat: raa.notat ?? null,
+  };
   const feil = validerPost(input);
   if (feil) return { ok: false, feilmelding: feil };
   if (!(await finnesEiendom(eiendomId))) return { ok: false, feilmelding: "Fant ikke eiendommen." };

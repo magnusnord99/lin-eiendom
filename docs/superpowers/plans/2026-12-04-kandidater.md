@@ -39,7 +39,7 @@
 
 **Files:**
 - Modify: `prisma/schema.prisma`
-- Create: `prisma/migrations/20261204120000_kandidater/migration.sql`
+- Create: `prisma/migrations/20261204190000_kandidater/migration.sql`
 - Test: `lib/kandidat/modell.test.ts`
 
 **Interfaces:**
