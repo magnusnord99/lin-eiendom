@@ -294,6 +294,8 @@ export type PrognoseManed = {
   gebyr: number;
   // Inntekt − drift − renter − gebyr − avdrag.
   kontantstrom: number;
+  // Netto fra et planlagt salg denne måneden: salgssum − innfridd lån.
+  salg: number;
   // Summen av kontantstrømmen fra og med første måned i prognosen.
   akkumulert: number;
   // Det som skjer denne måneden: poster som starter eller slutter, og engangsposter.
@@ -307,7 +309,15 @@ const to = (tall: number) => String(tall).padStart(2, "0");
 // En løpende post teller med hele beløpet i hver måned den gjelder minst én dag,
 // årsbeløp fordeles likt på tolv måneder, og en engangspost havner i måneden den forfaller.
 // Lån betales med terminene som forfaller i måneden; første termin er én måned etter utbetaling.
-export function beregnPrognose(input: { laan: LaanVilkaar[]; poster: PrognosePost[]; iDag: string; maneder?: number }): PrognoseManed[] {
+// Med et planlagt salg kommer nettoen inn i salgsmåneden, og etter den er det verken
+// inntekter, kostnader eller lån.
+export function beregnPrognose(input: {
+  laan: LaanVilkaar[];
+  poster: PrognosePost[];
+  iDag: string;
+  maneder?: number;
+  salg?: { dato: string; netto: number } | null;
+}): PrognoseManed[] {
   const [startAar, startManed] = input.iDag.split("-").map(Number);
   const resultat: PrognoseManed[] = [];
   let akkumulert = 0;
@@ -322,6 +332,13 @@ export function beregnPrognose(input: { laan: LaanVilkaar[]; poster: PrognosePos
 
     let inntekt = 0, inntektAvtalt = 0, drift = 0;
     const hendelser: string[] = [];
+    const salgsmaned = input.salg?.dato.slice(0, 7);
+    if (salgsmaned != null && salgsmaned < nokkel) {
+      resultat.push({ maned: nokkel, inntekt: 0, inntektAvtalt: 0, drift: 0, renter: 0, avdrag: 0, gebyr: 0, kontantstrom: 0, salg: 0, akkumulert: rundTilOre(akkumulert), hendelser });
+      continue;
+    }
+    const salg = salgsmaned === nokkel ? input.salg!.netto : 0;
+    if (salgsmaned === nokkel) hendelser.push("Planlagt salg");
     for (const post of input.poster) {
       let belop = 0;
       if (post.per === "engang") {
@@ -357,7 +374,7 @@ export function beregnPrognose(input: { laan: LaanVilkaar[]; poster: PrognosePos
       }
     }
 
-    const kontantstrom = inntekt - drift - renter - gebyr - avdrag;
+    const kontantstrom = inntekt - drift - renter - gebyr - avdrag + salg;
     akkumulert += kontantstrom;
     resultat.push({
       maned: nokkel,
@@ -368,6 +385,7 @@ export function beregnPrognose(input: { laan: LaanVilkaar[]; poster: PrognosePos
       avdrag: rundTilOre(avdrag),
       gebyr: rundTilOre(gebyr),
       kontantstrom: rundTilOre(kontantstrom),
+      salg: rundTilOre(salg),
       akkumulert: rundTilOre(akkumulert),
       hendelser,
     });
@@ -378,9 +396,9 @@ export function beregnPrognose(input: { laan: LaanVilkaar[]; poster: PrognosePos
 // Legger sammen prognoser for flere eiendommer, måned for måned.
 export function summerPrognoser(prognoser: Array<{ tittel: string; maneder: PrognoseManed[] }>): PrognoseManed[] {
   const lengde = Math.max(0, ...prognoser.map((p) => p.maneder.length));
-  const felt = ["inntekt", "inntektAvtalt", "drift", "renter", "avdrag", "gebyr", "kontantstrom", "akkumulert"] as const;
+  const felt = ["inntekt", "inntektAvtalt", "drift", "renter", "avdrag", "gebyr", "kontantstrom", "salg", "akkumulert"] as const;
   return Array.from({ length: lengde }, (_, i) => {
-    const rad: PrognoseManed = { maned: "", inntekt: 0, inntektAvtalt: 0, drift: 0, renter: 0, avdrag: 0, gebyr: 0, kontantstrom: 0, akkumulert: 0, hendelser: [] };
+    const rad: PrognoseManed = { maned: "", inntekt: 0, inntektAvtalt: 0, drift: 0, renter: 0, avdrag: 0, gebyr: 0, kontantstrom: 0, salg: 0, akkumulert: 0, hendelser: [] };
     for (const { tittel, maneder } of prognoser) {
       const m = maneder[i];
       if (!m) continue;
