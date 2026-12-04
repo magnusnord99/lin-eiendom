@@ -180,8 +180,9 @@ Leie ut:
 - Avkastning på egenkapital.
 
 Selge:
-- Fortjeneste = verdi etter oppussing − salgskostnader − totalinvestering,
-  før og etter skatt.
+- Fortjeneste = verdi etter oppussing − salgskostnader − egen investering,
+  før og etter skatt. Egen investering er totalinvestering uten fellesgjeld:
+  fellesgjeld regnes ikke med fordi kjøper overtar den.
 - Avkastning på egenkapital, og verdiøkning per oppussingskrone.
 
 Stresstest: de samme tallene med rente +2 prosentpoeng, oppussing +20 % og

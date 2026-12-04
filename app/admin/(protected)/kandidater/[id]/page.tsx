@@ -32,7 +32,7 @@ export default async function KandidatPage({ params }: { params: Promise<{ id: s
 
       <KandidatPanel kandidat={kandidat} feltkilder={feltkilder} standard={standard} bilder={lesBilder(kandidat)} scenarier={scenarier} eiendomFinnes={eiendomFinnes} />
 
-      <ScenarioTabell kandidatId={kandidat.id} braI={kandidat.braI} scenarier={scenarier} pakker={pakker} />
+      <ScenarioTabell kandidatId={kandidat.id} braI={kandidat.braI} harFellesgjeld={(kandidat.fellesgjeld ?? 0) > 0} scenarier={scenarier} pakker={pakker} />
 
       <KandidatNotat id={kandidat.id} notat={kandidat.notat} />
 

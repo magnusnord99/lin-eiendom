@@ -40,7 +40,9 @@ export function beregnKalkyle(input: KalkyleInput): Kalkyle {
   const aarligNetto = aarsleie * (1 - input.ledighetProsent / 100) - input.lopendePerAar - vedlikehold;
 
   const salgskostnad = (input.verdiEtter * input.salgskostnadProsent) / 100;
-  const fortjenesteForSkatt = input.verdiEtter - salgskostnad - totalinvestering;
+  // Kjøper overtar fellesgjelden og verdiEtter er pris uten den, så fortjenesten
+  // regnes mot eierens egen utlegg: totalinvestering uten fellesgjeld.
+  const fortjenesteForSkatt = input.verdiEtter - salgskostnad - (totalinvestering - input.fellesgjeld);
   const skatt = fortjenesteForSkatt > 0 ? (fortjenesteForSkatt * input.skattProsent) / 100 : 0;
   const fortjeneste = fortjenesteForSkatt - skatt;
 

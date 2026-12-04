@@ -187,7 +187,7 @@ Regler:
 - `bruttoYield` = årsleie / totalinvestering. `nettoYield` = årlig netto / totalinvestering.
 - `kontantstromMnd` = årlig netto / 12 − renter − avdrag.
 - `leie.egenkapitalavkastning` = (årlig netto − renter × 12) / egenkapital.
-- `fortjenesteForSkatt` = verdiEtter − verdiEtter × salgskostnad − totalinvestering. `skatt` = `skattProsent` av fortjenesten når den er positiv, ellers 0.
+- `fortjenesteForSkatt` = verdiEtter − verdiEtter × salgskostnad − (totalinvestering − fellesgjeld). Fellesgjelden er med i `totalinvestering` for yield, men kjøper overtar den ved salg og verdiEtter er pris uten fellesgjeld, så fortjenesten regnes mot eierens egen utlegg. `skatt` = `skattProsent` av fortjenesten når den er positiv, ellers 0.
 - `salg.egenkapitalavkastning` = fortjeneste etter skatt / egenkapital.
 - `verdiPerOppussingskrone` = (verdiEtter − kjøpesum) / oppussing, to desimaler.
 - Prosenter avrundes til én desimal. Nevner ≤ 0 gir `null`. Kronebeløp avrundes med `rundTilOre`.
@@ -214,7 +214,7 @@ it("regner investering, utleie og salg for et kjent eksempel", () => {
 
 Flere tester:
 - `annuitetslån trekker avdrag fra kontantstrømmen`: samme input med `type: "annuitet"` gir lavere `kontantstromMnd` enn 3 000 og uendret `nettoYield`.
-- `fellesgjeld øker investeringen men ikke egenkapitalbehovet`: `fellesgjeld: 300_000` gir `totalinvestering: 2_561_000` og `egenkapital: 561_000`.
+- `fellesgjeld øker investeringen men ikke egenkapitalbehovet, og regnes ikke som kostnad ved salg`: `fellesgjeld: 300_000` gir `totalinvestering: 2_561_000` og `egenkapital: 561_000`; `salg.fortjenesteForSkatt: 274_000`, `salg.skatt: 60_280`, `salg.fortjeneste: 213_720` og `salg.egenkapitalavkastning: 38.1` (som uten fellesgjeld), mens `leie.bruttoYield` og `leie.nettoYield` blir lavere enn uten.
 - `tap gir ingen skatt`: `verdiEtter: 2_000_000` gir `skatt: 0` og negativ `fortjeneste`.
 - `tomt grunnlag gir null og aldri NaN` (Review Focus 3): kjøpesum 0, omkostninger 0, ingen poster, leie 0, lån 0, byggetid 0 gir `bruttoYield`, `nettoYield`, begge `egenkapitalavkastning` og `verdiPerOppussingskrone` lik `null`, og ingen tallverdi i resultatet er `NaN` eller uendelig. Samme sjekk med lån lik kjøpesum + alt annet (egenkapital 0).
 - `stresstest`: `beregnStresstest(grunn).rente.baerekostnad` er `26_666.66` og `.rente.leie.kontantstromMnd` er `166.67`; `.oppussing.oppussing` er `228_000`; `.leie.leie.bruttoYield` er `7.2`.

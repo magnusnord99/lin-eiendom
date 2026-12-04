@@ -31,10 +31,18 @@ describe("beregnKalkyle", () => {
     expect(annuitet.leie.nettoYield).toBe(avdragsfri.leie.nettoYield);
   });
 
-  it("fellesgjeld øker investeringen men ikke egenkapitalbehovet", () => {
+  it("fellesgjeld øker investeringen men ikke egenkapitalbehovet, og regnes ikke som kostnad ved salg", () => {
+    const uten = beregnKalkyle(grunn);
     const k = beregnKalkyle({ ...grunn, fellesgjeld: 300_000 });
     expect(k.totalinvestering).toBe(2_561_000);
     expect(k.egenkapital).toBe(561_000);
+    // Kjøper overtar fellesgjelden, så fortjenesten ved salg er den samme som uten.
+    expect(k.salg.fortjenesteForSkatt).toBe(274_000);
+    expect(k.salg.skatt).toBe(60_280);
+    expect(k.salg.fortjeneste).toBe(213_720);
+    expect(k.salg.egenkapitalavkastning).toBe(38.1);
+    expect(k.leie.bruttoYield!).toBeLessThan(uten.leie.bruttoYield!);
+    expect(k.leie.nettoYield!).toBeLessThan(uten.leie.nettoYield!);
   });
 
   it("tap gir ingen skatt", () => {

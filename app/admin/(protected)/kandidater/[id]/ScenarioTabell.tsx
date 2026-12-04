@@ -73,10 +73,11 @@ const tallcelle = `${celle} text-right tabular-nums`;
 const forsteKolonne = `${celle} text-left sticky left-0 bg-[var(--card)] z-10 min-w-48`;
 
 export default function ScenarioTabell({
-  kandidatId, braI, scenarier, pakker,
+  kandidatId, braI, harFellesgjeld, scenarier, pakker,
 }: {
   kandidatId: number;
   braI: number | null;
+  harFellesgjeld: boolean;
   scenarier: ScenarioVisning[];
   pakker: PakkeRad[];
 }) {
@@ -347,7 +348,7 @@ export default function ScenarioTabell({
             {nokkeltallrader(FELLES, () => false)}
             {seksjon("Leie ut")}
             {nokkeltallrader(LEIE, (s) => s.leieGjettet)}
-            {seksjon("Selge")}
+            {seksjon("Selge", harFellesgjeld ? "Fellesgjelden følger boligen ved salg og er holdt utenfor." : undefined)}
             {nokkeltallrader(SALG, (s) => s.verdiEtterGjettet)}
             {seksjon("Stresstest", "kontantstrøm per mnd ved utleie og fortjeneste etter skatt ved salg")}
             {STRESS.map((st) => (
