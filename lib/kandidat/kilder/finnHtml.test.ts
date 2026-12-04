@@ -1,0 +1,73 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { tolkFinnHtml } from "./finnHtml";
+import { ALLE_FELT } from "./felles";
+
+const les = (navn: string) => readFileSync(join(process.cwd(), "tests/fixtures/finn", navn), "utf8");
+
+describe("tolkFinnHtml", () => {
+  it("leser testannonsen", () => {
+    const u = tolkFinnHtml(les("481806339.html"));
+    expect(u.finnkode).toBe("481806339");
+    expect(u.fakta).toMatchObject({
+      adresse: "Kvernhusåkeren 13", postnummer: "6016", poststed: "Ålesund",
+      prisantydning: 2490000, omkostninger: 63340, kommunaleAvgAar: 20410, eiendomsskattAar: 4013,
+      formuesverdi: 716932, boligtype: "Tomannsbolig", eieform: "Selveier", soverom: 2, rom: 3,
+      braI: 74, bra: 146, tomteareal: 879, byggeaar: 1957, energimerke: "F",
+    });
+    expect(u.fakta.lat).toBeCloseTo(62.4606, 4);
+    expect(u.fakta.lng).toBeCloseTo(6.2835, 4);
+    expect(u.fakta.bilder!.length).toBeGreaterThan(0);
+    expect(u.fakta.bilder!.every((b) => b.startsWith("https://images.finncdn.no/"))).toBe(true);
+    expect(u.fakta.tittel).toContain("Tomannsbolig");
+    expect(u.fakta.beskrivelse).toContain("Velkommen til Kvernhusåkeren 13!");
+    expect(u.mangler).toContain("felleskostMnd");
+    expect(u.mangler).toContain("fellesgjeld");
+    expect(u.mangler).not.toContain("prisantydning");
+  });
+
+  it("tåler manglende felt", () => {
+    const u = tolkFinnHtml(les("uten-felt.html"));
+    for (const felt of ["kommunaleAvgAar", "eiendomsskattAar", "energimerke", "tomteareal"] as const) {
+      expect(u.fakta).not.toHaveProperty(felt);
+      expect(u.mangler).toContain(felt);
+    }
+    expect(u.fakta.prisantydning).toBe(2490000);
+  });
+
+  it("kaster aldri", () => {
+    const tomt = { finnkode: null, fakta: {}, mangler: ALLE_FELT };
+    for (const inn of ["", "<html></html>", "ikke html"]) expect(tolkFinnHtml(inn)).toEqual(tomt);
+    for (const inn of [
+      "\u0000\u0001�".repeat(1000),
+      "<div".repeat(50_000),
+      "<dl><dt>Rom</dt>".repeat(20_000),
+      "x".repeat(6_000_000),
+      undefined as unknown as string,
+      null as unknown as string,
+    ]) {
+      expect(() => tolkFinnHtml(inn)).not.toThrow();
+    }
+  });
+
+  it("leser fellesgjeld og felleskostnader fra data-testid", () => {
+    const u = tolkFinnHtml(
+      `<dl><div data-testid="pricing-joint-debt"><dt>Fellesgjeld</dt><dd>312 500 kr</dd></div>` +
+        `<div data-testid="pricing-common-monthly-cost"><dt>Felleskost/mnd.</dt><dd>3 450 kr</dd></div></dl>`,
+    );
+    expect(u.fakta.fellesgjeld).toBe(312500);
+    expect(u.fakta.felleskostMnd).toBe(3450);
+    expect(u.mangler).not.toContain("fellesgjeld");
+    expect(u.mangler).not.toContain("felleskostMnd");
+  });
+
+  it("faller tilbake på etiketten når data-testid er endret", () => {
+    const u = tolkFinnHtml(
+      `<dl><div data-testid="endret-1"><dt>Fellesgjeld</dt><dd>100 000 kr</dd></div>` +
+        `<div data-testid="endret-2"><dt>Felleskost/mnd.</dt><dd>2 000 kr</dd></div>` +
+        `<div data-testid="endret-3"><dt>Boligtype</dt><dd>Leilighet</dd></div></dl>`,
+    );
+    expect(u.fakta).toMatchObject({ fellesgjeld: 100000, felleskostMnd: 2000, boligtype: "Leilighet" });
+  });
+});
