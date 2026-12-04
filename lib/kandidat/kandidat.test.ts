@@ -6,7 +6,7 @@ import { PAKKE_FEIL } from "../oppussingspakke";
 import {
   opprettKandidat, oppdaterKandidat, oppdaterFraUtkast, settKandidatStatus, slettKandidat,
   opprettScenario, oppdaterScenario, slettScenario, settScenarioPost, slettScenarioPost,
-  tilKalkyleInput, hentKandidat, hentKandidatliste,
+  tilKalkyleInput, hentKandidat, hentKandidatliste, manglendeKostnadsfelt,
   KANDIDAT_FEIL, SCENARIO_FEIL, STATUS_FEIL, KJOPT_STATUS_FEIL, SISTE_SCENARIO_FEIL, ADRESSE_FEIL, BELOP_FEIL, PROSENT_FEIL,
   LOPETID_FEIL, LAANTYPE_FEIL, HELTALL_FEIL, SCENARIONAVN_FEIL, BYGGETID_FEIL, MENGDE_FEIL, ENHETSPRIS_FEIL,
   type KandidatRad, type ScenarioRad, type KandidatUtkast,
@@ -280,6 +280,25 @@ describe("tilKalkyleInput", () => {
     expect(input.kjopesum).toBe(0);
     expect(input.leieMnd).toBe(0);
     expect(() => beregnKalkyle(input)).not.toThrow();
+  });
+});
+
+describe("manglendeKostnadsfelt", () => {
+  it("lister de fem påkrevde kostnadsfeltene som står tomme, i fast rekkefølge", () => {
+    expect(manglendeKostnadsfelt(lagKandidat({}))).toEqual([
+      "omkostninger", "fellesgjeld", "felleskostMnd", "kommunaleAvgAar", "eiendomsskattAar",
+    ]);
+    expect(manglendeKostnadsfelt(lagKandidat({ omkostninger: 63_340, kommunaleAvgAar: 20_410 }))).toEqual([
+      "fellesgjeld", "felleskostMnd", "eiendomsskattAar",
+    ]);
+  });
+
+  it("0 er en verdi, og forsikring og annet er valgfrie", () => {
+    const kandidat = lagKandidat({
+      omkostninger: 0, fellesgjeld: 0, felleskostMnd: 0, kommunaleAvgAar: 0, eiendomsskattAar: 0,
+      forsikringAar: null, annetAar: null,
+    });
+    expect(manglendeKostnadsfelt(kandidat)).toEqual([]);
   });
 });
 

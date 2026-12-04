@@ -7,7 +7,7 @@ import { formatHeleKr, tolkBelop } from "@/lib/penger";
 import Link from "next/link";
 import {
   KANDIDAT_STATUSER, KANDIDAT_STATUS_LABELS,
-  type KandidatRad, type KandidatStatus, type Feltkilde, type ScenarioVisning,
+  type KandidatRad, type KandidatStatus, type Feltkilde, type ScenarioVisning, type Kostnadsfelt,
 } from "@/lib/kandidat/kandidat";
 import GjorOmDialog from "./GjorOmDialog";
 import type { KalkyleStandard } from "@/lib/innstilling";
@@ -46,10 +46,16 @@ export async function kjor(handling: () => Promise<HandlingResultat>): Promise<s
 
 // Hvor et tall kommer fra. «standard» og «gjettet» brukes når feltet står tomt og
 // kalkylen bruker en reserveverdi; «FINN» når verdien er hentet fra annonsen.
-export type Etikett = "FINN" | "standard" | "gjettet" | "prisantydning";
+// «mangler» brukes for påkrevde kostnadsfelt som står tomme og teller som 0.
+export type Etikett = "FINN" | "standard" | "gjettet" | "prisantydning" | "mangler";
+
+// Varselstil for tall som mangler. Skiller seg fra kildeetikettene, og virker i lys og mørk modus.
+export const advarselKlasse =
+  "text-[10px] font-semibold px-1.5 py-0.5 rounded border border-red-300 text-red-700 bg-red-50 dark:border-red-400/40 dark:text-red-300 dark:bg-red-400/10 whitespace-nowrap";
 
 export function Kildeetikett({ etikett }: { etikett: Etikett | null }) {
   if (!etikett) return null;
+  if (etikett === "mangler") return <span className={advarselKlasse}>mangler, teller som 0</span>;
   if (etikett === "FINN") {
     return (
       <span className="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300">
@@ -185,6 +191,8 @@ export default function KandidatPanel({
   const fraFinn = (felt: string): Etikett | null => (feltkilder[felt] === "finn" ? "FINN" : null);
   // Tomt felt med reserveverdi viser «standard»; ellers FINN eller ingenting.
   const etikettFor = (felt: keyof KandidatRad): Etikett | null => (kandidat[felt] == null ? "standard" : fraFinn(felt));
+  // Påkrevd kostnadsfelt: tomt viser «mangler, teller som 0»; ellers FINN eller ingenting.
+  const kostnadEtikett = (felt: Kostnadsfelt): Etikett | null => (kandidat[felt] == null ? "mangler" : fraFinn(felt));
 
   const kjopesum = kandidat.kjopesum ?? kandidat.prisantydning ?? 0;
   const belaaningsgrad = kandidat.belaaningsgrad ?? standard.belaaningsgrad;
@@ -328,10 +336,10 @@ export default function KandidatPanel({
             <TallFelt aria="Prisantydning" verdi={kandidat.prisantydning} etikett={fraFinn("prisantydning")} enhet="kr" lagre={lagre("prisantydning")} />
           </Rad>
           <Rad label="Omkostninger">
-            <TallFelt aria="Omkostninger" verdi={kandidat.omkostninger} etikett={fraFinn("omkostninger")} enhet="kr" lagre={lagre("omkostninger")} />
+            <TallFelt aria="Omkostninger" verdi={kandidat.omkostninger} etikett={kostnadEtikett("omkostninger")} enhet="kr" lagre={lagre("omkostninger")} />
           </Rad>
           <Rad label="Fellesgjeld">
-            <TallFelt aria="Fellesgjeld" verdi={kandidat.fellesgjeld} etikett={fraFinn("fellesgjeld")} enhet="kr" lagre={lagre("fellesgjeld")} />
+            <TallFelt aria="Fellesgjeld" verdi={kandidat.fellesgjeld} etikett={kostnadEtikett("fellesgjeld")} enhet="kr" lagre={lagre("fellesgjeld")} />
           </Rad>
           <Rad label="Belåningsgrad" hjelp={`Lån ${kr(Math.round((kjopesum * belaaningsgrad) / 100))}`}>
             <TallFelt aria="Belåningsgrad" verdi={kandidat.belaaningsgrad} reserve={standard.belaaningsgrad}
@@ -362,13 +370,13 @@ export default function KandidatPanel({
         <section className={kortKlasse}>
           <h2 className="font-semibold text-[var(--foreground)] mb-2">Løpende kostnader</h2>
           <Rad label="Felleskostnader">
-            <TallFelt aria="Felleskostnader per måned" verdi={kandidat.felleskostMnd} etikett={fraFinn("felleskostMnd")} enhet="kr/mnd" lagre={lagre("felleskostMnd")} />
+            <TallFelt aria="Felleskostnader per måned" verdi={kandidat.felleskostMnd} etikett={kostnadEtikett("felleskostMnd")} enhet="kr/mnd" lagre={lagre("felleskostMnd")} />
           </Rad>
           <Rad label="Kommunale avgifter">
-            <TallFelt aria="Kommunale avgifter per år" verdi={kandidat.kommunaleAvgAar} etikett={fraFinn("kommunaleAvgAar")} enhet="kr/år" lagre={lagre("kommunaleAvgAar")} />
+            <TallFelt aria="Kommunale avgifter per år" verdi={kandidat.kommunaleAvgAar} etikett={kostnadEtikett("kommunaleAvgAar")} enhet="kr/år" lagre={lagre("kommunaleAvgAar")} />
           </Rad>
           <Rad label="Eiendomsskatt">
-            <TallFelt aria="Eiendomsskatt per år" verdi={kandidat.eiendomsskattAar} etikett={fraFinn("eiendomsskattAar")} enhet="kr/år" lagre={lagre("eiendomsskattAar")} />
+            <TallFelt aria="Eiendomsskatt per år" verdi={kandidat.eiendomsskattAar} etikett={kostnadEtikett("eiendomsskattAar")} enhet="kr/år" lagre={lagre("eiendomsskattAar")} />
           </Rad>
           <Rad label="Forsikring">
             <TallFelt aria="Forsikring per år" verdi={kandidat.forsikringAar} etikett={null} enhet="kr/år" lagre={lagre("forsikringAar")} />

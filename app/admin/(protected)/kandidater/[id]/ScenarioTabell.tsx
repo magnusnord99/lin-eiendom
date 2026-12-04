@@ -73,11 +73,13 @@ const tallcelle = `${celle} text-right tabular-nums`;
 const forsteKolonne = `${celle} text-left sticky left-0 bg-[var(--card)] z-10 min-w-48`;
 
 export default function ScenarioTabell({
-  kandidatId, braI, harFellesgjeld, scenarier, pakker,
+  kandidatId, braI, harFellesgjeld, mangler, scenarier, pakker,
 }: {
   kandidatId: number;
   braI: number | null;
   harFellesgjeld: boolean;
+  // Norske navn på påkrevde kostnadsfelt som står tomme og teller som 0.
+  mangler: string[];
   scenarier: ScenarioVisning[];
   pakker: PakkeRad[];
 }) {
@@ -171,6 +173,11 @@ export default function ScenarioTabell({
           </button>
         </div>
       </div>
+      {mangler.length > 0 && (
+        <p role="status" className="mx-5 mb-3 text-sm px-3 py-2 rounded-md border border-red-300 text-red-700 bg-red-50 dark:border-red-400/40 dark:text-red-300 dark:bg-red-400/10">
+          Mangler: {mangler.join(", ")}. Tallene under er for gode til disse er fylt inn.
+        </p>
+      )}
       {feil && <p className="px-5 pb-2 text-sm text-red-600 dark:text-red-400">{feil}</p>}
 
       <div className="overflow-x-auto">

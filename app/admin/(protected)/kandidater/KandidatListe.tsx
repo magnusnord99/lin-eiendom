@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { formatHeleKr } from "@/lib/penger";
+import { advarselKlasse } from "./[id]/KandidatPanel";
 
 export type KandidatListerad = {
   id: number;
@@ -20,6 +21,8 @@ export type KandidatListerad = {
   egenkapital: number | null;
   leieGjettet: boolean;
   verdiGjettet: boolean;
+  // Norske navn på påkrevde kostnadsfelt som står tomme og teller som 0.
+  mangler: string[];
 };
 
 type Sorterbar = "adresse" | "pris" | "braI" | "status" | "nettoYield" | "kontantstromMnd" | "fortjeneste" | "egenkapital";
@@ -114,6 +117,9 @@ export default function KandidatListe({ rader }: { rader: KandidatListerad[] }) 
                 </span>
               </td>
               <td className={`px-4 py-2 text-right tabular-nums whitespace-nowrap ${r.leieGjettet ? "italic" : ""} ${rod(r.nettoYield)}`}>
+                {r.mangler.length > 0 && (
+                  <span className={`${advarselKlasse} not-italic mr-2`} title={`Mangler: ${r.mangler.join(", ")}`}>ufullstendig</span>
+                )}
                 {pst(r.nettoYield)}
               </td>
               <td className={`px-4 py-2 text-right tabular-nums whitespace-nowrap ${r.leieGjettet ? "italic" : ""} ${rod(r.kontantstromMnd)}`}>

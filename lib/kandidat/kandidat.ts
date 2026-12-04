@@ -411,6 +411,24 @@ export type ScenarioVisning = {
   kalkyle: Kalkyle; stresstest: Stresstest;
 };
 
+// Kostnadsfelt kalkylen teller som 0 når de står tomme. Et tomt felt gjør tallene for gode,
+// så det skal vises som manglende. Forsikring og annet er valgfrie og er ikke med.
+export const PAAKREVDE_KOSTNADSFELT = [
+  "omkostninger", "fellesgjeld", "felleskostMnd", "kommunaleAvgAar", "eiendomsskattAar",
+] as const;
+export type Kostnadsfelt = (typeof PAAKREVDE_KOSTNADSFELT)[number];
+export const KOSTNADSFELT_NAVN: Record<Kostnadsfelt, string> = {
+  omkostninger: "omkostninger",
+  fellesgjeld: "fellesgjeld",
+  felleskostMnd: "felleskostnader",
+  kommunaleAvgAar: "kommunale avgifter",
+  eiendomsskattAar: "eiendomsskatt",
+};
+
+export function manglendeKostnadsfelt(kandidat: Pick<KandidatRad, Kostnadsfelt>): Kostnadsfelt[] {
+  return PAAKREVDE_KOSTNADSFELT.filter((felt) => kandidat[felt] == null);
+}
+
 export function kjopesumFor(kandidat: KandidatRad): number {
   return kandidat.kjopesum ?? kandidat.prisantydning ?? 0;
 }

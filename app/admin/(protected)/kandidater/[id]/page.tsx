@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { hentKandidat, lesBilder } from "@/lib/kandidat/kandidat";
+import { hentKandidat, lesBilder, manglendeKostnadsfelt, KOSTNADSFELT_NAVN } from "@/lib/kandidat/kandidat";
 import { hentKalkyleStandard } from "@/lib/innstilling";
 import { hentPakker } from "@/lib/oppussingspakke";
 import KandidatPanel, { KandidatNotat, SlettKandidat } from "./KandidatPanel";
@@ -32,7 +32,8 @@ export default async function KandidatPage({ params }: { params: Promise<{ id: s
 
       <KandidatPanel kandidat={kandidat} feltkilder={feltkilder} standard={standard} bilder={lesBilder(kandidat)} scenarier={scenarier} eiendomFinnes={eiendomFinnes} />
 
-      <ScenarioTabell kandidatId={kandidat.id} braI={kandidat.braI} harFellesgjeld={(kandidat.fellesgjeld ?? 0) > 0} scenarier={scenarier} pakker={pakker} />
+      <ScenarioTabell kandidatId={kandidat.id} braI={kandidat.braI} harFellesgjeld={(kandidat.fellesgjeld ?? 0) > 0}
+        mangler={manglendeKostnadsfelt(kandidat).map((felt) => KOSTNADSFELT_NAVN[felt])} scenarier={scenarier} pakker={pakker} />
 
       <KandidatNotat id={kandidat.id} notat={kandidat.notat} />
 

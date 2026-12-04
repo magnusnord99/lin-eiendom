@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import {
-  hentKandidatliste, lesBilder, kjopesumFor, KANDIDAT_STATUSER, KANDIDAT_STATUS_LABELS, type KandidatStatus,
+  hentKandidatliste, lesBilder, kjopesumFor, manglendeKostnadsfelt, KOSTNADSFELT_NAVN, KANDIDAT_STATUSER, KANDIDAT_STATUS_LABELS, type KandidatStatus,
 } from "@/lib/kandidat/kandidat";
 import NyKandidat from "./NyKandidat";
 import KandidatListe, { type KandidatListerad } from "./KandidatListe";
@@ -35,6 +35,7 @@ export default async function KandidaterPage({ searchParams }: { searchParams: P
     egenkapital: beste?.kalkyle.egenkapital ?? null,
     leieGjettet: beste?.leieGjettet ?? false,
     verdiGjettet: beste?.verdiEtterGjettet ?? false,
+    mangler: manglendeKostnadsfelt(kandidat).map((felt) => KOSTNADSFELT_NAVN[felt]),
   }));
 
   return (
@@ -81,6 +82,7 @@ export default async function KandidaterPage({ searchParams }: { searchParams: P
           <KandidatListe rader={rader} />
           <p className="text-xs text-[var(--muted)]">
             Nøkkeltallene er fra scenariet med høyest netto yield. Tall i kursiv bygger på gjettet leie eller verdi.
+            «ufullstendig» betyr at omkostninger, fellesgjeld eller faste kostnader mangler og teller som 0, så tallene er for gode.
             Forkastede kandidater vises bare under «Forkastet» og «Alle».
           </p>
         </>
