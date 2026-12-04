@@ -27,7 +27,13 @@ describe("beregnKalkyle", () => {
   it("annuitetslån trekker avdrag fra kontantstrømmen", () => {
     const avdragsfri = beregnKalkyle(grunn);
     const annuitet = beregnKalkyle({ ...grunn, laan: { ...grunn.laan, type: "annuitet" } });
-    expect(annuitet.leie.kontantstromMnd).toBeLessThan(3_000);
+    // Første termin regnet for hånd: lån 1 700 000, 6 % rente, 25 år = 300 terminer, r = 0,06 / 12 = 0,005.
+    //   (1 + r)^300 = 1,005^300 ≈ 4,4649698
+    //   terminbeløp = 1 700 000 × 0,005 × 4,4649698 / (4,4649698 − 1) ≈ 10 953,1238
+    //   renter = 1 700 000 × 0,005 = 8 500,00, avdrag = 10 953,1238 − 8 500 ≈ 2 453,12
+    // Netto per måned før lån: (15 000 × 12 × 0,95 − 24 000 − 15 000 × 12 × 0,05) / 12 = 138 000 / 12 = 11 500.
+    //   kontantstrøm = 11 500 − 8 500,00 − 2 453,12 = 546,88
+    expect(annuitet.leie.kontantstromMnd).toBe(546.88);
     expect(annuitet.leie.nettoYield).toBe(avdragsfri.leie.nettoYield);
   });
 

@@ -10,6 +10,9 @@ const UGYLDIGE = [
   "https://www.finn.no/?finnkode=1;rm",
   "abc",
   "",
+  "https://www.finn.no@evil.com/?finnkode=481806339",
+  "https://www.finn.no./?finnkode=481806339",
+  "４８１８０６３３９",
 ];
 
 function svar(over: { url?: string; status?: number; tekst?: string } = {}) {
@@ -46,6 +49,14 @@ describe("hentFinnAnnonse", () => {
   it("bygger adressen selv", async () => {
     const hent = fake(svar());
     const r = await hentFinnAnnonse(GYLDIG, hent as unknown as typeof fetch);
+    expect(r).toMatchObject({ ok: true, finnkode: "481806339" });
+    expect(hent).toHaveBeenCalledTimes(1);
+    expect((hent.mock.calls[0] as unknown[])[0]).toBe("https://www.finn.no/realestate/homes/ad.html?finnkode=481806339");
+  });
+
+  it("godtar store bokstaver i protokoll og vertsnavn og henter den kanoniske adressen", async () => {
+    const hent = fake(svar());
+    const r = await hentFinnAnnonse("HTTPS://WWW.FINN.NO/realestate/homes/ad.html?finnkode=481806339", hent as unknown as typeof fetch);
     expect(r).toMatchObject({ ok: true, finnkode: "481806339" });
     expect(hent).toHaveBeenCalledTimes(1);
     expect((hent.mock.calls[0] as unknown[])[0]).toBe("https://www.finn.no/realestate/homes/ad.html?finnkode=481806339");

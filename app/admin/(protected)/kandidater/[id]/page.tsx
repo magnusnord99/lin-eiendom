@@ -20,7 +20,7 @@ export default async function KandidatPage({ params }: { params: Promise<{ id: s
     hentKalkyleStandard(prisma),
   ]);
   if (!data) notFound();
-  const { kandidat, feltkilder, scenarier } = data;
+  const { kandidat, feltkilder, grunnlag, scenarier } = data;
   const eiendomFinnes =
     kandidat.eiendomId != null && (await prisma.bolig.findUnique({ where: { id: kandidat.eiendomId }, select: { id: true } })) != null;
 
@@ -30,7 +30,7 @@ export default async function KandidatPage({ params }: { params: Promise<{ id: s
         ← Alle kandidater
       </Link>
 
-      <KandidatPanel kandidat={kandidat} feltkilder={feltkilder} standard={standard} bilder={lesBilder(kandidat)} scenarier={scenarier} eiendomFinnes={eiendomFinnes} />
+      <KandidatPanel kandidat={kandidat} feltkilder={feltkilder} standard={standard} grunnlag={grunnlag} bilder={lesBilder(kandidat)} scenarier={scenarier} eiendomFinnes={eiendomFinnes} />
 
       <ScenarioTabell kandidatId={kandidat.id} braI={kandidat.braI} harFellesgjeld={(kandidat.fellesgjeld ?? 0) > 0}
         mangler={manglendeKostnadsfelt(kandidat).map((felt) => KOSTNADSFELT_NAVN[felt])} scenarier={scenarier} pakker={pakker} />

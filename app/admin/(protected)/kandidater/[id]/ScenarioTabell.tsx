@@ -47,16 +47,16 @@ const FELLES: Nokkeltall[] = [
   { label: "Egenkapitalbehov", verdi: (k) => kr(k.egenkapital), sterk: true },
 ];
 const LEIE: Nokkeltall[] = [
-  { label: "Netto yield", verdi: (k) => pst(k.leie.nettoYield), rod: (k) => k.leie.nettoYield, sterk: true },
-  { label: "Brutto yield", verdi: (k) => pst(k.leie.bruttoYield) },
-  { label: "Kontantstrøm per mnd", verdi: (k) => kr(k.leie.kontantstromMnd), rod: (k) => k.leie.kontantstromMnd, sterk: true },
-  { label: "Avkastning på egenkapital", verdi: (k) => pst(k.leie.egenkapitalavkastning), rod: (k) => k.leie.egenkapitalavkastning },
+  { label: "Netto yield før skatt", verdi: (k) => pst(k.leie.nettoYield), rod: (k) => k.leie.nettoYield, sterk: true },
+  { label: "Brutto yield før skatt", verdi: (k) => pst(k.leie.bruttoYield) },
+  { label: "Kontantstrøm per mnd før skatt", verdi: (k) => kr(k.leie.kontantstromMnd), rod: (k) => k.leie.kontantstromMnd, sterk: true },
+  { label: "Avkastning på egenkapital før skatt", verdi: (k) => pst(k.leie.egenkapitalavkastning), rod: (k) => k.leie.egenkapitalavkastning },
 ];
 const SALG: Nokkeltall[] = [
   { label: "Fortjeneste etter skatt", verdi: (k) => kr(k.salg.fortjeneste), rod: (k) => k.salg.fortjeneste, sterk: true },
   { label: "Fortjeneste før skatt", verdi: (k) => kr(k.salg.fortjenesteForSkatt), rod: (k) => k.salg.fortjenesteForSkatt },
   { label: "Skatt", verdi: (k) => kr(k.salg.skatt) },
-  { label: "Avkastning på egenkapital", verdi: (k) => pst(k.salg.egenkapitalavkastning), rod: (k) => k.salg.egenkapitalavkastning },
+  { label: "Avkastning på egenkapital etter skatt", verdi: (k) => pst(k.salg.egenkapitalavkastning), rod: (k) => k.salg.egenkapitalavkastning },
   {
     label: "Verdiøkning per oppussingskrone",
     verdi: (k) => (k.salg.verdiPerOppussingskrone == null ? "–" : `${formatTall(k.salg.verdiPerOppussingskrone)} kr`),
@@ -357,7 +357,7 @@ export default function ScenarioTabell({
             {nokkeltallrader(LEIE, (s) => s.leieGjettet)}
             {seksjon("Selge", harFellesgjeld ? "Fellesgjelden følger boligen ved salg og er holdt utenfor." : undefined)}
             {nokkeltallrader(SALG, (s) => s.verdiEtterGjettet)}
-            {seksjon("Stresstest", "kontantstrøm per mnd ved utleie og fortjeneste etter skatt ved salg")}
+            {seksjon("Stresstest", "kontantstrøm per mnd før skatt ved utleie og fortjeneste etter skatt ved salg")}
             {STRESS.map((st) => (
                 <tr key={st.label} className="border-t border-[var(--border)]">
                   <th scope="row" className={`${forsteKolonne} font-normal text-[var(--foreground)]`}>{st.label}</th>

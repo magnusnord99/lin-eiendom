@@ -178,7 +178,10 @@ describe("FINN-actions", () => {
   it("avviser for lang tekst og tekst uten adresse og pris uten å skrive", async () => {
     const lang = await leggTilFraTekstAction("a".repeat(500_001));
     expect(lang).toMatchObject({ ok: false, grunn: "feil" });
-    expect(await leggTilFraTekstAction("bare noe tilfeldig")).toMatchObject({ ok: false, grunn: "feil" });
+    expect(await leggTilFraTekstAction("bare noe tilfeldig")).toEqual({
+      ok: false, grunn: "feil",
+      feilmelding: "Fant verken adresse eller pris i teksten. Sjekk at hele annonsen ble kopiert, eller legg inn manuelt.",
+    });
     expect(mocks.opprettKandidat).not.toHaveBeenCalled();
   });
 
@@ -214,6 +217,16 @@ describe("FINN-actions", () => {
     expect(await oppdaterFraFinnAction(5)).toEqual({ ok: true, endret: ["prisantydning"] });
     expect(mocks.hentFinnAnnonse).toHaveBeenCalledWith("481806339");
     expect(mocks.oppdaterFraUtkast).toHaveBeenCalledWith(expect.anything(), 5, expect.objectContaining({ finnkode: "481806339" }));
+  });
+
+  it("oppdaterFraFinnAction endrer ingenting når siden har en annen finnkode", async () => {
+    mocks.findUnique.mockResolvedValue({ finnkode: "123456789" });
+    mocks.hentFinnAnnonse.mockResolvedValue({ ok: true, finnkode: "123456789", html: fixtur("481806339.html") });
+    expect(await oppdaterFraFinnAction(5)).toEqual({
+      ok: false, grunn: "feil", feilmelding: "Den hentede annonsen har en annen FINN-kode enn kandidaten. Ingenting er endret.",
+    });
+    expect(mocks.oppdaterFraUtkast).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 
   it("oppdaterFraFinnAction uten finnkode henter ingenting", async () => {

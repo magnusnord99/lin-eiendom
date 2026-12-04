@@ -106,6 +106,7 @@ describe("oppdaterKandidat", () => {
     await oppdaterKandidat(prisma, id, { id: 99 });
     await oppdaterKandidat(prisma, id, { eiendomId: 5 });
     await oppdaterKandidat(prisma, id, { feltkilder: "{}" });
+    await oppdaterKandidat(prisma, id, { toString: 1, constructor: "x", hasOwnProperty: null, __proto__: 2 } as never);
     const etter = await prisma.kandidat.findUniqueOrThrow({ where: { id } });
     expect(etter.id).toBe(id);
     expect(etter.eiendomId).toBeNull();
@@ -295,6 +296,24 @@ describe("tilKalkyleInput", () => {
     expect(input.kjopesum).toBe(0);
     expect(input.leieMnd).toBe(0);
     expect(() => beregnKalkyle(input)).not.toThrow();
+  });
+});
+
+describe("grunnlag fra hentKandidat", () => {
+  it("gir kjøpesum, løpende kostnader og lån slik kalkylen bruker dem", async () => {
+    const prisma = await createTestDb();
+    const { id } = await opprettKandidat(prisma, { utkast: manuell("Testveien 1"), kilde: "manuell", brukerId: null });
+    await oppdaterKandidat(prisma, id, {
+      prisantydning: 2_490_000, belaaningsgrad: 60, felleskostMnd: 1000, kommunaleAvgAar: 20_000,
+      eiendomsskattAar: 4000, forsikringAar: 6000,
+    });
+    const hentet = (await hentKandidat(prisma, id))!;
+    expect(hentet.grunnlag).toEqual({ kjopesum: 2_490_000, lopendePerAar: 42_000, laan: 1_494_000 });
+    expect(hentet.scenarier[0].kalkyle.laan).toBe(hentet.grunnlag.laan);
+
+    const kandidat = await prisma.kandidat.findUniqueOrThrow({ where: { id } });
+    const { input } = tilKalkyleInput(kandidat, lagScenario({}), standard);
+    expect(input.lopendePerAar).toBe(42_000);
   });
 });
 

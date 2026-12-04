@@ -52,7 +52,8 @@ const FINN_FEILMELDING: Record<FinnGrunn, string> = {
   blokkert: HENTING_FEILET,
   feil: HENTING_FEILET,
 };
-const TOLKING_FEILET = "Fant hverken adresse eller pris i annonsen. Lim inn hele annonsen under i stedet.";
+const TOLKING_FEILET = "Fant verken adresse eller pris i teksten. Sjekk at hele annonsen ble kopiert, eller legg inn manuelt.";
+const ANNEN_FINNKODE = "Den hentede annonsen har en annen FINN-kode enn kandidaten. Ingenting er endret.";
 const MAKS_INNLIMT = 500_000;
 
 const finnFeil = (grunn: FinnGrunn, feilmelding = FINN_FEILMELDING[grunn]) => ({ ok: false as const, grunn, feilmelding });
@@ -95,6 +96,8 @@ export async function oppdaterFraFinnAction(id: number): Promise<FinnResultat<{ 
   if (!hentet.ok) return finnFeil(hentet.grunn);
   const utkast = tolkFinnHtml(hentet.html);
   if (!harInnhold(utkast)) return finnFeil("feil");
+  // FINN kan sende oss til en annen annonse; da skal ikke kandidaten overskrives med den.
+  if (utkast.finnkode != null && utkast.finnkode !== rad.finnkode) return finnFeil("feil", ANNEN_FINNKODE);
   const resultat = await utfor("oppdatering fra FINN", () => oppdaterFraUtkast(prisma, id, utkast));
   return resultat.ok ? resultat : finnFeil("feil", resultat.feilmelding);
 }

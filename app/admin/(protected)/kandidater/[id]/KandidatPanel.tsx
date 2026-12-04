@@ -7,7 +7,7 @@ import { formatHeleKr, tolkBelop } from "@/lib/penger";
 import Link from "next/link";
 import {
   KANDIDAT_STATUSER, KANDIDAT_STATUS_LABELS,
-  type KandidatRad, type KandidatStatus, type Feltkilde, type ScenarioVisning, type Kostnadsfelt,
+  type KandidatRad, type KandidatStatus, type Feltkilde, type ScenarioVisning, type Kostnadsfelt, type KandidatGrunnlag,
 } from "@/lib/kandidat/kandidat";
 import GjorOmDialog from "./GjorOmDialog";
 import type { KalkyleStandard } from "@/lib/innstilling";
@@ -172,9 +172,11 @@ function Rad({ label, hjelp, children }: { label: string; hjelp?: string; childr
 const kortKlasse = "bg-[var(--card)] rounded-xl border border-[var(--border)] p-5";
 
 export default function KandidatPanel({
-  kandidat, feltkilder, standard, bilder, scenarier, eiendomFinnes,
+  kandidat, feltkilder, standard, grunnlag, bilder, scenarier, eiendomFinnes,
 }: {
   scenarier: ScenarioVisning[];
+  // Kjøpesum, løpende kostnader og lån regnet på serveren på samme måte som kalkylen.
+  grunnlag: KandidatGrunnlag;
   // Om eiendommen kandidaten ble gjort om til fortsatt finnes.
   eiendomFinnes: boolean;
   kandidat: KandidatRad;
@@ -193,12 +195,6 @@ export default function KandidatPanel({
   const etikettFor = (felt: keyof KandidatRad): Etikett | null => (kandidat[felt] == null ? "standard" : fraFinn(felt));
   // Påkrevd kostnadsfelt: tomt viser «mangler, teller som 0»; ellers FINN eller ingenting.
   const kostnadEtikett = (felt: Kostnadsfelt): Etikett | null => (kandidat[felt] == null ? "mangler" : fraFinn(felt));
-
-  const kjopesum = kandidat.kjopesum ?? kandidat.prisantydning ?? 0;
-  const belaaningsgrad = kandidat.belaaningsgrad ?? standard.belaaningsgrad;
-  const lopendePerAar =
-    (kandidat.felleskostMnd ?? 0) * 12 + (kandidat.kommunaleAvgAar ?? 0) + (kandidat.eiendomsskattAar ?? 0) +
-    (kandidat.forsikringAar ?? 0) + (kandidat.annetAar ?? 0);
 
   const nokkelfakta = [
     kandidat.boligtype,
@@ -260,7 +256,7 @@ export default function KandidatPanel({
                 <GjorOmDialog
                   kandidatId={id}
                   scenarier={scenarier}
-                  kjopesum={kjopesum}
+                  kjopesum={grunnlag.kjopesum}
                   harKjopesum={kandidat.kjopesum != null || kandidat.prisantydning != null}
                 />
               ) : eiendomFinnes ? (
@@ -341,7 +337,7 @@ export default function KandidatPanel({
           <Rad label="Fellesgjeld">
             <TallFelt aria="Fellesgjeld" verdi={kandidat.fellesgjeld} etikett={kostnadEtikett("fellesgjeld")} enhet="kr" lagre={lagre("fellesgjeld")} />
           </Rad>
-          <Rad label="Belåningsgrad" hjelp={`Lån ${kr(Math.round((kjopesum * belaaningsgrad) / 100))}`}>
+          <Rad label="Belåningsgrad" hjelp={`Lån ${kr(grunnlag.laan)}`}>
             <TallFelt aria="Belåningsgrad" verdi={kandidat.belaaningsgrad} reserve={standard.belaaningsgrad}
               etikett={etikettFor("belaaningsgrad")} desimaler enhet="%" bredde="w-20" lagre={lagre("belaaningsgrad")} />
           </Rad>
@@ -386,7 +382,7 @@ export default function KandidatPanel({
           </Rad>
           <div className="flex justify-between border-t border-[var(--border)] mt-2 pt-2 text-sm font-semibold text-[var(--foreground)]">
             <span>Sum</span>
-            <span className="tabular-nums">{kr(lopendePerAar)} /år · {kr(lopendePerAar / 12)} /mnd</span>
+            <span className="tabular-nums">{kr(grunnlag.lopendePerAar)} /år · {kr(grunnlag.lopendePerAar / 12)} /mnd</span>
           </div>
           <p className="text-xs text-[var(--muted)] mt-3">
             Tomme felt teller som 0. Leie, verdi etter oppussing og byggetid settes per scenario under.

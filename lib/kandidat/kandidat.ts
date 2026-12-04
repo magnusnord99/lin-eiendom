@@ -237,8 +237,9 @@ export async function oppdaterKandidat(prisma: PrismaClient, id: number, endring
   const data: Record<string, string | number | null> = {};
   const feltkilder = lesFeltkilder(rad);
   for (const felt of Object.keys(endring)) {
+    // Bare egne nøkler: «toString», «constructor» o.l. fra prototypen er ikke felt.
+    if (!Object.hasOwn(REDIGERBARE, felt)) continue;
     const type = REDIGERBARE[felt];
-    if (!type) continue;
     data[felt] = validerFelt(type, endring[felt]);
     feltkilder[felt] = "bruker";
   }
@@ -438,13 +439,31 @@ export function kjopesumFor(kandidat: KandidatRad): number {
   return kandidat.kjopesum ?? kandidat.prisantydning ?? 0;
 }
 
+// Løpende kostnader per år: felleskost × 12 + kommunale avgifter + eiendomsskatt + forsikring + annet.
+export function lopendePerAarFor(kandidat: KandidatRad): number {
+  return (
+    (kandidat.felleskostMnd ?? 0) * 12 +
+    (kandidat.kommunaleAvgAar ?? 0) +
+    (kandidat.eiendomsskattAar ?? 0) +
+    (kandidat.forsikringAar ?? 0) +
+    (kandidat.annetAar ?? 0)
+  );
+}
+
+export function laanbelopFor(kandidat: KandidatRad, standard: KalkyleStandard): number {
+  const belaaningsgrad = kandidat.belaaningsgrad ?? standard.belaaningsgrad;
+  return Math.round((kjopesumFor(kandidat) * belaaningsgrad) / 100);
+}
+
+// Tallene kortet «Kjøp og finansiering» og «Løpende kostnader» viser, regnet på samme måte som kalkylen.
+export type KandidatGrunnlag = { kjopesum: number; lopendePerAar: number; laan: number };
+
 export function tilKalkyleInput(
   kandidat: KandidatRad,
   scenario: ScenarioRad,
   standard: KalkyleStandard
 ): { input: KalkyleInput; verdiEtterGjettet: boolean; leieGjettet: boolean } {
   const kjopesum = kjopesumFor(kandidat);
-  const belaaningsgrad = kandidat.belaaningsgrad ?? standard.belaaningsgrad;
   const laanType: LaanType = (LAAN_TYPER as readonly string[]).includes(kandidat.laanType)
     ? (kandidat.laanType as LaanType)
     : "annuitet";
@@ -459,14 +478,9 @@ export function tilKalkyleInput(
       kjopesum,
       omkostninger: kandidat.omkostninger ?? 0,
       fellesgjeld: kandidat.fellesgjeld ?? 0,
-      lopendePerAar:
-        (kandidat.felleskostMnd ?? 0) * 12 +
-        (kandidat.kommunaleAvgAar ?? 0) +
-        (kandidat.eiendomsskattAar ?? 0) +
-        (kandidat.forsikringAar ?? 0) +
-        (kandidat.annetAar ?? 0),
+      lopendePerAar: lopendePerAarFor(kandidat),
       laan: {
-        belop: Math.round((kjopesum * belaaningsgrad) / 100),
+        belop: laanbelopFor(kandidat, standard),
         rente: kandidat.rente ?? standard.rente,
         type: laanType,
         lopetidAar: kandidat.lopetidAar ?? standard.lopetidAar,
@@ -513,7 +527,9 @@ const scenarioInclude = {
 export async function hentKandidat(
   prisma: PrismaClient,
   id: number
-): Promise<{ kandidat: KandidatRad; feltkilder: Record<string, Feltkilde>; scenarier: ScenarioVisning[] } | null> {
+): Promise<{
+  kandidat: KandidatRad; feltkilder: Record<string, Feltkilde>; grunnlag: KandidatGrunnlag; scenarier: ScenarioVisning[];
+} | null> {
   const rad = await prisma.kandidat.findUnique({ where: { id }, include: scenarioInclude });
   if (!rad) return null;
   const standard = await hentKalkyleStandard(prisma);
@@ -521,6 +537,11 @@ export async function hentKandidat(
   return {
     kandidat,
     feltkilder: lesFeltkilder(kandidat),
+    grunnlag: {
+      kjopesum: kjopesumFor(kandidat),
+      lopendePerAar: lopendePerAarFor(kandidat),
+      laan: laanbelopFor(kandidat, standard),
+    },
     scenarier: scenarier.map((s) => tilVisning(kandidat, s, standard)),
   };
 }
