@@ -4,10 +4,13 @@ import { revalidatePath } from "next/cache";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { hentFinnAnnonse, type FinnHentResultat } from "@/lib/kandidat/kilder/finnHent";
+import { tolkFinnHtml } from "@/lib/kandidat/kilder/finnHtml";
+import { tolkFinnTekst } from "@/lib/kandidat/kilder/finnTekst";
 import {
-  opprettKandidat, oppdaterKandidat, settKandidatStatus, slettKandidat,
+  opprettKandidat, oppdaterKandidat, oppdaterFraUtkast, settKandidatStatus, slettKandidat,
   opprettScenario, oppdaterScenario, slettScenario, settScenarioPost, slettScenarioPost,
-  KANDIDAT_MELDINGER, ADRESSE_FEIL, type KandidatEndring, type KandidatStatus,
+  KANDIDAT_MELDINGER, ADRESSE_FEIL, TEKST_FEIL, KANDIDAT_FEIL, type KandidatUtkast, type KandidatEndring, type KandidatStatus,
 } from "@/lib/kandidat/kandidat";
 
 export type HandlingResultat<T extends object = object> = ({ ok: true } & T) | { ok: false; feilmelding: string };
@@ -34,6 +37,63 @@ async function utfor<T extends object>(hva: string, handling: () => Promise<T>):
     console.error(`Uventet feil ved ${hva}:`, err);
     return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
   }
+}
+
+export type FinnGrunn = Extract<FinnHentResultat, { ok: false }>["grunn"];
+export type FinnResultat<T extends object = object> = ({ ok: true } & T) | { ok: false; grunn: FinnGrunn; feilmelding: string };
+
+const HENTING_FEILET = "Fikk ikke hentet annonsen. Lim inn hele annonsen under i stedet.";
+const FINN_FEILMELDING: Record<FinnGrunn, string> = {
+  ugyldig_lenke: "Det ser ikke ut som en FINN-lenke.",
+  ikke_funnet: "Fant ikke annonsen. Den kan være fjernet.",
+  blokkert: HENTING_FEILET,
+  feil: HENTING_FEILET,
+};
+const TOLKING_FEILET = "Fant hverken adresse eller pris i annonsen. Lim inn hele annonsen under i stedet.";
+const MAKS_INNLIMT = 500_000;
+
+const finnFeil = (grunn: FinnGrunn, feilmelding = FINN_FEILMELDING[grunn]) => ({ ok: false as const, grunn, feilmelding });
+
+// Et utkast uten både adresse og pris regnes som mislykket.
+const harInnhold = (utkast: KandidatUtkast) => utkast.fakta.adresse != null || utkast.fakta.prisantydning != null;
+
+async function opprettFraUtkast(utkast: KandidatUtkast, brukerId: number): Promise<FinnResultat<{ id: number; fantes: boolean }>> {
+  const resultat = await utfor("oppretting av kandidat fra FINN", () =>
+    opprettKandidat(prisma, { utkast, kilde: "finn", brukerId: Number.isInteger(brukerId) ? brukerId : null })
+  );
+  return resultat.ok ? resultat : finnFeil("feil", resultat.feilmelding);
+}
+
+export async function leggTilFraFinnAction(lenke: string): Promise<FinnResultat<{ id: number; fantes: boolean }>> {
+  const brukerId = await krevInnlogget();
+  const hentet = await hentFinnAnnonse(typeof lenke === "string" ? lenke : "");
+  if (!hentet.ok) return finnFeil(hentet.grunn);
+  const utkast = tolkFinnHtml(hentet.html);
+  if (!harInnhold(utkast)) return finnFeil("feil");
+  // Finnkoden vi hentet etter er den som gjelder, selv om tolkeren ikke fant den i siden.
+  return opprettFraUtkast({ ...utkast, finnkode: utkast.finnkode ?? hentet.finnkode }, brukerId);
+}
+
+export async function leggTilFraTekstAction(tekst: string): Promise<FinnResultat<{ id: number; fantes: boolean }>> {
+  const brukerId = await krevInnlogget();
+  if (typeof tekst !== "string" || tekst.trim() === "") return finnFeil("feil", TOLKING_FEILET);
+  if (tekst.length > MAKS_INNLIMT) return finnFeil("feil", TEKST_FEIL);
+  const utkast = tolkFinnTekst(tekst);
+  if (!harInnhold(utkast)) return finnFeil("feil", TOLKING_FEILET);
+  return opprettFraUtkast(utkast, brukerId);
+}
+
+export async function oppdaterFraFinnAction(id: number): Promise<FinnResultat<{ endret: string[] }>> {
+  await krevInnlogget();
+  const rad = await prisma.kandidat.findUnique({ where: { id }, select: { finnkode: true } });
+  if (!rad) return finnFeil("feil", KANDIDAT_FEIL);
+  if (!rad.finnkode) return finnFeil("ugyldig_lenke");
+  const hentet = await hentFinnAnnonse(rad.finnkode);
+  if (!hentet.ok) return finnFeil(hentet.grunn);
+  const utkast = tolkFinnHtml(hentet.html);
+  if (!harInnhold(utkast)) return finnFeil("feil");
+  const resultat = await utfor("oppdatering fra FINN", () => oppdaterFraUtkast(prisma, id, utkast));
+  return resultat.ok ? resultat : finnFeil("feil", resultat.feilmelding);
 }
 
 const tom = async (handling: Promise<void>) => {

@@ -4,6 +4,9 @@ const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
   revalidatePath: vi.fn(),
   opprettKandidat: vi.fn(),
+  oppdaterFraUtkast: vi.fn(),
+  hentFinnAnnonse: vi.fn(),
+  findUnique: vi.fn(),
   oppdaterKandidat: vi.fn(),
   settKandidatStatus: vi.fn(),
   slettKandidat: vi.fn(),
@@ -17,11 +20,13 @@ const mocks = vi.hoisted(() => ({
 vi.mock("next-auth", () => ({ getServerSession: mocks.getServerSession }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
-vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+vi.mock("@/lib/prisma", () => ({ prisma: { kandidat: { findUnique: mocks.findUnique } } }));
+vi.mock("@/lib/kandidat/kilder/finnHent", () => ({ hentFinnAnnonse: mocks.hentFinnAnnonse }));
 vi.mock("@/lib/kandidat/kandidat", async (original) => ({
   ...(await original<typeof import("@/lib/kandidat/kandidat")>()),
   opprettKandidat: mocks.opprettKandidat,
   oppdaterKandidat: mocks.oppdaterKandidat,
+  oppdaterFraUtkast: mocks.oppdaterFraUtkast,
   settKandidatStatus: mocks.settKandidatStatus,
   slettKandidat: mocks.slettKandidat,
   opprettScenario: mocks.opprettScenario,
@@ -31,14 +36,17 @@ vi.mock("@/lib/kandidat/kandidat", async (original) => ({
   slettScenarioPost: mocks.slettScenarioPost,
 }));
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ADRESSE_FEIL, PROSENT_FEIL, SISTE_SCENARIO_FEIL } from "@/lib/kandidat/kandidat";
 import {
   opprettManuellKandidatAction, oppdaterKandidatAction, settStatusAction, slettKandidatAction,
   opprettScenarioAction, oppdaterScenarioAction, slettScenarioAction, settScenarioPostAction, slettScenarioPostAction,
+  leggTilFraFinnAction, leggTilFraTekstAction, oppdaterFraFinnAction,
 } from "./actions";
 
 const libFunksjoner = [
-  mocks.opprettKandidat, mocks.oppdaterKandidat, mocks.settKandidatStatus, mocks.slettKandidat, mocks.opprettScenario,
+  mocks.opprettKandidat, mocks.oppdaterFraUtkast, mocks.hentFinnAnnonse, mocks.oppdaterKandidat, mocks.settKandidatStatus, mocks.slettKandidat, mocks.opprettScenario,
   mocks.oppdaterScenario, mocks.slettScenario, mocks.settScenarioPost, mocks.slettScenarioPost,
 ];
 
@@ -62,6 +70,9 @@ describe("kandidatactions", () => {
       () => slettScenarioAction(1),
       () => settScenarioPostAction(1, 2, { mengde: 1, enhetspris: 1 }),
       () => slettScenarioPostAction(1),
+      () => leggTilFraFinnAction("481806339"),
+      () => leggTilFraTekstAction("tekst"),
+      () => oppdaterFraFinnAction(1),
     ];
     for (const k of kall) await expect(k()).rejects.toThrow("Ikke autorisert.");
     for (const f of libFunksjoner) expect(f).not.toHaveBeenCalled();
@@ -111,5 +122,73 @@ describe("kandidatactions", () => {
     expect(mocks.settScenarioPost).toHaveBeenCalledWith(expect.anything(), 5, 2, { mengde: 3, enhetspris: 900 });
     await settScenarioPostAction(5, 2, null);
     expect(mocks.settScenarioPost).toHaveBeenLastCalledWith(expect.anything(), 5, 2, null);
+  });
+});
+
+const fixtur = (navn: string) => readFileSync(join(process.cwd(), "tests/fixtures/finn", navn), "utf8");
+
+describe("FINN-actions", () => {
+  it("oppretter kandidat fra innlimt annonse, og gir fantes ved gjentatt innliming", async () => {
+    const tekst = fixtur("481806339.txt");
+    expect(await leggTilFraTekstAction(tekst)).toEqual({ ok: true, id: 3, fantes: false });
+    expect(mocks.opprettKandidat).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      kilde: "finn",
+      brukerId: 7,
+      utkast: expect.objectContaining({
+        finnkode: "481806339",
+        fakta: expect.objectContaining({ adresse: "Kvernhusåkeren 13", prisantydning: 2490000 }),
+      }),
+    }));
+    mocks.opprettKandidat.mockResolvedValueOnce({ id: 3, fantes: true });
+    expect(await leggTilFraTekstAction(tekst)).toEqual({ ok: true, id: 3, fantes: true });
+    expect(mocks.hentFinnAnnonse).not.toHaveBeenCalled();
+  });
+
+  it("avviser for lang tekst og tekst uten adresse og pris uten å skrive", async () => {
+    const lang = await leggTilFraTekstAction("a".repeat(500_001));
+    expect(lang).toMatchObject({ ok: false, grunn: "feil" });
+    expect(await leggTilFraTekstAction("bare noe tilfeldig")).toMatchObject({ ok: false, grunn: "feil" });
+    expect(mocks.opprettKandidat).not.toHaveBeenCalled();
+  });
+
+  it("henter, tolker og oppretter fra lenke", async () => {
+    mocks.hentFinnAnnonse.mockResolvedValue({ ok: true, finnkode: "481806339", html: fixtur("481806339.html") });
+    expect(await leggTilFraFinnAction("https://www.finn.no/realestate/homes/ad.html?finnkode=481806339"))
+      .toEqual({ ok: true, id: 3, fantes: false });
+    expect(mocks.opprettKandidat).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      kilde: "finn",
+      utkast: expect.objectContaining({ finnkode: "481806339", fakta: expect.objectContaining({ adresse: "Kvernhusåkeren 13" }) }),
+    }));
+  });
+
+  it("gir norske feilmeldinger for hentefeil og tomme utkast", async () => {
+    const hentingFeilet = "Fikk ikke hentet annonsen. Lim inn hele annonsen under i stedet.";
+    mocks.hentFinnAnnonse.mockResolvedValueOnce({ ok: false, grunn: "ugyldig_lenke" });
+    expect(await leggTilFraFinnAction("x")).toEqual({ ok: false, grunn: "ugyldig_lenke", feilmelding: "Det ser ikke ut som en FINN-lenke." });
+    mocks.hentFinnAnnonse.mockResolvedValueOnce({ ok: false, grunn: "ikke_funnet" });
+    expect(await leggTilFraFinnAction("481806339")).toEqual({ ok: false, grunn: "ikke_funnet", feilmelding: "Fant ikke annonsen. Den kan være fjernet." });
+    mocks.hentFinnAnnonse.mockResolvedValueOnce({ ok: false, grunn: "blokkert" });
+    expect(await leggTilFraFinnAction("481806339")).toEqual({ ok: false, grunn: "blokkert", feilmelding: hentingFeilet });
+    mocks.hentFinnAnnonse.mockResolvedValueOnce({ ok: false, grunn: "feil" });
+    expect(await leggTilFraFinnAction("481806339")).toEqual({ ok: false, grunn: "feil", feilmelding: hentingFeilet });
+    mocks.hentFinnAnnonse.mockResolvedValueOnce({ ok: true, finnkode: "481806339", html: "<html><body>Ingen annonse her</body></html>" });
+    expect(await leggTilFraFinnAction("481806339")).toMatchObject({ ok: false, grunn: "feil" });
+    expect(mocks.opprettKandidat).not.toHaveBeenCalled();
+  });
+
+  it("oppdaterer fra FINN og gir endrede felt", async () => {
+    mocks.findUnique.mockResolvedValue({ finnkode: "481806339" });
+    mocks.hentFinnAnnonse.mockResolvedValue({ ok: true, finnkode: "481806339", html: fixtur("481806339.html") });
+    mocks.oppdaterFraUtkast.mockResolvedValue({ endret: ["prisantydning"] });
+    expect(await oppdaterFraFinnAction(5)).toEqual({ ok: true, endret: ["prisantydning"] });
+    expect(mocks.hentFinnAnnonse).toHaveBeenCalledWith("481806339");
+    expect(mocks.oppdaterFraUtkast).toHaveBeenCalledWith(expect.anything(), 5, expect.objectContaining({ finnkode: "481806339" }));
+  });
+
+  it("oppdaterFraFinnAction uten finnkode henter ingenting", async () => {
+    mocks.findUnique.mockResolvedValue({ finnkode: null });
+    expect(await oppdaterFraFinnAction(5)).toEqual({ ok: false, grunn: "ugyldig_lenke", feilmelding: "Det ser ikke ut som en FINN-lenke." });
+    expect(mocks.hentFinnAnnonse).not.toHaveBeenCalled();
+    expect(mocks.oppdaterFraUtkast).not.toHaveBeenCalled();
   });
 });

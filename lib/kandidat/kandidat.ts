@@ -158,6 +158,27 @@ function erUnikFeil(err: unknown): boolean {
   return typeof err === "object" && err != null && (err as { code?: unknown }).code === "P2002";
 }
 
+// Bare kjente felt med gyldige verdier tas med. Et felt som ikke lar seg tolke
+// droppes, så et rart utkast aldri stopper innleggingen eller oppdateringen.
+function rensFakta(fakta: Partial<KandidatFakta>): Record<string, string | number> {
+  const data: Record<string, string | number> = {};
+  for (const [felt, verdi] of Object.entries(fakta)) {
+    const type = REDIGERBARE[felt];
+    if (!type || KUN_EIER.has(felt) || verdi == null) continue;
+    try {
+      const renset = validerFelt(type, verdi);
+      if (renset != null) data[felt] = renset;
+    } catch {
+      // Ugyldig verdi fra utkastet: la feltet stå tomt.
+    }
+  }
+  return data;
+}
+
+function rensBilder(bilder: unknown): string[] {
+  return Array.isArray(bilder) ? bilder.filter((b): b is string => typeof b === "string") : [];
+}
+
 export async function opprettKandidat(
   prisma: PrismaClient,
   input: { utkast: KandidatUtkast; kilde: "finn" | "manuell"; brukerId: number | null }
@@ -170,23 +191,10 @@ export async function opprettKandidat(
     if (finnes) return { id: finnes.id, fantes: true };
   }
 
-  // Bare kjente felt med gyldige verdier tas med. Et felt som ikke lar seg tolke
-  // droppes, så et rart utkast aldri stopper innleggingen.
-  const data: Record<string, string | number | null> = {};
+  const data = rensFakta(utkast.fakta);
   const feltkilder: Record<string, Feltkilde> = {};
-  for (const [felt, verdi] of Object.entries(utkast.fakta)) {
-    const type = REDIGERBARE[felt];
-    if (!type || KUN_EIER.has(felt) || verdi == null) continue;
-    try {
-      const renset = validerFelt(type, verdi);
-      if (renset == null) continue;
-      data[felt] = renset;
-      feltkilder[felt] = kilde === "finn" ? "finn" : "bruker";
-    } catch {
-      // Ugyldig verdi fra utkastet: la feltet stå tomt.
-    }
-  }
-  const bilder = Array.isArray(utkast.fakta.bilder) ? utkast.fakta.bilder.filter((b) => typeof b === "string") : [];
+  for (const felt of Object.keys(data)) feltkilder[felt] = kilde === "finn" ? "finn" : "bruker";
+  const bilder = rensBilder(utkast.fakta.bilder);
 
   try {
     const rad = await prisma.kandidat.create({
@@ -231,6 +239,46 @@ export async function oppdaterKandidat(prisma: PrismaClient, id: number, endring
   if (Object.keys(data).length === 0) return;
 
   await prisma.kandidat.update({ where: { id }, data: { ...data, feltkilder: JSON.stringify(feltkilder) } });
+}
+
+// Oppdaterer en kandidat fra et nytt utkast fra FINN. Felt eieren har satt (merket «bruker») røres ikke,
+// og et felt som mangler i utkastet står uendret. Gir navnene på felt som faktisk endret verdi.
+export async function oppdaterFraUtkast(
+  prisma: PrismaClient,
+  id: number,
+  utkast: KandidatUtkast
+): Promise<{ endret: string[] }> {
+  const rad = await prisma.kandidat.findUnique({ where: { id } });
+  if (!rad) throw new Error(KANDIDAT_FEIL);
+
+  const feltkilder = lesFeltkilder(rad);
+  const nye: Record<string, string | number> = rensFakta(utkast.fakta);
+  const data: Record<string, string | number> = {};
+  const endret: string[] = [];
+  const lagret = rad as unknown as Record<string, unknown>;
+
+  for (const [felt, verdi] of Object.entries(nye)) {
+    if (feltkilder[felt] === "bruker") continue;
+    feltkilder[felt] = "finn";
+    if (lagret[felt] !== verdi) {
+      data[felt] = verdi;
+      endret.push(felt);
+    }
+  }
+
+  if (Array.isArray(utkast.fakta.bilder)) {
+    const bilder = JSON.stringify(rensBilder(utkast.fakta.bilder));
+    if (bilder !== rad.bilder) {
+      data.bilder = bilder;
+      endret.push("bilder");
+    }
+  }
+
+  await prisma.kandidat.update({
+    where: { id },
+    data: { ...data, feltkilder: JSON.stringify(feltkilder), hentet: new Date() },
+  });
+  return { endret };
 }
 
 export async function settKandidatStatus(prisma: PrismaClient, id: number, status: KandidatStatus): Promise<void> {

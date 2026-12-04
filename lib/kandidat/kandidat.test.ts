@@ -4,7 +4,7 @@ import { beregnKalkyle } from "../kalkyle";
 import type { KalkyleStandard } from "../innstilling";
 import { PAKKE_FEIL } from "../oppussingspakke";
 import {
-  opprettKandidat, oppdaterKandidat, settKandidatStatus, slettKandidat,
+  opprettKandidat, oppdaterKandidat, oppdaterFraUtkast, settKandidatStatus, slettKandidat,
   opprettScenario, oppdaterScenario, slettScenario, settScenarioPost, slettScenarioPost,
   tilKalkyleInput, hentKandidat, hentKandidatliste,
   KANDIDAT_FEIL, SCENARIO_FEIL, STATUS_FEIL, SISTE_SCENARIO_FEIL, ADRESSE_FEIL, BELOP_FEIL, PROSENT_FEIL,
@@ -154,6 +154,55 @@ describe("oppdaterKandidat", () => {
   it("kaster KANDIDAT_FEIL for ukjent kandidat", async () => {
     const prisma = await createTestDb();
     await expect(oppdaterKandidat(prisma, 999, { kjopesum: 1 })).rejects.toThrow(KANDIDAT_FEIL);
+  });
+});
+
+describe("oppdaterFraUtkast", () => {
+  const fraFinn = (fakta: KandidatUtkast["fakta"]): KandidatUtkast => ({ finnkode: "481806339", fakta, mangler: [] });
+
+  it("bevarer det eieren har satt", async () => {
+    const prisma = await createTestDb();
+    const { id } = await opprettKandidat(prisma, {
+      utkast: fraFinn({ adresse: "Kvernhusåkeren 13", prisantydning: 2_490_000, kommunaleAvgAar: 20_410 }),
+      kilde: "finn",
+      brukerId: null,
+    });
+    await oppdaterKandidat(prisma, id, { kommunaleAvgAar: 25_000 });
+
+    const { endret } = await oppdaterFraUtkast(prisma, id, fraFinn({
+      adresse: "Kvernhusåkeren 13", prisantydning: 2_390_000, kommunaleAvgAar: 20_410,
+    }));
+    expect(endret).toEqual(["prisantydning"]);
+    const { kandidat, feltkilder } = (await hentKandidat(prisma, id))!;
+    expect(kandidat.prisantydning).toBe(2_390_000);
+    expect(kandidat.kommunaleAvgAar).toBe(25_000);
+    expect(feltkilder).toMatchObject({ prisantydning: "finn", kommunaleAvgAar: "bruker" });
+    expect(kandidat.hentet).toBeInstanceOf(Date);
+  });
+
+  it("lar felt som mangler stå, oppdaterer bilder og merker nye felt som FINN", async () => {
+    const prisma = await createTestDb();
+    const { id } = await opprettKandidat(prisma, {
+      utkast: fraFinn({ adresse: "Testveien 1", braI: 74, bilder: ["https://images.finncdn.no/a.jpg"] }),
+      kilde: "finn",
+      brukerId: null,
+    });
+    const { endret } = await oppdaterFraUtkast(prisma, id, fraFinn({
+      rom: 3, bilder: ["https://images.finncdn.no/b.jpg"],
+    }));
+    expect(endret.sort()).toEqual(["bilder", "rom"]);
+    const { kandidat, feltkilder } = (await hentKandidat(prisma, id))!;
+    expect(kandidat.braI).toBe(74);
+    expect(kandidat.adresse).toBe("Testveien 1");
+    expect(JSON.parse(kandidat.bilder)).toEqual(["https://images.finncdn.no/b.jpg"]);
+    expect(feltkilder.rom).toBe("finn");
+
+    expect((await oppdaterFraUtkast(prisma, id, fraFinn({ rom: 3 }))).endret).toEqual([]);
+  });
+
+  it("feiler for ukjent kandidat", async () => {
+    const prisma = await createTestDb();
+    await expect(oppdaterFraUtkast(prisma, 999, fraFinn({}))).rejects.toThrow(KANDIDAT_FEIL);
   });
 });
 

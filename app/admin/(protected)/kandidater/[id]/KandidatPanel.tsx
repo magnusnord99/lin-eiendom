@@ -9,7 +9,16 @@ import {
   type KandidatRad, type KandidatStatus, type Feltkilde,
 } from "@/lib/kandidat/kandidat";
 import type { KalkyleStandard } from "@/lib/innstilling";
-import { oppdaterKandidatAction, settStatusAction, slettKandidatAction, type HandlingResultat } from "../actions";
+import { oppdaterKandidatAction, oppdaterFraFinnAction, settStatusAction, slettKandidatAction, type HandlingResultat } from "../actions";
+
+// Norske navn på felt som kan endre seg ved oppdatering fra FINN.
+const FELT_NAVN: Record<string, string> = {
+  tittel: "tittel", adresse: "adresse", postnummer: "postnummer", poststed: "poststed", lat: "breddegrad", lng: "lengdegrad",
+  boligtype: "boligtype", eieform: "eieform", braI: "BRA-i", bra: "BRA", tomteareal: "tomteareal", rom: "rom",
+  soverom: "soverom", byggeaar: "byggeår", energimerke: "energimerke", beskrivelse: "beskrivelse", bilder: "bilder",
+  prisantydning: "prisantydning", omkostninger: "omkostninger", fellesgjeld: "fellesgjeld", formuesverdi: "formuesverdi",
+  felleskostMnd: "felleskostnader", kommunaleAvgAar: "kommunale avgifter", eiendomsskattAar: "eiendomsskatt",
+};
 
 const UVENTET = "Noe gikk galt. Prøv igjen.";
 export const inputKlasse =
@@ -223,8 +232,10 @@ export default function KandidatPanel({
                 <option key={s} value={s}>{KANDIDAT_STATUS_LABELS[s]}</option>
               ))}
             </select>
-            {/* Plass til «Oppdater fra FINN» og «Gjør om til eiendom» (kommer i senere trinn). */}
-            <div className="flex items-center gap-2" data-plass="kandidat-handlinger" />
+            {/* Plass til «Gjør om til eiendom» (kommer i senere trinn). */}
+            <div className="flex items-center gap-2" data-plass="kandidat-handlinger">
+              {kandidat.finnkode && <OppdaterFraFinn id={id} />}
+            </div>
           </div>
         </div>
         {feil && <p className="text-sm text-red-600 dark:text-red-400 mt-2">{feil}</p>}
@@ -359,6 +370,50 @@ export function KandidatNotat({ id, notat }: { id: number; notat: string | null 
       <h2 className="font-semibold text-[var(--foreground)] mb-2">Notat</h2>
       <TekstFelt aria="Notat" verdi={notat} etikett={null} lagre={(verdi) => kjor(() => oppdaterKandidatAction(id, { notat: verdi }))} flerlinjet />
     </section>
+  );
+}
+
+function OppdaterFraFinn({ id }: { id: number }) {
+  const router = useRouter();
+  const [laster, setLaster] = useState(false);
+  const [melding, setMelding] = useState<{ tekst: string; feil: boolean } | null>(null);
+
+  async function oppdater() {
+    setLaster(true);
+    setMelding(null);
+    try {
+      const resultat = await oppdaterFraFinnAction(id);
+      if (resultat.ok) {
+        setMelding({
+          tekst: resultat.endret.length > 0 ? `Endret: ${resultat.endret.map((f) => FELT_NAVN[f] ?? f).join(", ")}` : "Ingen endringer",
+          feil: false,
+        });
+        router.refresh();
+      } else {
+        setMelding({ tekst: resultat.feilmelding, feil: true });
+      }
+    } catch {
+      setMelding({ tekst: UVENTET, feil: true });
+    }
+    setLaster(false);
+  }
+
+  return (
+    <span className="inline-flex flex-col items-end gap-1">
+      <button
+        type="button"
+        onClick={() => void oppdater()}
+        disabled={laster}
+        className="px-3 py-1.5 border border-[var(--border)] rounded-md text-sm text-[var(--foreground)] hover:bg-[var(--card)] transition-colors disabled:opacity-50"
+      >
+        {laster ? "Henter …" : "Oppdater fra FINN"}
+      </button>
+      {melding && (
+        <span role="status" className={`text-xs max-w-72 text-right ${melding.feil ? "text-red-600 dark:text-red-400" : "text-[var(--muted)]"}`}>
+          {melding.tekst}
+        </span>
+      )}
+    </span>
   );
 }
 
