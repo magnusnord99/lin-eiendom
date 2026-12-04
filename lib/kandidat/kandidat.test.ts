@@ -1,0 +1,357 @@
+import { describe, it, expect } from "vitest";
+import { createTestDb } from "../../tests/helpers/testDb";
+import { beregnKalkyle } from "../kalkyle";
+import type { KalkyleStandard } from "../innstilling";
+import { PAKKE_FEIL } from "../oppussingspakke";
+import {
+  opprettKandidat, oppdaterKandidat, settKandidatStatus, slettKandidat,
+  opprettScenario, oppdaterScenario, slettScenario, settScenarioPost, slettScenarioPost,
+  tilKalkyleInput, hentKandidat, hentKandidatliste,
+  KANDIDAT_FEIL, SCENARIO_FEIL, STATUS_FEIL, SISTE_SCENARIO_FEIL, ADRESSE_FEIL, BELOP_FEIL, PROSENT_FEIL,
+  LOPETID_FEIL, LAANTYPE_FEIL, HELTALL_FEIL, SCENARIONAVN_FEIL, BYGGETID_FEIL, MENGDE_FEIL, ENHETSPRIS_FEIL,
+  type KandidatRad, type ScenarioRad, type KandidatUtkast,
+} from "./kandidat";
+
+const standard: KalkyleStandard = {
+  rente: 5.5, belaaningsgrad: 85, lopetidAar: 25, salgskostnadProsent: 2.5,
+  skattProsent: 22, ledighetProsent: 5, vedlikeholdProsent: 5, leiePerM2: 200,
+};
+
+const manuell = (adresse: string): KandidatUtkast => ({ finnkode: null, fakta: { adresse }, mangler: [] });
+
+async function nyPakke(prisma: Awaited<ReturnType<typeof createTestDb>>, navn = "Kjøkken", enhetspris = 15000) {
+  return prisma.oppussingspakke.create({
+    data: { navn, enhet: "m2", enhetspris, standardMengde: 10, mengdeFraAreal: false },
+  });
+}
+
+describe("opprettKandidat", () => {
+  it("opprettKandidat lager kandidat med ett scenario og merker FINN-felt", async () => {
+    const prisma = await createTestDb();
+    const { id, fantes } = await opprettKandidat(prisma, {
+      utkast: {
+        finnkode: "481806339",
+        fakta: { adresse: "Kvernhusåkeren 13", prisantydning: 2_490_000, braI: 74, bilder: ["https://images.finncdn.no/a.jpg"] },
+        mangler: ["fellesgjeld"],
+      },
+      kilde: "finn",
+      brukerId: null,
+    });
+    expect(fantes).toBe(false);
+
+    const hentet = await hentKandidat(prisma, id);
+    expect(hentet).not.toBeNull();
+    expect(hentet!.kandidat.adresse).toBe("Kvernhusåkeren 13");
+    expect(hentet!.kandidat.kilde).toBe("finn");
+    expect(hentet!.kandidat.hentet).toBeInstanceOf(Date);
+    expect(JSON.parse(hentet!.kandidat.bilder)).toEqual(["https://images.finncdn.no/a.jpg"]);
+    expect(hentet!.feltkilder).toEqual({ adresse: "finn", prisantydning: "finn", braI: "finn" });
+    expect(hentet!.scenarier).toHaveLength(1);
+    expect(hentet!.scenarier[0].navn).toBe("Oppussing");
+    expect(hentet!.scenarier[0].poster).toEqual([]);
+  });
+
+  it("bruker «Uten adresse» når adressen mangler i utkastet", async () => {
+    const prisma = await createTestDb();
+    const { id } = await opprettKandidat(prisma, { utkast: { finnkode: null, fakta: {}, mangler: ["adresse"] }, kilde: "manuell", brukerId: null });
+    expect((await hentKandidat(prisma, id))!.kandidat.adresse).toBe("Uten adresse");
+  });
+
+  it("samme finnkode gir samme kandidat", async () => {
+    const prisma = await createTestDb();
+    const utkast: KandidatUtkast = { finnkode: "123", fakta: { adresse: "A" }, mangler: [] };
+
+    const forste = await opprettKandidat(prisma, { utkast, kilde: "finn", brukerId: null });
+    const andre = await opprettKandidat(prisma, { utkast: { ...utkast, fakta: { adresse: "B" } }, kilde: "finn", brukerId: null });
+    expect(andre).toEqual({ id: forste.id, fantes: true });
+    expect((await hentKandidat(prisma, forste.id))!.kandidat.adresse).toBe("A");
+
+    const samtidig = { finnkode: "456", fakta: { adresse: "C" }, mangler: [] };
+    const [a, b] = await Promise.all([
+      opprettKandidat(prisma, { utkast: samtidig, kilde: "finn", brukerId: null }),
+      opprettKandidat(prisma, { utkast: samtidig, kilde: "finn", brukerId: null }),
+    ]);
+    expect(a.id).toBe(b.id);
+    expect([a.fantes, b.fantes].sort()).toEqual([false, true]);
+    expect(await prisma.kandidat.count({ where: { finnkode: "456" } })).toBe(1);
+  });
+});
+
+describe("oppdaterKandidat", () => {
+  it("oppdaterKandidat merker feltet som satt av bruker og avviser ukjente felt", async () => {
+    const prisma = await createTestDb();
+    const { id } = await opprettKandidat(prisma, { utkast: manuell("Testveien 1"), kilde: "manuell", brukerId: null });
+    const for_ = await prisma.kandidat.findUniqueOrThrow({ where: { id } });
+
+    await oppdaterKandidat(prisma, id, { kjopesum: 2_300_000 });
+    const hentet = await hentKandidat(prisma, id);
+    expect(hentet!.kandidat.kjopesum).toBe(2_300_000);
+    expect(hentet!.feltkilder.kjopesum).toBe("bruker");
+
+    await oppdaterKandidat(prisma, id, { id: 99 });
+    await oppdaterKandidat(prisma, id, { eiendomId: 5 });
+    await oppdaterKandidat(prisma, id, { feltkilder: "{}" });
+    const etter = await prisma.kandidat.findUniqueOrThrow({ where: { id } });
+    expect(etter.id).toBe(id);
+    expect(etter.eiendomId).toBeNull();
+    expect(JSON.parse(etter.feltkilder)).toEqual({ ...JSON.parse(for_.feltkilder), kjopesum: "bruker" });
+    expect(await prisma.kandidat.count()).toBe(1);
+  });
+
+  it("tømmer tekstfelt til null og trimmer", async () => {
+    const prisma = await createTestDb();
+    const { id } = await opprettKandidat(prisma, { utkast: manuell("Testveien 1"), kilde: "manuell", brukerId: null });
+    await oppdaterKandidat(prisma, id, { boligtype: "  Enebolig ", notat: "" });
+    const rad = await prisma.kandidat.findUniqueOrThrow({ where: { id } });
+    expect(rad.boligtype).toBe("Enebolig");
+    expect(rad.notat).toBeNull();
+  });
+
+  it("avviser ugyldige verdier uten å skrive noe", async () => {
+    const prisma = await createTestDb();
+    const { id } = await opprettKandidat(prisma, { utkast: manuell("Testveien 1"), kilde: "manuell", brukerId: null });
+    const for_ = await prisma.kandidat.findUniqueOrThrow({ where: { id } });
+
+    const tilfeller: Array<[Record<string, string | number | null>, string]> = [
+      [{ lopetidAar: 0 }, LOPETID_FEIL],
+      [{ lopetidAar: 51 }, LOPETID_FEIL],
+      [{ lopetidAar: 2.5 }, LOPETID_FEIL],
+      [{ rente: -1 }, PROSENT_FEIL],
+      [{ rente: 101 }, PROSENT_FEIL],
+      [{ belaaningsgrad: 100.5 }, PROSENT_FEIL],
+      [{ belaaningsgrad: Number.NaN }, PROSENT_FEIL],
+      [{ laanType: "bolig" }, LAANTYPE_FEIL],
+      [{ laanType: null }, LAANTYPE_FEIL],
+      [{ kjopesum: -1 }, BELOP_FEIL],
+      [{ kjopesum: 1.5 }, BELOP_FEIL],
+      [{ omkostninger: 2_147_483_648 }, BELOP_FEIL],
+      [{ felleskostMnd: "3000" }, BELOP_FEIL],
+      [{ braI: -2 }, HELTALL_FEIL],
+      [{ byggeaar: 1957.5 }, HELTALL_FEIL],
+      [{ adresse: "  " }, ADRESSE_FEIL],
+      [{ adresse: null }, ADRESSE_FEIL],
+      // Et gyldig felt sammen med et ugyldig skal heller ikke lagres.
+      [{ kjopesum: 2_000_000, rente: 200 }, PROSENT_FEIL],
+    ];
+    for (const [endring, melding] of tilfeller) {
+      await expect(oppdaterKandidat(prisma, id, endring), JSON.stringify(endring)).rejects.toThrow(melding);
+    }
+
+    const etter = await prisma.kandidat.findUniqueOrThrow({ where: { id } });
+    expect({ ...etter, oppdatert: null }).toEqual({ ...for_, oppdatert: null });
+  });
+
+  it("godtar grenseverdier og null", async () => {
+    const prisma = await createTestDb();
+    const { id } = await opprettKandidat(prisma, { utkast: manuell("Testveien 1"), kilde: "manuell", brukerId: null });
+    await oppdaterKandidat(prisma, id, {
+      lopetidAar: 50, rente: 0, belaaningsgrad: 100, laanType: "serie", kjopesum: 0, braI: 0, forsikringAar: null,
+    });
+    const rad = await prisma.kandidat.findUniqueOrThrow({ where: { id } });
+    expect(rad).toMatchObject({ lopetidAar: 50, rente: 0, belaaningsgrad: 100, laanType: "serie", kjopesum: 0, braI: 0, forsikringAar: null });
+  });
+
+  it("kaster KANDIDAT_FEIL for ukjent kandidat", async () => {
+    const prisma = await createTestDb();
+    await expect(oppdaterKandidat(prisma, 999, { kjopesum: 1 })).rejects.toThrow(KANDIDAT_FEIL);
+  });
+});
+
+describe("status og sletting", () => {
+  it("setter status, avviser ukjent status, og sletter kandidaten med scenarier", async () => {
+    const prisma = await createTestDb();
+    const { id } = await opprettKandidat(prisma, { utkast: manuell("Testveien 1"), kilde: "manuell", brukerId: null });
+
+    await settKandidatStatus(prisma, id, "vurderes");
+    expect((await prisma.kandidat.findUniqueOrThrow({ where: { id } })).status).toBe("vurderes");
+    await expect(settKandidatStatus(prisma, id, "solgt" as never)).rejects.toThrow(STATUS_FEIL);
+    await expect(settKandidatStatus(prisma, 999, "ny")).rejects.toThrow(KANDIDAT_FEIL);
+
+    await slettKandidat(prisma, id);
+    expect(await prisma.kandidat.count()).toBe(0);
+    expect(await prisma.scenario.count()).toBe(0);
+    await expect(slettKandidat(prisma, id)).rejects.toThrow(KANDIDAT_FEIL);
+  });
+});
+
+function lagKandidat(felt: Partial<KandidatRad>): KandidatRad {
+  return {
+    id: 1, kilde: "manuell", finnkode: null, hentet: null, status: "ny", notat: null, tittel: null, adresse: "Testveien 1",
+    postnummer: null, poststed: null, lat: null, lng: null, boligtype: null, eieform: null, braI: null, bra: null,
+    tomteareal: null, rom: null, soverom: null, byggeaar: null, energimerke: null, beskrivelse: null, bilder: "[]",
+    prisantydning: null, kjopesum: null, omkostninger: null, fellesgjeld: null, formuesverdi: null, felleskostMnd: null,
+    kommunaleAvgAar: null, eiendomsskattAar: null, forsikringAar: null, annetAar: null, belaaningsgrad: null, rente: null,
+    laanType: "annuitet", lopetidAar: null, feltkilder: "{}", opprettetAvId: null, eiendomId: null,
+    opprettet: new Date(), oppdatert: new Date(),
+    ...felt,
+  };
+}
+
+function lagScenario(felt: Partial<ScenarioRad>): ScenarioRad {
+  return { id: 1, kandidatId: 1, navn: "Oppussing", rekkefolge: 0, byggetidMnd: 0, verdiEtter: null, leieMnd: null, poster: [], ...felt };
+}
+
+describe("tilKalkyleInput", () => {
+  it("tilKalkyleInput gjetter leie og verdi når de mangler", () => {
+    const kandidat = lagKandidat({ braI: 74, prisantydning: 2_490_000 });
+    const post = { id: 1, scenarioId: 1, pakkeId: 1, navn: "Kjøkken", enhet: "fast", mengde: 1, enhetspris: 100_000 };
+
+    const gjettet = tilKalkyleInput(kandidat, lagScenario({ poster: [post] }), standard);
+    expect(gjettet.input.leieMnd).toBe(14_800);
+    expect(gjettet.input.verdiEtter).toBe(2_590_000);
+    expect(gjettet.leieGjettet).toBe(true);
+    expect(gjettet.verdiEtterGjettet).toBe(true);
+    expect(gjettet.input.kjopesum).toBe(2_490_000);
+    expect(gjettet.input.laan).toEqual({ belop: Math.round(2_490_000 * 0.85), rente: 5.5, type: "annuitet", lopetidAar: 25 });
+
+    const satt = tilKalkyleInput(kandidat, lagScenario({ poster: [post], leieMnd: 16_000 }), standard);
+    expect(satt.input.leieMnd).toBe(16_000);
+    expect(satt.leieGjettet).toBe(false);
+  });
+
+  it("bruker kandidatens egne tall foran standard og summerer løpende kostnader", () => {
+    const kandidat = lagKandidat({
+      prisantydning: 2_490_000, kjopesum: 2_000_000, belaaningsgrad: 60, rente: 4, lopetidAar: 20, laanType: "serie",
+      felleskostMnd: 1000, kommunaleAvgAar: 20_000, eiendomsskattAar: 4000, forsikringAar: 6000, annetAar: null, omkostninger: 50_000,
+    });
+    const { input, verdiEtterGjettet } = tilKalkyleInput(kandidat, lagScenario({ verdiEtter: 3_000_000, byggetidMnd: 3 }), standard);
+    expect(input.kjopesum).toBe(2_000_000);
+    expect(input.laan).toEqual({ belop: 1_200_000, rente: 4, type: "serie", lopetidAar: 20 });
+    expect(input.lopendePerAar).toBe(12_000 + 20_000 + 4000 + 6000);
+    expect(input.omkostninger).toBe(50_000);
+    expect(input.verdiEtter).toBe(3_000_000);
+    expect(input.byggetidMnd).toBe(3);
+    expect(verdiEtterGjettet).toBe(false);
+  });
+
+  it("tilKalkyleInput tåler en kandidat uten noen tall", () => {
+    const { input } = tilKalkyleInput(lagKandidat({}), lagScenario({}), standard);
+    expect(input.kjopesum).toBe(0);
+    expect(input.leieMnd).toBe(0);
+    expect(() => beregnKalkyle(input)).not.toThrow();
+  });
+});
+
+describe("scenarier", () => {
+  it("settScenarioPost legger til, endrer og fjerner et kryss", async () => {
+    const prisma = await createTestDb();
+    const pakke = await nyPakke(prisma);
+    const { id } = await opprettKandidat(prisma, { utkast: manuell("Testveien 1"), kilde: "manuell", brukerId: null });
+    const scenarioId = (await hentKandidat(prisma, id))!.scenarier[0].id;
+
+    await settScenarioPost(prisma, scenarioId, pakke.id, { mengde: 10, enhetspris: 12_000 });
+    let poster = (await hentKandidat(prisma, id))!.scenarier[0].poster;
+    expect(poster).toEqual([expect.objectContaining({ pakkeId: pakke.id, navn: "Kjøkken", enhet: "m2", mengde: 10, enhetspris: 12_000 })]);
+    expect((await hentKandidat(prisma, id))!.scenarier[0].kalkyle.oppussing).toBe(120_000);
+
+    await settScenarioPost(prisma, scenarioId, pakke.id, { mengde: 12, enhetspris: 12_000 });
+    poster = (await hentKandidat(prisma, id))!.scenarier[0].poster;
+    expect(poster).toHaveLength(1);
+    expect(poster[0].mengde).toBe(12);
+
+    await settScenarioPost(prisma, scenarioId, pakke.id, null);
+    expect((await hentKandidat(prisma, id))!.scenarier[0].poster).toEqual([]);
+  });
+
+  it("settScenarioPost avviser ugyldig mengde og pris, ukjent pakke og ukjent scenario", async () => {
+    const prisma = await createTestDb();
+    const pakke = await nyPakke(prisma);
+    const { id } = await opprettKandidat(prisma, { utkast: manuell("Testveien 1"), kilde: "manuell", brukerId: null });
+    const scenarioId = (await hentKandidat(prisma, id))!.scenarier[0].id;
+
+    await expect(settScenarioPost(prisma, scenarioId, pakke.id, { mengde: 0, enhetspris: 1 })).rejects.toThrow(MENGDE_FEIL);
+    await expect(settScenarioPost(prisma, scenarioId, pakke.id, { mengde: Infinity, enhetspris: 1 })).rejects.toThrow(MENGDE_FEIL);
+    await expect(settScenarioPost(prisma, scenarioId, pakke.id, { mengde: 1, enhetspris: -1 })).rejects.toThrow(ENHETSPRIS_FEIL);
+    await expect(settScenarioPost(prisma, scenarioId, pakke.id, { mengde: 1, enhetspris: 0.5 })).rejects.toThrow(ENHETSPRIS_FEIL);
+    await expect(settScenarioPost(prisma, scenarioId, 999, { mengde: 1, enhetspris: 1 })).rejects.toThrow(PAKKE_FEIL);
+    await expect(settScenarioPost(prisma, 999, pakke.id, { mengde: 1, enhetspris: 1 })).rejects.toThrow(SCENARIO_FEIL);
+    expect(await prisma.scenarioPost.count()).toBe(0);
+  });
+
+  it("slettScenarioPost fjerner en post hvis pakke er slettet", async () => {
+    const prisma = await createTestDb();
+    const pakke = await nyPakke(prisma);
+    const { id } = await opprettKandidat(prisma, { utkast: manuell("Testveien 1"), kilde: "manuell", brukerId: null });
+    const scenarioId = (await hentKandidat(prisma, id))!.scenarier[0].id;
+    await settScenarioPost(prisma, scenarioId, pakke.id, { mengde: 1, enhetspris: 1000 });
+    await prisma.oppussingspakke.delete({ where: { id: pakke.id } });
+
+    const [post] = (await hentKandidat(prisma, id))!.scenarier[0].poster;
+    expect(post).toMatchObject({ pakkeId: null, navn: "Kjøkken" });
+    await slettScenarioPost(prisma, post.id);
+    expect(await prisma.scenarioPost.count()).toBe(0);
+    await expect(slettScenarioPost(prisma, post.id)).rejects.toThrow(SCENARIO_FEIL);
+  });
+
+  it("opprettScenario kopierer poster, byggetid, verdi og leie, og oppdaterScenario validerer", async () => {
+    const prisma = await createTestDb();
+    const pakke = await nyPakke(prisma);
+    const { id } = await opprettKandidat(prisma, { utkast: manuell("Testveien 1"), kilde: "manuell", brukerId: null });
+    const forsteId = (await hentKandidat(prisma, id))!.scenarier[0].id;
+    await settScenarioPost(prisma, forsteId, pakke.id, { mengde: 10, enhetspris: 12_000 });
+    await oppdaterScenario(prisma, forsteId, { byggetidMnd: 2, verdiEtter: 2_900_000, leieMnd: 14_000 });
+
+    const kopi = await opprettScenario(prisma, id, "Kopi", forsteId);
+    const tomt = await opprettScenario(prisma, id, "  Tomt  ");
+    const scenarier = (await hentKandidat(prisma, id))!.scenarier;
+    expect(scenarier.map((s) => s.navn)).toEqual(["Oppussing", "Kopi", "Tomt"]);
+    const kopiert = scenarier.find((s) => s.id === kopi.id)!;
+    expect(kopiert).toMatchObject({ byggetidMnd: 2, verdiEtter: 2_900_000, verdiEtterGjettet: false, leieMnd: 14_000, leieGjettet: false });
+    expect(kopiert.poster).toEqual([expect.objectContaining({ pakkeId: pakke.id, mengde: 10, enhetspris: 12_000 })]);
+    expect(scenarier.find((s) => s.id === tomt.id)!.poster).toEqual([]);
+
+    await expect(opprettScenario(prisma, id, "")).rejects.toThrow(SCENARIONAVN_FEIL);
+    await expect(opprettScenario(prisma, 999, "X")).rejects.toThrow(KANDIDAT_FEIL);
+    const annen = await opprettKandidat(prisma, { utkast: manuell("Annen vei 2"), kilde: "manuell", brukerId: null });
+    await expect(opprettScenario(prisma, annen.id, "X", forsteId)).rejects.toThrow(SCENARIO_FEIL);
+
+    await expect(oppdaterScenario(prisma, forsteId, { byggetidMnd: 121 })).rejects.toThrow(BYGGETID_FEIL);
+    await expect(oppdaterScenario(prisma, forsteId, { byggetidMnd: -1 })).rejects.toThrow(BYGGETID_FEIL);
+    await expect(oppdaterScenario(prisma, forsteId, { verdiEtter: -5 })).rejects.toThrow(BELOP_FEIL);
+    await expect(oppdaterScenario(prisma, forsteId, { leieMnd: 10.5 })).rejects.toThrow(BELOP_FEIL);
+    await expect(oppdaterScenario(prisma, forsteId, { navn: "x".repeat(101) })).rejects.toThrow(SCENARIONAVN_FEIL);
+    await expect(oppdaterScenario(prisma, 999, { navn: "X" })).rejects.toThrow(SCENARIO_FEIL);
+
+    await oppdaterScenario(prisma, forsteId, { verdiEtter: null, leieMnd: null, navn: "Kun kjøkken" });
+    const oppdatert = (await hentKandidat(prisma, id))!.scenarier[0];
+    expect(oppdatert).toMatchObject({ navn: "Kun kjøkken", byggetidMnd: 2, verdiEtterGjettet: true, leieGjettet: true });
+  });
+
+  it("slettScenario nekter å fjerne det siste scenariet", async () => {
+    const prisma = await createTestDb();
+    const { id } = await opprettKandidat(prisma, { utkast: manuell("Testveien 1"), kilde: "manuell", brukerId: null });
+    const forsteId = (await hentKandidat(prisma, id))!.scenarier[0].id;
+    const andre = await opprettScenario(prisma, id, "Total");
+
+    await slettScenario(prisma, forsteId);
+    expect((await hentKandidat(prisma, id))!.scenarier.map((s) => s.id)).toEqual([andre.id]);
+    await expect(slettScenario(prisma, andre.id)).rejects.toThrow(SISTE_SCENARIO_FEIL);
+    await expect(slettScenario(prisma, forsteId)).rejects.toThrow(SCENARIO_FEIL);
+    expect(await prisma.scenario.count()).toBe(1);
+  });
+});
+
+describe("hentKandidatliste", () => {
+  it("hentKandidatliste skjuler forkastede og velger scenariet med høyest netto yield", async () => {
+    const prisma = await createTestDb();
+    const a = await opprettKandidat(prisma, { utkast: { finnkode: null, fakta: { adresse: "A", prisantydning: 2_000_000, braI: 70 }, mangler: [] }, kilde: "manuell", brukerId: null });
+    const b = await opprettKandidat(prisma, { utkast: manuell("B"), kilde: "manuell", brukerId: null });
+    await settKandidatStatus(prisma, b.id, "forkastet");
+
+    const forsteId = (await hentKandidat(prisma, a.id))!.scenarier[0].id;
+    await oppdaterScenario(prisma, forsteId, { leieMnd: 10_000 });
+    const bedre = await opprettScenario(prisma, a.id, "Høy leie");
+    await oppdaterScenario(prisma, bedre.id, { leieMnd: 20_000 });
+    await opprettScenario(prisma, a.id, "Lav leie").then((s) => oppdaterScenario(prisma, s.id, { leieMnd: 5000 }));
+
+    const liste = await hentKandidatliste(prisma);
+    expect(liste.map((r) => r.kandidat.adresse)).toEqual(["A"]);
+    expect(liste[0].beste?.id).toBe(bedre.id);
+
+    expect((await hentKandidatliste(prisma, { status: "alle" })).map((r) => r.kandidat.adresse).sort()).toEqual(["A", "B"]);
+    const forkastede = await hentKandidatliste(prisma, { status: "forkastet" });
+    expect(forkastede.map((r) => r.kandidat.adresse)).toEqual(["B"]);
+    // Uten tall har B ingen netto yield; da velges første scenario.
+    expect(forkastede[0].beste?.navn).toBe("Oppussing");
+  });
+});
