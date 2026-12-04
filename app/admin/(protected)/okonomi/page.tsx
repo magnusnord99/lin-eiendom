@@ -55,7 +55,10 @@ export default async function OkonomiOversiktPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-[var(--foreground)] mb-8">Økonomi</h1>
+      <div className="flex flex-wrap items-baseline justify-between gap-3 mb-8">
+        <h1 className="text-2xl font-bold text-[var(--foreground)]">Økonomi</h1>
+        <Link href="/admin/okonomi/prognose" className="text-sm font-medium text-[var(--primary-text)] hover:underline">Langtidsprognose, flere år frem →</Link>
+      </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         {kort.map((k) => (

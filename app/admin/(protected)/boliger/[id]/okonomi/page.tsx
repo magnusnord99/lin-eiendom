@@ -5,6 +5,8 @@ import { hentOkonomi, nokkeltallFor, beregnLaan, beregnPrognose, forstePlussMane
 import { formatHeleKr } from "@/lib/penger";
 import EiendomFaner from "@/components/admin/EiendomFaner";
 import PrognoseTabell, { manedLabel } from "@/components/admin/PrognoseTabell";
+import { hentForutsetninger } from "@/lib/langtidsprognose";
+import { EiendomPrognoseSkjema } from "@/components/admin/PrognoseSkjema";
 import OkonomiPanel from "./OkonomiPanel";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +19,7 @@ export default async function OkonomiPage({ params }: { params: Promise<{ id: st
   const [eiendom] = Number.isInteger(eiendomId) ? await hentOkonomi(prisma, eiendomId) : [];
   if (!eiendom) notFound();
 
+  const standard = await hentForutsetninger(prisma);
   const iDag = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Oslo" }).format(new Date());
   const tall = nokkeltallFor(eiendom, iDag);
   const scenarier = [1, 2, 3].map((tillegg) => ({ tillegg, tall: nokkeltallFor(eiendom, iDag, tillegg) }));
@@ -158,6 +161,24 @@ export default async function OkonomiPage({ params }: { params: Promise<{ id: st
         laan={eiendom.laan.map((l) => ({ ...l, status: beregnLaan(l, iDag) }))}
         poster={eiendom.poster}
       />
+
+      <section className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 space-y-5 mt-8">
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <div>
+            <h2 className="font-semibold text-[var(--foreground)]">Langtidsprognose</h2>
+            <p className="text-sm text-[var(--muted)] mt-1">Egne forutsetninger for denne boligen. Tomme felt bruker selskapets standard. Et planlagt salg innfrir lånene og tar boligen ut av prognosen.</p>
+          </div>
+          <Link href={`/admin/okonomi/prognose?bare=${eiendomId}`} className="text-sm text-[var(--primary-text)] hover:underline">Se bare denne boligen →</Link>
+        </div>
+        <EiendomPrognoseSkjema
+          eiendomId={eiendomId}
+          standard={standard}
+          initial={{
+            prisvekst: eiendom.prisvekstProsent, leievekst: eiendom.leievekstProsent, kostnadsvekst: eiendom.kostnadsvekstProsent,
+            planlagtSalgDato: eiendom.planlagtSalgDato, planlagtSalgssum: eiendom.planlagtSalgssum,
+          }}
+        />
+      </section>
 
       <p className="text-xs text-[var(--muted)] mt-8 max-w-3xl">
         Tallene er beregnet ut fra lånevilkårene og de inntektene og kostnadene som er lagt inn her, ikke fra faktiske betalinger.
