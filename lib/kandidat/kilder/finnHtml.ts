@@ -148,7 +148,7 @@ function lesBilder(rot: HTMLElement): string[] {
 function lesKoordinater(html: string): { lat: number; lng: number } | null {
   const mønstre = [
     /lat=(-?\d{1,2}\.\d+)(?:&amp;|&|\\+u0026)l(?:ng|on)=(-?\d{1,3}\.\d+)/,
-    /\\*"lat\\*"\s*,\s*(-?\d{1,2}\.\d+)\s*,\s*\\*"lng\\*"\s*,\s*(-?\d{1,3}\.\d+)/,
+    /"lat\\*"\s*,\s*(-?\d{1,2}\.\d+)\s*,\s*\\?"lng\\*"\s*,\s*(-?\d{1,3}\.\d+)/,
   ];
   for (const mønster of mønstre) {
     const treff = mønster.exec(html);
@@ -163,7 +163,7 @@ function lesKoordinater(html: string): { lat: number; lng: number } | null {
 function lesFinnkode(rot: HTMLElement): string | null {
   const info = medTestid(rot, "object-info");
   const kilde = info ? info.text : rot.text;
-  return /FINN-kode\s*:?\s*(\d{6,12})/i.exec(kilde)?.[1] ?? null;
+  return /FINN-kode[\s:]{0,20}(\d{6,12})/i.exec(kilde)?.[1] ?? null;
 }
 
 const TALLFELT = Object.keys(TALL_TESTID) as TallFelt[];

@@ -70,4 +70,25 @@ describe("tolkFinnHtml", () => {
     );
     expect(u.fakta).toMatchObject({ fellesgjeld: 100000, felleskostMnd: 2000, boligtype: "Leilighet" });
   });
+
+  it("bruker lineær tid på patologisk input", () => {
+    for (const inn of [
+      "\\".repeat(200_000),
+      '"lat\\",1.1,'.repeat(20_000),
+      "FINN-kode" + " ".repeat(200_000),
+      "FINN-kode ".repeat(50_000),
+      "lat=1." + "1".repeat(200_000),
+      "<br" + " ".repeat(200_000),
+    ]) {
+      const start = Date.now();
+      tolkFinnHtml(inn);
+      expect(Date.now() - start).toBeLessThan(2000);
+    }
+  });
+
+  it("leser koordinater og finnkode med vanlig mellomrom", () => {
+    const u = tolkFinnHtml('<script>"lat\\",62.5,\\"lng\\",6.1</script><div data-testid="object-info">FINN-kode: 123456789</div>');
+    expect(u.finnkode).toBe("123456789");
+    expect(u.fakta.lat).toBe(62.5);
+  });
 });

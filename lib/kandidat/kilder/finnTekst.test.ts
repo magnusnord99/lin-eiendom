@@ -43,4 +43,21 @@ describe("tolkFinnTekst", () => {
       expect(() => tolkFinnTekst(inn)).not.toThrow();
     }
   });
+
+  it("bruker lineær tid på patologisk input", () => {
+    for (const inn of [
+      "x".repeat(500_000),
+      ", ".repeat(250_000),
+      "a, 1234 ".repeat(60_000),
+      "Rom\n".repeat(200_000),
+      "ab\n".repeat(200_000),
+      "1 ".repeat(250_000) + "1111",
+      "\t".repeat(300_000),
+      ("Prisantydning\n" + "9".repeat(100) + "\n").repeat(5_000),
+    ]) {
+      const start = Date.now();
+      tolkFinnTekst(inn);
+      expect(Date.now() - start).toBeLessThan(2000);
+    }
+  });
 });
