@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fordelTimer, kapasitetTimer, byggDagPlaner, oppsummer, tellUtenfor, formaterTimer, IKKE_TILDELT } from "./kalenderplan";
+import { fordelTimer, kapasitetTimer, byggDagPlaner, byggPersonSerier, oppsummer, tellUtenfor, formaterTimer, IKKE_TILDELT } from "./kalenderplan";
 import { dagerMellom } from "./kalenderstriper";
 
 const o = (f: Partial<Parameters<typeof fordelTimer>[0]>) => ({ id: 1, tittel: "Male", start: "2026-12-14", frist: "2026-12-18", estimerteTimer: 10, ansvarligIder: [1], ...f });
@@ -112,5 +112,34 @@ describe("formaterTimer", () => {
     expect(formaterTimer(8)).toBe("8 t");
     expect(formaterTimer(3.3333)).toBe("3,3 t");
     expect(formaterTimer(0)).toBe("0 t");
+  });
+});
+
+describe("byggPersonSerier", () => {
+  const uke = dagerMellom("2026-12-14", "2026-12-20");
+
+  it("gir én serie per person med planlagt og kapasitet for hver dag, også dager uten timer", () => {
+    const serier = byggPersonSerier(
+      [o({ estimerteTimer: 50 })],
+      [t(1, "2026-12-14"), t(1, "2026-12-19", { fraKl: "10:00", tilKl: "14:00" }), t(2, "2026-12-15")],
+      uke, "2026-12-14");
+    expect(serier.map((s) => s.brukerId)).toEqual([1, 2]);
+    const magnus = serier[0].dager;
+    expect(magnus).toHaveLength(7);
+    expect(magnus[0]).toEqual({ dato: "2026-12-14", planlagt: 10, kapasitet: 8, overbooket: true });
+    expect(magnus[1]).toEqual({ dato: "2026-12-15", planlagt: 10, kapasitet: null, overbooket: false });
+    expect(magnus[5]).toEqual({ dato: "2026-12-19", planlagt: 0, kapasitet: 4, overbooket: false });
+    expect(serier[1].dager[1]).toEqual({ dato: "2026-12-15", planlagt: 0, kapasitet: 8, overbooket: false });
+  });
+
+  it("legger ikke tildelte timer sist, og utelater den serien når den er tom", () => {
+    const med = byggPersonSerier([o({ id: 1 }), o({ id: 2, ansvarligIder: [] })], [], uke, "2026-12-14");
+    expect(med.map((s) => s.brukerId)).toEqual([1, IKKE_TILDELT]);
+    expect(med[1].dager[0]).toMatchObject({ planlagt: 2, kapasitet: null });
+    expect(byggPersonSerier([o({})], [], uke, "2026-12-14").map((s) => s.brukerId)).toEqual([1]);
+  });
+
+  it("er tom når ingen har timer eller markering i perioden", () => {
+    expect(byggPersonSerier([], [t(1, "2027-01-10")], uke, "2026-12-14")).toEqual([]);
   });
 });

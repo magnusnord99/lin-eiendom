@@ -185,6 +185,22 @@ describe("KalenderGrid i planleggingsmodus", () => {
     expect(html).toContain("Oppgaver uten både start og ferdigdato fordeles ikke.");
   });
 
+  it("tegner timer per dag for hver person, med kapasitet og merke på overbookede dager", () => {
+    const html = tegn([male], [tilg(1, "2026-12-01", { brukerId: 1 }), tilg(2, "2026-12-02", { brukerId: 1 })], plan);
+    expect(html).toContain("Timer per dag");
+    expect(antall(html, "data-graf-dag=")).toBe(7); // én person, sju dager
+    expect(antall(html, "data-graf-kapasitet")).toBe(2);
+    expect(html).toContain('title="Tir 01.12: 10 t planlagt, kapasitet 8 t (over kapasitet)"');
+    expect(html).toContain('title="Tor 03.12: 10 t planlagt, ukjent kapasitet"');
+    expect(html).toContain("Planlagt mot kapasitet");
+    expect(html).toContain("20 t av 16 t");
+  });
+
+  it("viser ingen grafer når det ikke er noe å tegne, og ikke i vanlig modus", () => {
+    expect(tegn([], [], plan)).not.toContain("Timer per dag");
+    expect(tegn([male])).not.toContain("Timer per dag");
+  });
+
   it("gjør oppgavestripene klikkbare bare i planleggingsmodus", () => {
     expect(tegn([male], [], plan)).toContain('role="button"');
     expect(tegn([male])).not.toContain('role="button"');

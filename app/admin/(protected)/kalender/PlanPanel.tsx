@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { formaterTimer, type Fordeling, type Oppsummering } from "@/lib/kalenderplan";
+import { formaterTimer, type Fordeling, type Oppsummering, type PersonSerie } from "@/lib/kalenderplan";
+import PlanGrafer from "./PlanGrafer";
 import type { Periode } from "@/lib/kalenderstriper";
 import { formaterDatoNorsk, type KalenderOppgave } from "./kalenderTyper";
 
@@ -39,12 +40,16 @@ export type ValgtOppgave = { oppgave: KalenderOppgave; periode: Periode; fordeli
 export default function PlanPanel({
   periodeNavn,
   oppsummering,
+  serier,
+  iDag,
   navn,
   valgt,
   onLukkValgt,
 }: {
   periodeNavn: string;
   oppsummering: Oppsummering;
+  serier: PersonSerie[];
+  iDag: string;
   navn: Map<number, string>;
   valgt: ValgtOppgave | null;
   onLukkValgt: () => void;
@@ -107,6 +112,8 @@ export default function PlanPanel({
           verdi={oppsummering.snittPerArbeidsdag == null ? "–" : formaterTimer(oppsummering.snittPerArbeidsdag)}
         />
       </div>
+
+      <PlanGrafer serier={serier} oppsummering={oppsummering} navn={navn} iDag={iDag} />
 
       {(oppsummering.personer.length > 0 || oppsummering.ikkeTildelt > 0) && (
         <div className="overflow-x-auto">

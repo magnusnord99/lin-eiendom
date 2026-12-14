@@ -11,7 +11,7 @@ import {
   type Stripe,
 } from "@/lib/kalenderstriper";
 import { settOppgaveDatoerAction, flyttTilgjengelighetKantAction, gjenopprettTilgjengelighetAction } from "./actions";
-import { byggDagPlaner, fordelTimer, formaterTimer, oppsummer, tellUtenfor, type PlanOppgave, type PlanTilg } from "@/lib/kalenderplan";
+import { byggDagPlaner, byggPersonSerier, fordelTimer, formaterTimer, oppsummer, tellUtenfor, type PlanOppgave, type PlanTilg } from "@/lib/kalenderplan";
 import { useDra, type Dra } from "./useDra";
 import PlanPanel from "./PlanPanel";
 import {
@@ -356,6 +356,7 @@ export default function KalenderGrid({
     return {
       oppgaver: planOppgaver,
       dagPlaner: byggDagPlaner(planOppgaver, planTilg, synligeDatoer, iDag),
+      serier: byggPersonSerier(planOppgaver, planTilg, periode, iDag),
       oppsummering: {
         ...oppsummer(planOppgaver, planTilg, periode, iDag),
         utenfor: tellUtenfor([...planOppgaver, ...andrePlanOppgaver], iDag),
@@ -551,6 +552,8 @@ export default function KalenderGrid({
         <PlanPanel
           periodeNavn={visning === "uke" ? `uke ${ukenummer(ukeDatoer[0])}` : manedNavn(anker)}
           oppsummering={plan.oppsummering}
+          serier={plan.serier}
+          iDag={iDag}
           navn={navn}
           valgt={
             valgtOppgave && valgtPlanOppgave

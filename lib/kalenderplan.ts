@@ -215,3 +215,31 @@ export function formaterTimer(timer: number): string {
   const avrundet = Math.round(timer * 10) / 10;
   return `${String(avrundet).replace(".", ",")} t`;
 }
+
+export type PersonSerie = {
+  brukerId: number;
+  dager: Array<{ dato: string; planlagt: number; kapasitet: number | null; overbooket: boolean }>;
+};
+
+// Til grafene: for hver person som har timer eller markering i perioden, planlagte
+// timer og kapasitet dag for dag (også dager uten timer). «Ikke tildelt» kommer sist.
+export function byggPersonSerier(oppgaver: PlanOppgave[], tilg: PlanTilg[], datoer: string[], iDag: string): PersonSerie[] {
+  const planer = byggDagPlaner(oppgaver, tilg, datoer, iDag);
+  const oppslag = tilgOppslag(tilg);
+  const iPerioden = new Set(datoer);
+
+  const ider = new Set<number>();
+  for (const rad of tilg) if (iPerioden.has(rad.dato)) ider.add(rad.brukerId);
+  for (const plan of planer.values()) for (const person of plan.personer) ider.add(person.brukerId);
+
+  return [...ider]
+    .sort((a, b) => Number(a === IKKE_TILDELT) - Number(b === IKKE_TILDELT) || a - b)
+    .map((brukerId) => ({
+      brukerId,
+      dager: datoer.map((dato) => {
+        const person = planer.get(dato)?.personer.find((p) => p.brukerId === brukerId);
+        const kapasitet = brukerId === IKKE_TILDELT ? null : kapasitetTimer(oppslag.get(tilgNokkel(brukerId, dato)));
+        return { dato, planlagt: person?.planlagt ?? 0, kapasitet, overbooket: person?.overbooket ?? false };
+      }),
+    }));
+}
