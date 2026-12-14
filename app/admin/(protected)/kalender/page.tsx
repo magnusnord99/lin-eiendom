@@ -3,7 +3,8 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hentTilgjengelighetForPeriode, tellLedigePerDag } from "@/lib/tilgjengelighet";
 import { hentArbeidshendelserForPeriode } from "@/lib/arbeidshendelse";
-import { hentOppgaverForKalender, oppgavePeriode, tilOppgaveKort } from "@/lib/oppgave";
+import { hentOppgaver, oppgavePeriode, tilOppgaveKort } from "@/lib/oppgave";
+import type { PlanOppgave } from "@/lib/kalenderplan";
 import KalenderGrid from "./KalenderGrid";
 
 export const dynamic = "force-dynamic";
@@ -54,6 +55,8 @@ export default async function KalenderPage({
   // defaults to "maned". This only decides which of the already-fetched date-keys
   // KalenderGrid renders on first paint; it never changes what gets fetched above.
   const initialVisning: "maned" | "uke" = visningParam === "uke" ? "uke" : "maned";
+  // Samme hvitelisting for planleggingsmodus (`?modus=planlegg`).
+  const initialModus: "vanlig" | "planlegg" = params.modus === "planlegg" ? "planlegg" : "vanlig";
 
   const [aar, maaned] = anker.split("-").map(Number);
 
@@ -83,9 +86,11 @@ export default async function KalenderPage({
 
   const [session, tilgjengelighetRader, arbeidshendelseRader, oppgaveRader, boliger] = await Promise.all([
     getServerSession(authOptions),
-    hentTilgjengelighetForPeriode(prisma, gridStart, gridSlutt),
+    // Én dag ekstra på hver side: da ser kalenderen om en markering fortsetter utenfor
+    // de viste ukene, og gir ikke et håndtak der stripen egentlig ikke slutter.
+    hentTilgjengelighetForPeriode(prisma, new Date(gridStart.getTime() - 86_400_000), new Date(gridSlutt.getTime() + 86_400_000)),
     hentArbeidshendelserForPeriode(prisma, gridStart, gridSlutt),
-    hentOppgaverForKalender(prisma),
+    hentOppgaver(prisma),
     prisma.bolig.findMany({ orderBy: { tittel: "asc" }, select: { id: true, tittel: true } }),
   ]);
 
@@ -114,10 +119,23 @@ export default async function KalenderPage({
   const iDag = dagensDatoOslo();
   const forsteDag = gridDatoer[0];
   const sisteDag = gridDatoer[gridDatoer.length - 1];
+  // Resten av de uferdige oppgavene tegnes ikke, men telles i planleggingsmodusen.
+  const andrePlanOppgaver: PlanOppgave[] = [];
   const oppgaver = oppgaveRader.flatMap((rad) => {
+    if (rad.status === "ferdig") return [];
     const kort = tilOppgaveKort(rad);
     const periode = oppgavePeriode(kort, iDag);
-    if (!periode || periode.til < forsteDag || periode.fra > sisteDag) return [];
+    if (!periode || periode.til < forsteDag || periode.fra > sisteDag) {
+      andrePlanOppgaver.push({
+        id: kort.id,
+        tittel: kort.tittel,
+        start: kort.start,
+        frist: kort.frist,
+        estimerteTimer: kort.estimerteTimer,
+        ansvarligIder: kort.ansvarlige.map((a) => a.id),
+      });
+      return [];
+    }
     return [
       {
         id: kort.id,
@@ -131,13 +149,14 @@ export default async function KalenderPage({
         fra: periode.fra,
         til: periode.til,
         forfalt: kort.frist != null && kort.frist < iDag,
-        ansvarlige: kort.ansvarlige.map((a) => a.navn),
+        ansvarlige: kort.ansvarlige,
+        estimerteTimer: kort.estimerteTimer,
       },
     ];
   });
 
   const ledigTelling = tellLedigePerDag(
-    tilgjengelighet.map((rad) => ({ dato: rad.dato, status: rad.status }))
+    tilgjengelighet.filter((rad) => rad.dato >= forsteDag && rad.dato <= sisteDag).map((rad) => ({ dato: rad.dato, status: rad.status }))
   );
 
   const naavaerendeBrukerId = session?.user?.id ? Number(session.user.id) : null;
@@ -148,11 +167,14 @@ export default async function KalenderPage({
       <KalenderGrid
         anker={anker}
         initialVisning={initialVisning}
+        initialModus={initialModus}
+        iDag={iDag}
         gridDatoer={gridDatoer}
         boliger={boliger}
         tilgjengelighet={tilgjengelighet}
         arbeidshendelser={arbeidshendelser}
         oppgaver={oppgaver}
+        andrePlanOppgaver={andrePlanOppgaver}
         ledigTelling={ledigTelling}
         naavaerendeBrukerId={naavaerendeBrukerId}
       />

@@ -39,6 +39,14 @@ function tilDato(iso: string): Date | null {
   return !Number.isNaN(dato.getTime()) && dato.toISOString().slice(0, 10) === iso ? dato : null;
 }
 
+// Norsk feilmelding, eller null når start og ferdig (åååå-mm-dd eller null) er gyldige.
+export function validerOppgaveDatoer(start: string | null, frist: string | null): string | null {
+  if (start != null && (typeof start !== "string" || tilDato(start) == null)) return "Ugyldig dato.";
+  if (frist != null && (typeof frist !== "string" || tilDato(frist) == null)) return "Ugyldig dato.";
+  if (start != null && frist != null && start > frist) return "Start kan ikke være etter ferdig.";
+  return null;
+}
+
 // Returnerer en norsk feilmelding, eller null når feltene er gyldige. Sjekker ikke
 // at ansvarlige og delprosjekt finnes; det gjør handlingen mot databasen.
 export function validerOppgave(input: OppgaveInput): string | null {
@@ -63,9 +71,8 @@ export function validerOppgave(input: OppgaveInput): string | null {
   ) {
     return "Estimert kostnad må være et heltall på 0 eller mer.";
   }
-  if (input.start != null && tilDato(input.start) == null) return "Ugyldig dato.";
-  if (input.frist != null && tilDato(input.frist) == null) return "Ugyldig dato.";
-  if (input.start != null && input.frist != null && input.start > input.frist) return "Start kan ikke være etter ferdig.";
+  const datoFeil = validerOppgaveDatoer(input.start ?? null, input.frist);
+  if (datoFeil) return datoFeil;
   if (!erGyldigOppgaveStatus(input.status)) return "Ugyldig status.";
   return null;
 }
@@ -207,6 +214,31 @@ export async function settOppgaveStatus(
 
   const ferdigDato = status === "ferdig" ? (forrige.status === "ferdig" && forrige.ferdigDato ? forrige.ferdigDato : naa) : null;
   await prisma.oppgave.update({ where: { id }, data: { status, ferdigDato } });
+}
+
+// Endrer bare start og ferdig (fra kalenderen), uten å røre resten av oppgaven.
+// Returnerer datoene slik de var, så endringen kan angres.
+export async function settOppgaveDatoer(
+  prisma: PrismaClient,
+  id: number,
+  datoer: { start: string | null; frist: string | null }
+): Promise<{ start: string | null; frist: string | null }> {
+  if (!Number.isInteger(id) || id <= 0) throw new Error(OPPGAVE_FEIL);
+  const feil = validerOppgaveDatoer(datoer.start, datoer.frist);
+  if (feil) throw new Error(feil);
+
+  return prisma.$transaction(async (tx) => {
+    const forrige = await tx.oppgave.findUnique({ where: { id }, select: { start: true, frist: true } });
+    if (!forrige) throw new Error(OPPGAVE_FEIL);
+    await tx.oppgave.update({
+      where: { id },
+      data: { start: datoer.start ? tilDato(datoer.start) : null, frist: datoer.frist ? tilDato(datoer.frist) : null },
+    });
+    return {
+      start: forrige.start?.toISOString().slice(0, 10) ?? null,
+      frist: forrige.frist?.toISOString().slice(0, 10) ?? null,
+    };
+  });
 }
 
 export async function slettOppgave(prisma: PrismaClient, id: number): Promise<void> {
