@@ -36,7 +36,8 @@ ulike oppussinger av samme bolig.
 - Harde ja/nei-grenser eller poengsum per kandidat.
 - Fordeling av fortjeneste per eier. Den avhenger av timer og innskudd som
   ikke finnes før kjøp.
-- Kandidater via MCP-serveren.
+- Kandidater via MCP-serveren. (Lagt til 2026-12-14 etter ønske fra Magnus: Claude kan lagre og
+  vurdere kandidater, fortsatt én annonse om gangen og med en døgngrense for henting fra FINN.)
 - Kopiering av annonsebilder til egen lagring eller til offentlig side.
 
 ## Det som må unngås
