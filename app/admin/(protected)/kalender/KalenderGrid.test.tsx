@@ -19,42 +19,69 @@ const uke = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04
 function oppgave(felter: Partial<KalenderOppgave>): KalenderOppgave {
   return {
     id: 1, tittel: "Male stue", eiendomId: 1, eiendomTittel: "KJV12", delprosjektNavn: null, status: "apen",
-    start: null, frist: null, fra: "2026-12-01", til: "2026-12-01", forfalt: false, ansvarlige: [], ...felter,
+    start: null, frist: null, fra: "2026-12-01", til: "2026-12-01", forfalt: false, ansvarlige: [], estimerteTimer: null, ...felter,
   };
 }
 
 type Tilg = { id: number; brukerId: number; brukerNavn: string; dato: string; status: "ledig" | "ikke_ledig"; fraKl: string | null; tilKl: string | null };
 
-function tegn(oppgaver: KalenderOppgave[], tilgjengelighet: Tilg[] = []) {
+function tilg(id: number, dato: string, felter: Partial<Tilg> = {}): Tilg {
+  return { id, brukerId: 1, brukerNavn: "Magnus", dato, status: "ledig", fraKl: null, tilKl: null, ...felter };
+}
+
+function tegn(oppgaver: KalenderOppgave[], tilgjengelighet: Tilg[] = [], ekstra: Partial<Parameters<typeof KalenderGrid>[0]> = {}) {
   return renderToStaticMarkup(
     createElement(KalenderGrid, {
       anker: "2026-12-02", initialVisning: "uke", gridDatoer: uke, boliger: [], tilgjengelighet,
-      arbeidshendelser: [], oppgaver, ledigTelling: {}, naavaerendeBrukerId: 1,
+      arbeidshendelser: [], oppgaver, ledigTelling: {}, naavaerendeBrukerId: 1, iDag: "2026-12-02", initialModus: "vanlig", ...ekstra,
     })
   );
 }
 const antall = (html: string, tekst: string) => html.split(tekst).length - 1;
 
 describe("KalenderGrid med oppgaver", () => {
-  it("viser en oppgave på hver dag fra start til ferdig, og merker ferdigdagen", () => {
+  it("viser en oppgave som én stripe over dagene, med hake på ferdigdagen", () => {
     const html = tegn([oppgave({ start: "2026-12-01", frist: "2026-12-03", fra: "2026-12-01", til: "2026-12-03", status: "pagar" })]);
-    expect(antall(html, "Male stue – KJV12")).toBe(3);
+    expect(antall(html, "Male stue – KJV12")).toBe(1);
+    expect(html).toContain("grid-column:2 / 5");
     expect(antall(html, "✓ ")).toBe(1);
     expect(html).toContain("bg-blue-100");
   });
 
-  it("skiller planlagte oppgaver fra de som er over ferdigdato, og viser hvor mange flere det er", () => {
-    const html = tegn([
-      oppgave({ id: 1, tittel: "A" }),
-      oppgave({ id: 2, tittel: "B", forfalt: true, frist: "2026-12-01" }),
-      oppgave({ id: 3, tittel: "C" }),
-      oppgave({ id: 4, tittel: "D" }),
-      oppgave({ id: 5, tittel: "E" }),
-    ]);
+  it("skiller planlagte oppgaver fra de som er over ferdigdato", () => {
+    const html = tegn([oppgave({ id: 1, tittel: "A" }), oppgave({ id: 2, tittel: "B", forfalt: true, frist: "2026-12-01" })]);
     expect(html).toContain("bg-slate-200");
     expect(html).toContain("bg-red-100");
+  });
+
+  it("viser høyst fire oppgavelinjer og teller resten per dag", () => {
+    const html = tegn(["A", "B", "C", "D", "E", "F"].map((tittel, i) => oppgave({ id: i + 1, tittel })));
     expect(html).toContain("+2 oppgaver");
+    expect(html).toContain("D – KJV12");
     expect(html).not.toContain("E – KJV12");
+    expect(html).not.toContain("F – KJV12");
+  });
+
+  it("slår sammen like ledig-dager til én stripe", () => {
+    const html = tegn([], [tilg(1, "2026-12-01"), tilg(2, "2026-12-02"), tilg(3, "2026-12-03")]);
+    expect(antall(html, 'title="Magnus ledig"')).toBe(1);
+    expect(html).toContain("grid-column:2 / 5");
+  });
+
+  it("klipper en stripe som fortsetter utenfor uka uten å feile", () => {
+    const html = tegn([oppgave({ start: "2026-11-20", frist: "2026-12-20", fra: "2026-11-20", til: "2026-12-20" })]);
+    expect(html).toContain("grid-column:1 / 8");
+    expect(html).not.toContain("✓ ");
+  });
+
+  it("har ingen håndtak før dra er koblet på", () => {
+    expect(tegn([oppgave({})])).not.toContain("data-handtak");
+  });
+
+  it("merker hver dag med datoen sin, så en dratt kant kan finne dagen", () => {
+    const html = tegn([]);
+    expect(antall(html, "data-dato=")).toBe(7);
+    expect(html).toContain('data-dato="2026-12-06"');
   });
 
   it("viser kalenderen uten oppgaver som før", () => {

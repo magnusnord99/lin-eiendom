@@ -54,6 +54,8 @@ export default async function KalenderPage({
   // defaults to "maned". This only decides which of the already-fetched date-keys
   // KalenderGrid renders on first paint; it never changes what gets fetched above.
   const initialVisning: "maned" | "uke" = visningParam === "uke" ? "uke" : "maned";
+  // Samme hvitelisting for planleggingsmodus (`?modus=planlegg`).
+  const initialModus: "vanlig" | "planlegg" = params.modus === "planlegg" ? "planlegg" : "vanlig";
 
   const [aar, maaned] = anker.split("-").map(Number);
 
@@ -131,7 +133,8 @@ export default async function KalenderPage({
         fra: periode.fra,
         til: periode.til,
         forfalt: kort.frist != null && kort.frist < iDag,
-        ansvarlige: kort.ansvarlige.map((a) => a.navn),
+        ansvarlige: kort.ansvarlige,
+        estimerteTimer: kort.estimerteTimer,
       },
     ];
   });
@@ -148,6 +151,8 @@ export default async function KalenderPage({
       <KalenderGrid
         anker={anker}
         initialVisning={initialVisning}
+        initialModus={initialModus}
+        iDag={iDag}
         gridDatoer={gridDatoer}
         boliger={boliger}
         tilgjengelighet={tilgjengelighet}
