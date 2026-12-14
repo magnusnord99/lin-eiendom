@@ -4,7 +4,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
-  oppdaterInnstilling, oppdaterKalkyleStandard, INNSTILLING_FEIL, KALKYLE_FEIL, type KalkyleStandard,
+  oppdaterInnstilling, oppdaterKalkyleStandard, oppdaterKjopskriterier, hentKjopskriterier,
+  INNSTILLING_FEIL, KALKYLE_FEIL, KJOPSKRITERIER_FEIL, type KalkyleStandard,
 } from "@/lib/innstilling";
 import { lagrePakke, slettPakke, validerPakke, PAKKE_FEIL, type PakkeInput } from "@/lib/oppussingspakke";
 
@@ -52,6 +53,20 @@ export async function lagreKalkyleStandardAction(input: KalkyleStandard): Promis
   } catch (err) {
     if (err instanceof Error && err.message === KALKYLE_FEIL) return { ok: false, feilmelding: KALKYLE_FEIL };
     console.error("Uventet feil ved lagring av kalkylestandard:", err);
+    return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
+  }
+}
+
+// Tom tekst setter kriteriene tilbake til standardteksten. Gir teksten som gjelder etter lagring.
+export async function lagreKjopskriterierAction(tekst: string): Promise<HandlingResultat<{ tekst: string; erStandard: boolean }>> {
+  await krevInnlogget();
+
+  try {
+    await oppdaterKjopskriterier(prisma, tekst);
+    return { ok: true, data: await hentKjopskriterier(prisma) };
+  } catch (err) {
+    if (err instanceof Error && err.message === KJOPSKRITERIER_FEIL) return { ok: false, feilmelding: KJOPSKRITERIER_FEIL };
+    console.error("Uventet feil ved lagring av kjøpskriterier:", err);
     return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
   }
 }

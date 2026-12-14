@@ -72,6 +72,8 @@ model Innstilling {
   kalkyleLedighetProsent     Float @default(5)
   kalkyleVedlikeholdProsent  Float @default(5)
   kalkyleLeiePerM2           Int   @default(200)
+  // Hva som gjør en bolig aktuell å kjøpe. Leses av Claude før boligjakt. Tom = standardteksten i koden.
+  kjopskriterier             String @default("")
 }
 
 model AdminUser {
