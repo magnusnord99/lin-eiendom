@@ -11,7 +11,19 @@ vi.mock("@/app/admin/(protected)/oppgaver/actions", () => ({
   slettOppgaveAction: vi.fn(),
 }));
 
+vi.mock("@/app/admin/(protected)/kalender/actions", () => ({
+  settTilgjengelighetAction: vi.fn(),
+  fjernTilgjengelighetAction: vi.fn(),
+  slettTilgjengelighetAction: vi.fn(),
+  opprettArbeidshendelseAction: vi.fn(),
+  slettArbeidshendelseAction: vi.fn(),
+  settOppgaveDatoerAction: vi.fn(),
+  flyttTilgjengelighetKantAction: vi.fn(),
+  gjenopprettTilgjengelighetAction: vi.fn(),
+}));
+
 import OppgaveTavle from "./OppgaveTavle";
+import { manedsRutenett } from "@/app/admin/(protected)/kalender/kalenderOppgaver";
 
 function oppgave(id: number, felter: Partial<OppgaveKort>): OppgaveKort {
   return {
@@ -73,5 +85,34 @@ describe("OppgaveTavle", () => {
   it("har husvelger i filteret bare på siden for alle hus", () => {
     expect(tegn({})).toContain('aria-label="Hus"');
     expect(tegn({ laastEiendomId: 1, eiendommer: [eiendommer[0]] })).not.toContain('aria-label="Hus"');
+  });
+
+  describe("kalendervisning", () => {
+    const kalender = {
+      sti: "/admin/oppgaver", anker: "2026-12-02", visning: "maned" as const, modus: "vanlig" as const,
+      gridDatoer: manedsRutenett("2026-12-02"), boliger: [], tilgjengelighet: [], arbeidshendelser: [], ledigTelling: {}, naavaerendeBrukerId: 1,
+    };
+    const iDesember = [
+      oppgave(5, { tittel: "Legge gulv", start: "2026-12-01", frist: "2026-12-03" }),
+      oppgave(6, { tittel: "Rive vegg", eiendomId: 2, eiendomTittel: "Moa", start: "2026-12-08", frist: "2026-12-09" }),
+    ];
+
+    it("tilbyr kalender som tredje visning når siden har kalenderdata", () => {
+      expect(tegn({ kalender })).toContain(">Kalender</button>");
+      expect(tegn({})).not.toContain(">Kalender</button>");
+    });
+
+    it("viser de filtrerte oppgavene som striper i kalenderen i stedet for tavla", () => {
+      const html = tegn({ kalender, oppgaver: iDesember, start: { visning: "kalender", hus: "2" } });
+      expect(html).toContain('data-stripe="oppgave-6"');
+      expect(html).not.toContain('data-stripe="oppgave-5"');
+      expect(html).not.toContain('<section aria-label="Pågår"');
+    });
+
+    it("blar i kalenderen på samme side, med filtrene i behold", () => {
+      const html = tegn({ kalender, oppgaver: iDesember, start: { visning: "kalender", hus: "2" } });
+      expect(html).toContain('href="/admin/oppgaver?hus=2&amp;visning=kalender&amp;dato=2027-01-01"');
+      expect(html).not.toContain('href="/admin/kalender');
+    });
   });
 });

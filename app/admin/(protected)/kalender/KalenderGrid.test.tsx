@@ -77,6 +77,12 @@ describe("KalenderGrid med oppgaver", () => {
     expect(html).not.toContain("✓");
   });
 
+  it("lar oppgavestriper gripes for å flyttes, men ikke ledig-markeringer", () => {
+    const html = tegn([oppgave({ start: "2026-12-01", frist: "2026-12-03" })], [tilg(1, "2026-12-01", { brukerId: 1 })]);
+    expect(antall(html, "data-flytt=")).toBe(1);
+    expect(html).toContain("cursor-grab");
+  });
+
   it("gir håndtak i begge ender av en oppgave som ligger helt i uka", () => {
     const html = tegn([oppgave({ start: "2026-12-01", frist: "2026-12-03", fra: "2026-12-01", til: "2026-12-03" })]);
     expect(antall(html, 'data-handtak="start"')).toBe(1);
@@ -212,6 +218,16 @@ describe("KalenderGrid i planleggingsmodus", () => {
   it("gjør oppgavestripene klikkbare bare i planleggingsmodus", () => {
     expect(tegn([male], [], plan)).toContain('role="button"');
     expect(tegn([male])).not.toContain('role="button"');
+  });
+
+  it("bruker lenkene den får utenfra når kalenderen står på en annen side", () => {
+    const html = tegn([], [], {
+      lagLenke: (m) => `/admin/oppgaver?visning=kalender&d=${m.dato ?? "idag"}&kal=${m.visning}${m.planlegg ? "&p=1" : ""}`,
+    });
+    expect(html).toContain('href="/admin/oppgaver?visning=kalender&amp;d=2026-11-01&amp;kal=maned"');
+    expect(html).toContain('href="/admin/oppgaver?visning=kalender&amp;d=idag&amp;kal=maned"');
+    expect(html).toContain('href="/admin/oppgaver?visning=kalender&amp;d=2026-12-09&amp;kal=uke"');
+    expect(html).not.toContain("/admin/kalender");
   });
 
   it("tar med modus i lenkene for å bla", () => {

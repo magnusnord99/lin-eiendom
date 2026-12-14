@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { plasserStriper, type Kant, type Stripe, type StripeSegment, type TilgStripeData } from "@/lib/kalenderstriper";
+import { plasserStriper, type Grep, type Kant, type Stripe, type StripeSegment, type TilgStripeData } from "@/lib/kalenderstriper";
 import {
   oppgaveFarge,
   paletteFarge,
@@ -27,7 +27,7 @@ export interface UkeRadProps {
   maksOppgaveLinjer: number | null;
   onVelgDag: (dato: string) => void;
   // Gir håndtak i endene av stripene når den er satt.
-  onStartDra?: (ref: StripeRef, kant: Kant, e: React.PointerEvent) => void;
+  onStartDra?: (ref: StripeRef, kant: Grep, e: React.PointerEvent) => void;
   // Stripen som dras akkurat nå (fremheves).
   aktivNokkel?: string | null;
   // Vises til høyre i dagens topplinje (timer i planleggingsmodus).
@@ -200,7 +200,23 @@ export default function UkeRad({
             title={`${o.tittel} – ${o.eiendomTittel}`}
             role={klikkbar ? "button" : undefined}
             tabIndex={klikkbar ? 0 : undefined}
-            onClick={klikkbar ? () => onVelgOppgave(o.id) : undefined}
+            data-flytt={onStartDra ? "oppgave" : undefined}
+            onPointerDown={onStartDra ? (e) => onStartDra(ref, "flytt", e) : undefined}
+            onClick={
+              klikkbar
+                ? () => onVelgOppgave(o.id)
+                : onStartDra
+                  ? (e) => {
+                      // Stripen ligger oppå dagene: et vanlig klikk skal fortsatt åpne dagen under.
+                      for (const el of document.elementsFromPoint(e.clientX, e.clientY)) {
+                        if (el instanceof HTMLButtonElement && el.dataset.dato) {
+                          el.click();
+                          break;
+                        }
+                      }
+                    }
+                  : undefined
+            }
             onKeyDown={
               klikkbar
                 ? (e) => {
@@ -213,7 +229,7 @@ export default function UkeRad({
             }
             style={{ gridColumn: `${seg.kolStart} / ${seg.kolSlutt + 1}`, gridRow: oppgaveRad + seg.linje }}
             className={`relative z-10 flex items-center gap-1 min-w-0 px-2.5 py-0.5 text-[10px] leading-tight ${oppgaveFarge(o)} ${kantKlasser(seg)} ${
-              klikkbar ? "cursor-pointer pointer-events-auto" : "pointer-events-none"
+              onStartDra ? "cursor-grab pointer-events-auto select-none" : klikkbar ? "cursor-pointer pointer-events-auto" : "pointer-events-none"
             } ${aktivNokkel === seg.stripe.nokkel || valgtOppgaveId === o.id ? "ring-2 ring-[var(--primary)]" : ""}`}
           >
             <span className="truncate">{o.tittel}</span>

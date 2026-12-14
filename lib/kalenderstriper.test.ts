@@ -82,3 +82,29 @@ describe("dra", () => {
       .toEqual({ start: "2026-12-15", frist: "2026-12-17" });
   });
 });
+
+describe("flytting av hele stripen", () => {
+  const periode = { fra: "2026-12-15", til: "2026-12-17" };
+
+  it("flytter begge kanter like mange dager som pekeren har flyttet seg fra der den tok tak", () => {
+    expect(nyPeriodeVedDrag(periode, "flytt", "2026-12-18", "2026-12-16")).toEqual({ fra: "2026-12-17", til: "2026-12-19" });
+    expect(nyPeriodeVedDrag(periode, "flytt", "2026-12-09", "2026-12-16")).toEqual({ fra: "2026-12-08", til: "2026-12-10" });
+    expect(nyPeriodeVedDrag(periode, "flytt", "2026-12-16", "2026-12-16")).toEqual(periode);
+  });
+
+  it("holder lengden over månedsskifte", () => {
+    expect(nyPeriodeVedDrag({ fra: "2026-12-30", til: "2027-01-02" }, "flytt", "2027-01-31", "2026-12-30")).toEqual({ fra: "2027-01-31", til: "2027-02-03" });
+  });
+
+  it("lagrer start og ferdig slik stripen vises etter flyttingen", () => {
+    const ny = { fra: "2026-12-17", til: "2026-12-19" };
+    expect(oppgaveDatoerEtterDrag({ start: "2026-12-15", frist: "2026-12-17" }, periode, "flytt", ny)).toEqual({ start: "2026-12-17", frist: "2026-12-19" });
+    // Pågår uten ferdigdato: stripen gikk til i dag, og får nå en ferdigdato.
+    expect(oppgaveDatoerEtterDrag({ start: "2026-12-15", frist: null }, periode, "flytt", ny)).toEqual({ start: "2026-12-17", frist: "2026-12-19" });
+  });
+
+  it("flytter bare ferdigdatoen når oppgaven ikke har start", () => {
+    const dag = { fra: "2026-12-17", til: "2026-12-17" };
+    expect(oppgaveDatoerEtterDrag({ start: null, frist: "2026-12-17" }, dag, "flytt", { fra: "2026-12-21", til: "2026-12-21" })).toEqual({ start: null, frist: "2026-12-21" });
+  });
+});

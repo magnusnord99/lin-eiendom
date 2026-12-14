@@ -17,12 +17,31 @@ import {
   settOppgaveStatusAction,
   slettOppgaveAction,
 } from "@/app/admin/(protected)/oppgaver/actions";
+import KalenderGrid, { type KalenderLenke } from "@/app/admin/(protected)/kalender/KalenderGrid";
+import { tilKalenderOppgaver } from "@/app/admin/(protected)/kalender/kalenderOppgaver";
+import type { ArbeidshendelseRad, TilgjengelighetRad } from "@/app/admin/(protected)/kalender/kalenderTyper";
 
 // Oppgaver som tavle (kolonner per status) eller liste, med fremdrift per hus og
 // per prosjekt (delprosjekt). Brukes både for alle hus samlet og for ett hus.
 
 export type TavleEiendom = { id: number; tittel: string; delprosjekter: { id: number; navn: string }[] };
-export type Visning = "tavle" | "liste";
+export type Visning = "tavle" | "liste" | "kalender";
+const VISNING_NAVN: Record<Visning, string> = { tavle: "Tavle", liste: "Liste", kalender: "Kalender" };
+
+// Det kalendervisningen trenger utover oppgavene. Siden henter det for måneden i adressen.
+export type TavleKalender = {
+  // Siden kalenderen står på, f.eks. /admin/oppgaver. Brukes i lenkene for å bla.
+  sti: string;
+  anker: string;
+  visning: "maned" | "uke";
+  modus: "vanlig" | "planlegg";
+  gridDatoer: string[];
+  boliger: { id: number; tittel: string }[];
+  tilgjengelighet: TilgjengelighetRad[];
+  arbeidshendelser: ArbeidshendelseRad[];
+  ledigTelling: Record<string, number>;
+  naavaerendeBrukerId: number | null;
+};
 export type TavleStart = { hus?: string; prosjekt?: string; ansvarlig?: string; visning?: string };
 
 type Skjema = {
@@ -110,7 +129,10 @@ export default function OppgaveTavle({
   oppgaver,
   iDag,
   start = {},
+  kalender,
 }: {
+  // Med kalenderdata kan oppgavene også vises i kalender.
+  kalender?: TavleKalender;
   eiendommer: TavleEiendom[];
   // Satt på siden til ett hus: husvelgeren skjules og alt gjelder dette huset.
   laastEiendomId?: number;
@@ -137,7 +159,9 @@ export default function OppgaveTavle({
   const [ansvarlig, setAnsvarlig] = useState(
     start.ansvarlig === INGEN || brukere.some((b) => String(b.id) === start.ansvarlig) ? (start.ansvarlig as string) : ALLE
   );
-  const [visning, setVisning] = useState<Visning>(start.visning === "liste" ? "liste" : "tavle");
+  const [visning, setVisning] = useState<Visning>(
+    start.visning === "liste" ? "liste" : start.visning === "kalender" && kalender ? "kalender" : "tavle"
+  );
   const [visFerdige, setVisFerdige] = useState(false);
 
   const [skjema, setSkjema] = useState<Skjema | null>(null);
@@ -150,12 +174,25 @@ export default function OppgaveTavle({
   const [overKolonne, setOverKolonne] = useState<OppgaveStatus | null>(null);
 
   // Filtrene ligger i adressen, så en lenke eller oppfrisking viser samme utvalg.
-  function oppdaterAdresse(neste: { hus: string; prosjekt: string; ansvarlig: string; visning: Visning }) {
+  function filterParams(neste: { hus: string; prosjekt: string; ansvarlig: string; visning: Visning }): URLSearchParams {
     const params = new URLSearchParams();
     if (!laast && neste.hus !== ALLE) params.set("hus", neste.hus);
     if (neste.prosjekt !== ALLE) params.set("prosjekt", neste.prosjekt);
     if (neste.ansvarlig !== ALLE) params.set("ansvarlig", neste.ansvarlig);
     if (neste.visning !== "tavle") params.set("visning", neste.visning);
+    return params;
+  }
+
+  function oppdaterAdresse(neste: { hus: string; prosjekt: string; ansvarlig: string; visning: Visning }) {
+    const params = filterParams(neste);
+    // I kalenderen ligger også måneden, uke/måned og planlegging i adressen: behold dem.
+    if (neste.visning === "kalender") {
+      const naa = new URLSearchParams(window.location.search);
+      for (const nokkel of ["dato", "kal", "modus"]) {
+        const verdi = naa.get(nokkel);
+        if (verdi) params.set(nokkel, verdi);
+      }
+    }
     const sok = params.toString();
     window.history.replaceState(null, "", sok ? `?${sok}` : window.location.pathname);
   }
@@ -178,6 +215,38 @@ export default function OppgaveTavle({
     if (ansvarlig === INGEN) return o.ansvarlige.length === 0;
     return ansvarlig === ALLE || o.ansvarlige.some((a) => String(a.id) === ansvarlig);
   });
+  // Lenkene for å bla i kalenderen: samme side og samme filtre, ny måned eller uke.
+  const kalenderLenke = (maal: KalenderLenke) => {
+    const params = filterParams({ hus, prosjekt, ansvarlig, visning: "kalender" });
+    if (maal.dato) params.set("dato", maal.dato);
+    if (maal.visning === "uke") params.set("kal", "uke");
+    if (maal.planlegg) params.set("modus", "planlegg");
+    return `${kalender?.sti ?? ""}?${params.toString()}`;
+  };
+
+  function Kalender() {
+    if (!kalender) return null;
+    const { gridDatoer } = kalender;
+    const { oppgaver: striper, andre } = tilKalenderOppgaver(synlige, iDag, gridDatoer[0], gridDatoer[gridDatoer.length - 1]);
+    return (
+      <KalenderGrid
+        anker={kalender.anker}
+        initialVisning={kalender.visning}
+        initialModus={kalender.modus}
+        iDag={iDag}
+        gridDatoer={gridDatoer}
+        boliger={kalender.boliger}
+        tilgjengelighet={kalender.tilgjengelighet}
+        arbeidshendelser={kalender.arbeidshendelser}
+        oppgaver={striper}
+        andrePlanOppgaver={andre}
+        ledigTelling={kalender.ledigTelling}
+        naavaerendeBrukerId={kalender.naavaerendeBrukerId}
+        lagLenke={kalenderLenke}
+      />
+    );
+  }
+
   const erForfalt = (o: OppgaveKort) => o.status !== "ferdig" && o.frist != null && o.frist < iDag;
 
   // Fremdriftskort: per hus når alle hus vises, ellers per prosjekt i det valgte huset.
@@ -576,7 +645,7 @@ export default function OppgaveTavle({
 
         <div className="ml-auto flex items-center gap-3">
           <div role="group" aria-label="Visning" className="inline-flex rounded-md border border-[var(--border)] bg-[var(--card)] p-0.5">
-            {(["tavle", "liste"] as const).map((v) => (
+            {(kalender ? (["tavle", "liste", "kalender"] as const) : (["tavle", "liste"] as const)).map((v) => (
               <button
                 key={v}
                 type="button"
@@ -586,7 +655,7 @@ export default function OppgaveTavle({
                   visning === v ? "bg-[var(--primary)] text-white font-semibold" : "text-[var(--muted)] hover:text-[var(--foreground)]"
                 }`}
               >
-                {v === "tavle" ? "Tavle" : "Liste"}
+                {VISNING_NAVN[v]}
               </button>
             ))}
           </div>
@@ -603,7 +672,7 @@ export default function OppgaveTavle({
 
       {listeFeil && <p role="alert" className="text-red-600 dark:text-red-400 text-sm">{listeFeil}</p>}
 
-      {visning === "tavle" ? Tavle() : Liste()}
+      {visning === "kalender" ? Kalender() : visning === "tavle" ? Tavle() : Liste()}
 
       {skjema && (
         <div

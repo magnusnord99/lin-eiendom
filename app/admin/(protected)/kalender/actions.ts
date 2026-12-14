@@ -221,7 +221,8 @@ export async function settOppgaveDatoerAction(input: {
 
   try {
     const forrige = await settOppgaveDatoer(prisma, input.id, { start, frist });
-    revalidatePath("/admin/kalender");
+    // Kalenderen står også inne på oppgavesidene, så alt under /admin hentes på nytt.
+    revalidatePath("/admin", "layout");
     return { ok: true, data: { forrige } };
   } catch (err) {
     if (err instanceof Error && err.message === OPPGAVE_FEIL) return { ok: false, feilmelding: OPPGAVE_FEIL };
