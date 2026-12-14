@@ -47,7 +47,7 @@ describe("KalenderGrid med oppgaver", () => {
     const html = tegn([oppgave({ start: "2026-12-01", frist: "2026-12-03", fra: "2026-12-01", til: "2026-12-03", status: "pagar" })]);
     expect(antall(html, "Male stue – KJV12")).toBe(1);
     expect(html).toContain("grid-column:2 / 5");
-    expect(antall(html, "✓ ")).toBe(1);
+    expect(antall(html, "✓")).toBe(1);
     expect(html).toContain("bg-blue-100");
   });
 
@@ -74,7 +74,7 @@ describe("KalenderGrid med oppgaver", () => {
   it("klipper en stripe som fortsetter utenfor uka uten å feile", () => {
     const html = tegn([oppgave({ start: "2026-11-20", frist: "2026-12-20", fra: "2026-11-20", til: "2026-12-20" })]);
     expect(html).toContain("grid-column:1 / 8");
-    expect(html).not.toContain("✓ ");
+    expect(html).not.toContain("✓");
   });
 
   it("gir håndtak i begge ender av en oppgave som ligger helt i uka", () => {

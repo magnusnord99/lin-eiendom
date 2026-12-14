@@ -212,12 +212,13 @@ export default function UkeRad({
                 : undefined
             }
             style={{ gridColumn: `${seg.kolStart} / ${seg.kolSlutt + 1}`, gridRow: oppgaveRad + seg.linje }}
-            className={`relative z-10 px-2 py-0.5 text-[10px] leading-tight truncate ${oppgaveFarge(o)} ${kantKlasser(seg)} ${
+            className={`relative z-10 flex items-center gap-1 min-w-0 px-2.5 py-0.5 text-[10px] leading-tight ${oppgaveFarge(o)} ${kantKlasser(seg)} ${
               klikkbar ? "cursor-pointer pointer-events-auto" : "pointer-events-none"
             } ${aktivNokkel === seg.stripe.nokkel || valgtOppgaveId === o.id ? "ring-2 ring-[var(--primary)]" : ""}`}
           >
-            {seg.slutterHer && o.frist ? "✓ " : ""}
-            {o.tittel}
+            <span className="truncate">{o.tittel}</span>
+            {/* Haken står på ferdigdagen, altså i enden av stripen. */}
+            {seg.slutterHer && o.frist && <span className="ml-auto shrink-0">✓</span>}
             {onStartDra && seg.starterHer && <Handtak kant="start" onPointerDown={(e) => onStartDra(ref, "start", e)} />}
             {onStartDra && seg.slutterHer && <Handtak kant="slutt" onPointerDown={(e) => onStartDra(ref, "slutt", e)} />}
           </div>

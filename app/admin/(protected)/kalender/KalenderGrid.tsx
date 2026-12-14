@@ -200,6 +200,8 @@ export default function KalenderGrid({
         if (!resultat.ok) {
           fjernOverstyring(nokkel);
           setDraFeil(resultat.feilmelding);
+          // Feilen betyr gjerne at noen andre har endret eller slettet den: hent ferske data.
+          router.refresh();
           return;
         }
         const forrigeDatoer = resultat.data.forrige;
@@ -220,6 +222,8 @@ export default function KalenderGrid({
         if (!resultat.ok) {
           fjernOverstyring(nokkel);
           setDraFeil(resultat.feilmelding);
+          // Feilen betyr gjerne at noen andre har endret eller slettet den: hent ferske data.
+          router.refresh();
           return;
         }
         const endring = resultat.data;
