@@ -220,6 +220,16 @@ describe("KalenderGrid i planleggingsmodus", () => {
     expect(tegn([male])).not.toContain('role="button"');
   });
 
+  it("bruker lenkene den får utenfra når kalenderen står på en annen side", () => {
+    const html = tegn([], [], {
+      lagLenke: (m) => `/admin/oppgaver?visning=kalender&d=${m.dato ?? "idag"}&kal=${m.visning}${m.planlegg ? "&p=1" : ""}`,
+    });
+    expect(html).toContain('href="/admin/oppgaver?visning=kalender&amp;d=2026-11-01&amp;kal=maned"');
+    expect(html).toContain('href="/admin/oppgaver?visning=kalender&amp;d=idag&amp;kal=maned"');
+    expect(html).toContain('href="/admin/oppgaver?visning=kalender&amp;d=2026-12-09&amp;kal=uke"');
+    expect(html).not.toContain("/admin/kalender");
+  });
+
   it("tar med modus i lenkene for å bla", () => {
     expect(tegn([], [], plan)).toContain("modus=planlegg");
     expect(tegn([])).not.toContain("modus=planlegg");

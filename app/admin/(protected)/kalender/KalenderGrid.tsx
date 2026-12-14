@@ -43,6 +43,15 @@ interface KalenderGridProps {
   andrePlanOppgaver?: PlanOppgave[];
   ledigTelling: Record<string, number>;
   naavaerendeBrukerId: number | null;
+  // Adressen for å bla. Settes når kalenderen står inne på en annen side enn /admin/kalender.
+  lagLenke?: (maal: KalenderLenke) => string;
+}
+
+// Hvor en bla-lenke skal: uten dato betyr i dag.
+export type KalenderLenke = { dato?: string; visning: "maned" | "uke"; planlegg: boolean };
+
+function standardLenke({ dato, visning, planlegg }: KalenderLenke): string {
+  return `/admin/kalender?${dato ? `dato=${dato}&` : ""}visning=${visning}${planlegg ? "&modus=planlegg" : ""}`;
 }
 
 const INGEN_OPPGAVER: KalenderOppgave[] = [];
@@ -141,6 +150,7 @@ export default function KalenderGrid({
   andrePlanOppgaver = INGEN_PLANOPPGAVER,
   ledigTelling,
   naavaerendeBrukerId,
+  lagLenke = standardLenke,
 }: KalenderGridProps) {
   const router = useRouter();
   // Seeded from the `?visning=` search param (via page.tsx), not hardcoded to "maned" —
@@ -156,7 +166,6 @@ export default function KalenderGrid({
   const planlegger = modus === "planlegg";
   const planPlass = useSyncExternalStore<PlanPlass>(abonnerPlanPlass, lesPlanPlass, () => "under");
   const tilSiden = planlegger && planPlass === "side";
-  const modusParam = planlegger ? "&modus=planlegg" : "";
 
   const tilgjengelighetPerDag = useMemo(() => {
     const map = new Map<string, TilgjengelighetRad[]>();
@@ -436,19 +445,19 @@ export default function KalenderGrid({
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-2">
           <Link
-            href={`/admin/kalender?dato=${forsteIManed(anker, -1)}&visning=maned${modusParam}`}
+            href={lagLenke({ dato: forsteIManed(anker, -1), visning: "maned", planlegg: planlegger })}
             className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
           >
             ‹ Forrige måned
           </Link>
           <Link
-            href={`/admin/kalender?visning=maned${modusParam}`}
+            href={lagLenke({ visning: "maned", planlegg: planlegger })}
             className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
           >
             I dag
           </Link>
           <Link
-            href={`/admin/kalender?dato=${forsteIManed(anker, 1)}&visning=maned${modusParam}`}
+            href={lagLenke({ dato: forsteIManed(anker, 1), visning: "maned", planlegg: planlegger })}
             className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
           >
             Neste måned ›
@@ -460,13 +469,13 @@ export default function KalenderGrid({
           {visning === "uke" && (
             <>
               <Link
-                href={`/admin/kalender?dato=${leggTilDager(anker, -7)}&visning=uke${modusParam}`}
+                href={lagLenke({ dato: leggTilDager(anker, -7), visning: "uke", planlegg: planlegger })}
                 className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
               >
                 ‹ Forrige uke
               </Link>
               <Link
-                href={`/admin/kalender?dato=${leggTilDager(anker, 7)}&visning=uke${modusParam}`}
+                href={lagLenke({ dato: leggTilDager(anker, 7), visning: "uke", planlegg: planlegger })}
                 className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
               >
                 Neste uke ›

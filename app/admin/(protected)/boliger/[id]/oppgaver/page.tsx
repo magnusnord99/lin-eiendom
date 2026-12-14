@@ -5,6 +5,9 @@ import { hentOppgaverForEiendom, tilOppgaveKort } from "@/lib/oppgave";
 import EiendomFaner from "@/components/admin/EiendomFaner";
 import OppgaveSammendrag from "@/components/admin/OppgaveSammendrag";
 import OppgaveTavle from "@/components/admin/OppgaveTavle";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { ankerFraSok, hentKalenderGrunnlag } from "../../../kalender/kalenderData";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +32,10 @@ export default async function OppgaverPage({
   });
   if (!eiendom) notFound();
 
-  const [oppgaver, brukere] = await Promise.all([
+  const anker = ankerFraSok(sok.dato);
+  const [session, grunnlag, oppgaver, brukere] = await Promise.all([
+    getServerSession(authOptions),
+    hentKalenderGrunnlag(prisma, anker),
     hentOppgaverForEiendom(prisma, eiendomId),
     prisma.adminUser.findMany({ select: { id: true, navn: true }, orderBy: { navn: "asc" } }),
   ]);
@@ -53,6 +59,15 @@ export default async function OppgaverPage({
         brukere={brukere}
         oppgaver={oppgaver.map(tilOppgaveKort)}
         iDag={iDagIso}
+        kalender={{
+          ...grunnlag,
+          sti: `/admin/boliger/${eiendomId}/oppgaver`,
+          anker,
+          visning: sok.kal === "uke" ? "uke" : "maned",
+          modus: sok.modus === "planlegg" ? "planlegg" : "vanlig",
+          boliger: [{ id: eiendom.id, tittel: eiendom.tittel }],
+          naavaerendeBrukerId: session?.user?.id ? Number(session.user.id) : null,
+        }}
         start={{ prosjekt: forste(sok.prosjekt), ansvarlig: forste(sok.ansvarlig), visning: forste(sok.visning) }}
       />
     </div>

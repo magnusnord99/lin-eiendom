@@ -17,6 +17,44 @@ function datoUnderPeker(x: number, y: number): string | null {
   return null;
 }
 
+// Mens en stripe dras, endrer ukeradene høyde (stripen forlater én rad og kommer inn i
+// en annen). Da ville dagen under en pekeren som står stille byttet uke, og stripen
+// ville hoppet. Derfor måles dagene én gang når draingen starter, og radene får ikke
+// krympe før den er over.
+type Rute = { dato: string; venstre: number; hoyre: number; topp: number; bunn: number };
+
+function maalDager(): { ruter: Rute[]; slipp: () => void } {
+  const ruter: Rute[] = [];
+  const rader = new Map<HTMLElement, string>();
+  for (const el of document.querySelectorAll<HTMLElement>("button[data-dato]")) {
+    const r = el.getBoundingClientRect();
+    ruter.push({
+      dato: el.dataset.dato as string,
+      venstre: r.left + window.scrollX,
+      hoyre: r.right + window.scrollX,
+      topp: r.top + window.scrollY,
+      bunn: r.bottom + window.scrollY,
+    });
+    const rad = el.parentElement;
+    if (rad && !rader.has(rad)) {
+      rader.set(rad, rad.style.minHeight);
+      rad.style.minHeight = `${rad.offsetHeight}px`;
+    }
+  }
+  return {
+    ruter,
+    slipp: () => {
+      for (const [rad, forrige] of rader) rad.style.minHeight = forrige;
+    },
+  };
+}
+
+function datoIRuter(ruter: Rute[], x: number, y: number): string | null {
+  const sideX = x + window.scrollX;
+  const sideY = y + window.scrollY;
+  return ruter.find((r) => sideX >= r.venstre && sideX < r.hoyre && sideY >= r.topp && sideY < r.bunn)?.dato ?? null;
+}
+
 // Dra i start- eller sluttkanten på en stripe, eller i selve stripen for å flytte den. Kalenderen viser `dra.forhandsvisning`
 // mens det pågår. `onSlipp` kalles bare når perioden faktisk er endret. Escape eller
 // avbrutt peker gir ingen endring, og utenfor dagene beholdes siste gyldige dag.
@@ -57,6 +95,9 @@ export function useDra(opts: {
       // Ingen lås å slippe.
     }
 
+    const maalt = maalDager();
+    const datoVed = (x: number, y: number) => datoIRuter(maalt.ruter, x, y);
+
     const start: Dra = { ref, kant, opprinnelig, forhandsvisning: opprinnelig };
     draRef.current = start;
     setDra(start);
@@ -69,7 +110,7 @@ export function useDra(opts: {
         return;
       }
       const naa = draRef.current;
-      const dato = datoUnderPeker(ev.clientX, ev.clientY);
+      const dato = datoVed(ev.clientX, ev.clientY);
       if (!naa || !dato) return;
       const ny = nyPeriodeVedDrag(opprinnelig, kant, dato, grepDato ?? undefined);
       if (ny.fra === naa.forhandsvisning.fra && ny.til === naa.forhandsvisning.til) return;
@@ -98,7 +139,7 @@ export function useDra(opts: {
       optsRef.current.onSlipp(ferdig);
     };
     const slipp = (ev: PointerEvent) => {
-      const dato = datoUnderPeker(ev.clientX, ev.clientY);
+      const dato = datoVed(ev.clientX, ev.clientY);
       if (dato && draRef.current) draRef.current = { ...draRef.current, forhandsvisning: nyPeriodeVedDrag(opprinnelig, kant, dato, grepDato ?? undefined) };
       avslutt(true);
     };
@@ -118,6 +159,7 @@ export function useDra(opts: {
       window.removeEventListener("pointercancel", avbryt);
       window.removeEventListener("keydown", tast);
       window.removeEventListener("blur", avbryt);
+      maalt.slipp();
       ryddRef.current = null;
     };
   }, []);
