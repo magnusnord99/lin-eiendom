@@ -245,13 +245,14 @@ export default function KalenderGrid({
         }
         const forrigeDatoer = resultat.data.forrige;
         setMelding({
-          tekst: `Endret «${o.tittel}».`,
+          tekst: `${d.kant === "flytt" ? "Flyttet" : "Endret"} «${o.tittel}».`,
           angre: async () => {
             const r = await settOppgaveDatoerAction({ id, ...forrigeDatoer });
             return r.ok ? { ok: true } : r;
           },
         });
       } else {
+        if (d.kant === "flytt") return; // Ledig-markeringer flyttes ikke, bare kantene dras.
         setOverstyring((forrige) => ({ ...forrige, [nokkel]: { periode: d.forhandsvisning } }));
         const resultat = await flyttTilgjengelighetKantAction({
           kant: d.kant,

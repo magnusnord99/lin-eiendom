@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { nyPeriodeVedDrag, type Kant, type Periode } from "@/lib/kalenderstriper";
+import { nyPeriodeVedDrag, type Grep, type Periode } from "@/lib/kalenderstriper";
 import type { StripeRef } from "./kalenderTyper";
 
-// En kant som dras akkurat nå: hvilken stripe, hvor den var, og hvor den er nå.
-export type Dra = { ref: StripeRef; kant: Kant; opprinnelig: Periode; forhandsvisning: Periode };
+// En stripe som dras akkurat nå: hvilken, hvor den ble tatt tak i, hvor den var, og hvor den er nå.
+export type Dra = { ref: StripeRef; kant: Grep; opprinnelig: Periode; forhandsvisning: Periode };
 
 // Dagen under pekeren. Stripene ligger oppå dagene, så vi leter gjennom alt som
 // ligger på punktet og tar første element som er merket med `data-dato`.
@@ -17,7 +17,7 @@ function datoUnderPeker(x: number, y: number): string | null {
   return null;
 }
 
-// Dra i start- eller sluttkanten på en stripe. Kalenderen viser `dra.forhandsvisning`
+// Dra i start- eller sluttkanten på en stripe, eller i selve stripen for å flytte den. Kalenderen viser `dra.forhandsvisning`
 // mens det pågår. `onSlipp` kalles bare når perioden faktisk er endret. Escape eller
 // avbrutt peker gir ingen endring, og utenfor dagene beholdes siste gyldige dag.
 export function useDra(opts: {
@@ -25,7 +25,7 @@ export function useDra(opts: {
   onSlipp: (dra: Dra) => void;
   // Når sann (f.eks. mens forrige endring lagres) kan ingen ny draing starte.
   sperret?: boolean;
-}): { dra: Dra | null; startDra: (ref: StripeRef, kant: Kant, e: React.PointerEvent) => void } {
+}): { dra: Dra | null; startDra: (ref: StripeRef, kant: Grep, e: React.PointerEvent) => void } {
   const [dra, setDra] = useState<Dra | null>(null);
   const draRef = useRef<Dra | null>(null);
   const optsRef = useRef(opts);
@@ -36,7 +36,12 @@ export function useDra(opts: {
   });
   useEffect(() => () => ryddRef.current?.(), []);
 
-  const startDra = useCallback((ref: StripeRef, kant: Kant, e: React.PointerEvent) => {
+  const startDra = useCallback((ref: StripeRef, kant: Grep, e: React.PointerEvent) => {
+    // Med fingeren brukes stripen til å rulle siden og til å trykke, så flytting er
+    // bare for mus og penn. Kantene har egne håndtak som også virker med berøring.
+    if (kant === "flytt" && e.pointerType === "touch") return;
+    const grepDato = kant === "flytt" ? datoUnderPeker(e.clientX, e.clientY) : null;
+    if (kant === "flytt" && !grepDato) return;
     e.preventDefault();
     e.stopPropagation();
     if (draRef.current || optsRef.current.sperret) return;
@@ -66,13 +71,25 @@ export function useDra(opts: {
       const naa = draRef.current;
       const dato = datoUnderPeker(ev.clientX, ev.clientY);
       if (!naa || !dato) return;
-      const ny = nyPeriodeVedDrag(opprinnelig, kant, dato);
+      const ny = nyPeriodeVedDrag(opprinnelig, kant, dato, grepDato ?? undefined);
       if (ny.fra === naa.forhandsvisning.fra && ny.til === naa.forhandsvisning.til) return;
+      flyttet = true;
       draRef.current = { ...naa, forhandsvisning: ny };
       setDra(draRef.current);
     };
+    // Har stripen vært flyttet, skal ikke museklikket som følger etter slippet også
+    // velge oppgaven eller åpne dagen.
+    let flyttet = false;
+    const slukKlikk = (ev: MouseEvent) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+    };
     const avslutt = (lagre: boolean) => {
       ryddRef.current?.();
+      if (flyttet) {
+        window.addEventListener("click", slukKlikk, { capture: true, once: true });
+        window.setTimeout(() => window.removeEventListener("click", slukKlikk, { capture: true }), 0);
+      }
       const ferdig = draRef.current;
       draRef.current = null;
       setDra(null);
@@ -82,7 +99,7 @@ export function useDra(opts: {
     };
     const slipp = (ev: PointerEvent) => {
       const dato = datoUnderPeker(ev.clientX, ev.clientY);
-      if (dato && draRef.current) draRef.current = { ...draRef.current, forhandsvisning: nyPeriodeVedDrag(opprinnelig, kant, dato) };
+      if (dato && draRef.current) draRef.current = { ...draRef.current, forhandsvisning: nyPeriodeVedDrag(opprinnelig, kant, dato, grepDato ?? undefined) };
       avslutt(true);
     };
     const avbryt = () => avslutt(false);

@@ -77,6 +77,12 @@ describe("KalenderGrid med oppgaver", () => {
     expect(html).not.toContain("✓");
   });
 
+  it("lar oppgavestriper gripes for å flyttes, men ikke ledig-markeringer", () => {
+    const html = tegn([oppgave({ start: "2026-12-01", frist: "2026-12-03" })], [tilg(1, "2026-12-01", { brukerId: 1 })]);
+    expect(antall(html, "data-flytt=")).toBe(1);
+    expect(html).toContain("cursor-grab");
+  });
+
   it("gir håndtak i begge ender av en oppgave som ligger helt i uka", () => {
     const html = tegn([oppgave({ start: "2026-12-01", frist: "2026-12-03", fra: "2026-12-01", til: "2026-12-03" })]);
     expect(antall(html, 'data-handtak="start"')).toBe(1);
