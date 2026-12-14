@@ -5,6 +5,7 @@ import {
   opprettOppgave,
   oppdaterOppgave,
   settOppgaveStatus,
+  settOppgaveDatoer,
   slettOppgave,
   hentOppgaverForEiendom,
   hentOppgaver,
@@ -187,5 +188,41 @@ describe("start og ferdig på oppgaver", () => {
     await opprettOppgave(prisma, eiendom.id, { ...grunn, tittel: "Planlagt", start: "2027-01-01", frist: "2027-01-03" });
     await opprettOppgave(prisma, eiendom.id, { ...grunn, tittel: "Ferdig", frist: "2027-01-02", status: "ferdig" });
     expect((await hentOppgaverForKalender(prisma)).map((o) => o.tittel).sort()).toEqual(["Planlagt", "Pågår"]);
+  });
+});
+
+describe("settOppgaveDatoer", () => {
+  async function medOppgave() {
+    const o = await oppsett();
+    const { id } = await opprettOppgave(o.prisma, o.eiendom.id, {
+      ...grunn, start: "2026-12-10", frist: "2026-12-17", status: "pagar", estimerteTimer: 12, ansvarligIder: [o.magnus.id],
+    });
+    return { ...o, id };
+  }
+
+  it("endrer bare start og ferdig og returnerer de forrige", async () => {
+    const { prisma, id } = await medOppgave();
+    const forrige = await settOppgaveDatoer(prisma, id, { start: "2026-12-11", frist: "2026-12-20" });
+    expect(forrige).toEqual({ start: "2026-12-10", frist: "2026-12-17" });
+    const etter = await prisma.oppgave.findUniqueOrThrow({ where: { id }, include: { ansvarlige: true } });
+    expect(etter.start?.toISOString().slice(0, 10)).toBe("2026-12-11");
+    expect(etter.frist?.toISOString().slice(0, 10)).toBe("2026-12-20");
+    expect(etter).toMatchObject({ status: "pagar", estimerteTimer: 12 });
+    expect(etter.ansvarlige).toHaveLength(1);
+  });
+
+  it("kan fjerne en dato", async () => {
+    const { prisma, id } = await medOppgave();
+    await settOppgaveDatoer(prisma, id, { start: null, frist: "2026-12-17" });
+    expect((await prisma.oppgave.findUniqueOrThrow({ where: { id } })).start).toBeNull();
+  });
+
+  it("avviser start etter ferdig, ugyldig dato og ukjent oppgave", async () => {
+    const { prisma, id } = await medOppgave();
+    await expect(settOppgaveDatoer(prisma, id, { start: "2026-12-20", frist: "2026-12-19" })).rejects.toThrow("Start kan ikke være etter ferdig.");
+    await expect(settOppgaveDatoer(prisma, id, { start: "2026-02-31", frist: null })).rejects.toThrow("Ugyldig dato.");
+    await expect(settOppgaveDatoer(prisma, 999999, { start: null, frist: null })).rejects.toThrow(OPPGAVE_FEIL);
+    const etter = await prisma.oppgave.findUniqueOrThrow({ where: { id } });
+    expect(etter.frist?.toISOString().slice(0, 10)).toBe("2026-12-17");
   });
 });

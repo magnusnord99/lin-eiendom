@@ -37,7 +37,9 @@ import {
   slettTilgjengelighetAction,
   opprettArbeidshendelseAction,
   slettArbeidshendelseAction,
+  settOppgaveDatoerAction,
 } from "./actions";
+import { OPPGAVE_FEIL } from "@/lib/oppgave";
 
 let brukerTeller = 0;
 async function opprettBruker() {
@@ -320,5 +322,40 @@ describe("tilgjengelighet over flere dager", () => {
 
   it("avviser fjerning uten innlogget sesjon", async () => {
     await expect(fjernTilgjengelighetAction({ dato: "2027-04-01" })).rejects.toThrow("Ikke autorisert.");
+  });
+});
+
+describe("settOppgaveDatoerAction", () => {
+  async function opprettOppgave() {
+    const bolig = await opprettBolig();
+    return prisma.oppgave.create({
+      data: { eiendomId: bolig.id, tittel: "Male", start: new Date("2026-12-10T00:00:00.000Z"), frist: new Date("2026-12-17T00:00:00.000Z") },
+    });
+  }
+
+  it("krever innlogging", async () => {
+    await expect(settOppgaveDatoerAction({ id: 1, start: null, frist: null })).rejects.toThrow("Ikke autorisert.");
+  });
+
+  it("lagrer og gir forrige datoer tilbake for angring", async () => {
+    const bruker = await opprettBruker();
+    const oppgave = await opprettOppgave();
+    medSesjon(bruker.id);
+    const r = await settOppgaveDatoerAction({ id: oppgave.id, start: "2026-12-10", frist: "2026-12-19" });
+    expect(r).toEqual({ ok: true, data: { forrige: { start: "2026-12-10", frist: "2026-12-17" } } });
+    const etter = await prisma.oppgave.findUniqueOrThrow({ where: { id: oppgave.id } });
+    expect(etter.frist?.toISOString().slice(0, 10)).toBe("2026-12-19");
+  });
+
+  it("gir feilmelding når oppgaven er slettet eller datoene er ugyldige", async () => {
+    const bruker = await opprettBruker();
+    const oppgave = await opprettOppgave();
+    medSesjon(bruker.id);
+    expect(await settOppgaveDatoerAction({ id: 999999, start: null, frist: null })).toEqual({ ok: false, feilmelding: OPPGAVE_FEIL });
+    medSesjon(bruker.id);
+    expect(await settOppgaveDatoerAction({ id: oppgave.id, start: "2026-12-20", frist: "2026-12-19" })).toEqual({
+      ok: false,
+      feilmelding: "Start kan ikke være etter ferdig.",
+    });
   });
 });

@@ -21,6 +21,8 @@ import {
   ARBEIDSHENDELSE_FEIL,
 } from "@/lib/arbeidshendelse";
 
+import { settOppgaveDatoer, validerOppgaveDatoer, OPPGAVE_FEIL } from "@/lib/oppgave";
+
 export type HandlingResultat<T> = { ok: true; data: T } | { ok: false; feilmelding: string };
 
 function tolkDato(verdi: unknown): Date | null {
@@ -193,6 +195,32 @@ export async function slettArbeidshendelseAction(id: number): Promise<HandlingRe
       return { ok: false, feilmelding: ARBEIDSHENDELSE_FEIL };
     }
     console.error("Uventet feil ved sletting av arbeidshendelse:", err);
+    return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
+  }
+}
+
+// Setter start og ferdig på en oppgave etter at en kant er dratt i kalenderen.
+// Gir de forrige datoene tilbake, så klienten kan tilby «Angre».
+export async function settOppgaveDatoerAction(input: {
+  id: number;
+  start: string | null;
+  frist: string | null;
+}): Promise<HandlingResultat<{ forrige: { start: string | null; frist: string | null } }>> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) throw new Error("Ikke autorisert.");
+
+  const start = input.start ?? null;
+  const frist = input.frist ?? null;
+  const feil = validerOppgaveDatoer(start, frist);
+  if (feil) return { ok: false, feilmelding: feil };
+
+  try {
+    const forrige = await settOppgaveDatoer(prisma, input.id, { start, frist });
+    revalidatePath("/admin/kalender");
+    return { ok: true, data: { forrige } };
+  } catch (err) {
+    if (err instanceof Error && err.message === OPPGAVE_FEIL) return { ok: false, feilmelding: OPPGAVE_FEIL };
+    console.error("Uventet feil ved endring av oppgavedatoer:", err);
     return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
   }
 }
