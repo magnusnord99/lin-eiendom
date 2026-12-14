@@ -9,6 +9,9 @@ vi.mock("./actions", () => ({
   slettTilgjengelighetAction: vi.fn(),
   opprettArbeidshendelseAction: vi.fn(),
   slettArbeidshendelseAction: vi.fn(),
+  settOppgaveDatoerAction: vi.fn(),
+  flyttTilgjengelighetKantAction: vi.fn(),
+  gjenopprettTilgjengelighetAction: vi.fn(),
 }));
 
 import KalenderGrid, { type KalenderOppgave } from "./KalenderGrid";
@@ -74,8 +77,26 @@ describe("KalenderGrid med oppgaver", () => {
     expect(html).not.toContain("✓ ");
   });
 
-  it("har ingen håndtak før dra er koblet på", () => {
-    expect(tegn([oppgave({})])).not.toContain("data-handtak");
+  it("gir håndtak i begge ender av en oppgave som ligger helt i uka", () => {
+    const html = tegn([oppgave({ start: "2026-12-01", frist: "2026-12-03", fra: "2026-12-01", til: "2026-12-03" })]);
+    expect(antall(html, 'data-handtak="start"')).toBe(1);
+    expect(antall(html, 'data-handtak="slutt"')).toBe(1);
+  });
+
+  it("gir ikke håndtak i en ende som ligger utenfor uka", () => {
+    const html = tegn([oppgave({ start: "2026-11-20", frist: "2026-12-03", fra: "2026-11-20", til: "2026-12-03" })]);
+    expect(html).not.toContain('data-handtak="start"');
+    expect(antall(html, 'data-handtak="slutt"')).toBe(1);
+  });
+
+  it("gir håndtak på egne ledig-markeringer, ikke på andres", () => {
+    const html = tegn([], [tilg(1, "2026-12-01", { brukerId: 1 }), tilg(2, "2026-12-03", { brukerId: 2, brukerNavn: "Ola" })]);
+    expect(antall(html, "data-handtak")).toBe(2);
+  });
+
+  it("gir ingen håndtak på ledig-markeringer når ingen er innlogget", () => {
+    const html = tegn([], [tilg(1, "2026-12-01")], { naavaerendeBrukerId: null });
+    expect(html).not.toContain("data-handtak");
   });
 
   it("merker hver dag med datoen sin, så en dratt kant kan finne dagen", () => {

@@ -1,10 +1,25 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { slaaSammenTilgjengelighet, type Stripe } from "@/lib/kalenderstriper";
-import { SKRAVERT, type ArbeidshendelseRad, type KalenderOppgave, type TilgjengelighetRad } from "./kalenderTyper";
+import {
+  dagerMellom,
+  oppgaveDatoerEtterDrag,
+  slaaSammenTilgjengelighet,
+  type Periode,
+  type Stripe,
+} from "@/lib/kalenderstriper";
+import { settOppgaveDatoerAction, flyttTilgjengelighetKantAction, gjenopprettTilgjengelighetAction } from "./actions";
+import { useDra, type Dra } from "./useDra";
+import {
+  formaterDagManed,
+  SKRAVERT,
+  type ArbeidshendelseRad,
+  type KalenderOppgave,
+  type StripeRef,
+  type TilgjengelighetRad,
+} from "./kalenderTyper";
 import DagDetaljer from "./DagDetaljer";
 import UkeRad from "./UkeRad";
 
@@ -29,7 +44,24 @@ const INGEN_OPPGAVER: KalenderOppgave[] = [];
 // Oppgavelinjer per uke i vanlig modus. Planleggingsmodus viser alle.
 const MAKS_OPPGAVELINJER = 4;
 
+// Hvor lenge «Angre» står fremme etter en endring.
+const ANGRE_MS = 8000;
+
+// En stripe som er dratt og lagres (eller nettopp er lagret): vises slik til ferske
+// data kommer fra serveren.
+type Overstyring = { periode: Periode; datoer?: { start: string | null; frist: string | null } };
+type Melding = { tekst: string; angre: (() => Promise<{ ok: true } | { ok: false; feilmelding: string }>) | null };
+
+function medPeriode(o: KalenderOppgave, periode: Periode, datoer: { start: string | null; frist: string | null }, iDag: string): KalenderOppgave {
+  return { ...o, fra: periode.fra, til: periode.til, start: datoer.start, frist: datoer.frist, forfalt: datoer.frist != null && datoer.frist < iDag };
+}
+
 const UKEDAG_NAVN = ["Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn"];
+
+function antallDagerTekst(periode: Periode): string {
+  const antall = dagerMellom(periode.fra, periode.til).length;
+  return antall === 1 ? "1 dag" : `${antall} dager`;
+}
 
 function manedNavn(iso: string): string {
   const [aarStr, manedStr] = iso.split("-");
@@ -53,6 +85,7 @@ function forsteIManed(iso: string, delta: number): string {
 export default function KalenderGrid({
   anker,
   initialVisning,
+  iDag,
   gridDatoer,
   boliger,
   tilgjengelighet,
@@ -92,12 +125,156 @@ export default function KalenderGrid({
     return map;
   }, [arbeidshendelser]);
 
+  const [overstyring, setOverstyring] = useState<Record<string, Overstyring>>({});
+  const [lagrer, setLagrer] = useState(false);
+  const [draFeil, setDraFeil] = useState("");
+  const [melding, setMelding] = useState<Melding | null>(null);
+
+  // Ferske data fra serveren erstatter det vi viste i mellomtiden.
+  const [kilde, setKilde] = useState({ oppgaver, tilgjengelighet });
+  if (kilde.oppgaver !== oppgaver || kilde.tilgjengelighet !== tilgjengelighet) {
+    setKilde({ oppgaver, tilgjengelighet });
+    setOverstyring({});
+  }
+
+  const grunnTilgStriper = useMemo(() => slaaSammenTilgjengelighet(tilgjengelighet), [tilgjengelighet]);
+
+  // Oppgavene slik de står etter endringer som er sluppet, men ikke hentet på nytt ennå.
+  const overstyrteOppgaver = useMemo(
+    () =>
+      oppgaver.map((o) => {
+        const ov = overstyring[`oppgave-${o.id}`];
+        return ov?.datoer ? medPeriode(o, ov.periode, ov.datoer, iDag) : o;
+      }),
+    [oppgaver, overstyring, iDag]
+  );
+
+  function finnPeriode(ref: StripeRef): Periode | null {
+    if (ref.type === "oppgave") {
+      const o = overstyrteOppgaver.find((x) => x.id === ref.id);
+      return o ? { fra: o.fra, til: o.til } : null;
+    }
+    const stripe = grunnTilgStriper.find((x) => x.nokkel === ref.nokkel);
+    return stripe ? (overstyring[stripe.nokkel]?.periode ?? { fra: stripe.fra, til: stripe.til }) : null;
+  }
+
+  function fjernOverstyring(nokkel: string) {
+    setOverstyring((forrige) => {
+      const neste = { ...forrige };
+      delete neste[nokkel];
+      return neste;
+    });
+  }
+
+  // En kant er sluppet på en ny dag: vis endringen med en gang, lagre, og tilby angring.
+  async function lagreDra(d: Dra) {
+    const nokkel = d.ref.type === "oppgave" ? `oppgave-${d.ref.id}` : d.ref.nokkel;
+    setDraFeil("");
+    setMelding(null);
+    setLagrer(true);
+    try {
+      if (d.ref.type === "oppgave") {
+        const id = d.ref.id;
+        const o = overstyrteOppgaver.find((x) => x.id === id);
+        if (!o) return;
+        const datoer = oppgaveDatoerEtterDrag(o, d.opprinnelig, d.kant, d.forhandsvisning);
+        setOverstyring((forrige) => ({ ...forrige, [nokkel]: { periode: d.forhandsvisning, datoer } }));
+        const resultat = await settOppgaveDatoerAction({ id, ...datoer });
+        if (!resultat.ok) {
+          fjernOverstyring(nokkel);
+          setDraFeil(resultat.feilmelding);
+          return;
+        }
+        const forrigeDatoer = resultat.data.forrige;
+        setMelding({
+          tekst: `Endret «${o.tittel}».`,
+          angre: async () => {
+            const r = await settOppgaveDatoerAction({ id, ...forrigeDatoer });
+            return r.ok ? { ok: true } : r;
+          },
+        });
+      } else {
+        setOverstyring((forrige) => ({ ...forrige, [nokkel]: { periode: d.forhandsvisning } }));
+        const resultat = await flyttTilgjengelighetKantAction({
+          kant: d.kant,
+          kantDato: d.kant === "start" ? d.opprinnelig.fra : d.opprinnelig.til,
+          nyDato: d.kant === "start" ? d.forhandsvisning.fra : d.forhandsvisning.til,
+        });
+        if (!resultat.ok) {
+          fjernOverstyring(nokkel);
+          setDraFeil(resultat.feilmelding);
+          return;
+        }
+        const endring = resultat.data;
+        setMelding({
+          tekst: "Endret din markering.",
+          angre: endring
+            ? async () => {
+                const r = await gjenopprettTilgjengelighetAction(endring);
+                return r.ok ? { ok: true } : r;
+              }
+            : null,
+        });
+      }
+      router.refresh();
+    } catch {
+      fjernOverstyring(nokkel);
+      setDraFeil("Noe gikk galt. Prøv igjen.");
+    } finally {
+      setLagrer(false);
+    }
+  }
+
+  async function angre() {
+    const handling = melding?.angre;
+    if (!handling) return;
+    setMelding(null);
+    setDraFeil("");
+    setLagrer(true);
+    try {
+      const resultat = await handling();
+      if (!resultat.ok) setDraFeil(resultat.feilmelding);
+      router.refresh();
+    } catch {
+      setDraFeil("Noe gikk galt. Prøv igjen.");
+    } finally {
+      setLagrer(false);
+    }
+  }
+
+  const { dra, startDra } = useDra({ finnPeriode, onSlipp: lagreDra, sperret: lagrer });
+  const aktivNokkel = dra ? (dra.ref.type === "oppgave" ? `oppgave-${dra.ref.id}` : dra.ref.nokkel) : null;
+
+  useEffect(() => {
+    if (!melding) return;
+    const tid = window.setTimeout(() => setMelding(null), ANGRE_MS);
+    return () => window.clearTimeout(tid);
+  }, [melding]);
+
+  // Det som faktisk tegnes: sluppet endring eller kanten som dras akkurat nå.
+  const visteOppgaver = useMemo(
+    () =>
+      overstyrteOppgaver.map((o) =>
+        dra && dra.ref.type === "oppgave" && dra.ref.id === o.id
+          ? medPeriode(o, dra.forhandsvisning, oppgaveDatoerEtterDrag(o, dra.opprinnelig, dra.kant, dra.forhandsvisning), iDag)
+          : o
+      ),
+    [overstyrteOppgaver, dra, iDag]
+  );
+
   // Sammenhengende striper: én per oppgave, og én per rekke like ledig-dager.
   const oppgaveStriper = useMemo<Stripe<KalenderOppgave>[]>(
-    () => oppgaver.map((o) => ({ nokkel: `oppgave-${o.id}`, fra: o.fra, til: o.til, data: o })),
-    [oppgaver]
+    () => visteOppgaver.map((o) => ({ nokkel: `oppgave-${o.id}`, fra: o.fra, til: o.til, data: o })),
+    [visteOppgaver]
   );
-  const tilgStriper = useMemo(() => slaaSammenTilgjengelighet(tilgjengelighet), [tilgjengelighet]);
+  const tilgStriper = useMemo(
+    () =>
+      grunnTilgStriper.map((stripe) => {
+        const periode = dra && dra.ref.type === "tilg" && dra.ref.nokkel === stripe.nokkel ? dra.forhandsvisning : overstyring[stripe.nokkel]?.periode;
+        return periode ? { ...stripe, fra: periode.fra, til: periode.til } : stripe;
+      }),
+    [grunnTilgStriper, overstyring, dra]
+  );
 
   const oppgaverPaaValgtDato = useMemo(
     () => (valgtDato ? oppgaveStriper.filter((s) => s.fra <= valgtDato && valgtDato <= s.til).map((s) => s.data) : INGEN_OPPGAVER),
@@ -217,7 +394,13 @@ export default function KalenderGrid({
         </span>
       </div>
 
-      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] overflow-hidden">
+      {draFeil && (
+        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          {draFeil}
+        </p>
+      )}
+
+      <div className={`bg-[var(--card)] rounded-xl border border-[var(--border)] overflow-hidden ${dra ? "select-none" : ""}`}>
         <div className="grid grid-cols-7 bg-[var(--surface)] border-b border-[var(--border)]">
           {UKEDAG_NAVN.map((navn) => (
             <div key={navn} className="px-2 py-2 text-xs font-medium text-[var(--muted)] text-center">
@@ -240,9 +423,36 @@ export default function KalenderGrid({
             naavaerendeBrukerId={naavaerendeBrukerId}
             maksOppgaveLinjer={MAKS_OPPGAVELINJER}
             onVelgDag={setValgtDato}
+            onStartDra={startDra}
+            aktivNokkel={aktivNokkel}
           />
         ))}
       </div>
+
+      {(dra || melding) && (
+        <div
+          role="status"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2 rounded-lg shadow-lg bg-[var(--foreground)] text-[var(--background)] text-sm"
+        >
+          {dra ? (
+            <span>
+              {formaterDagManed(dra.forhandsvisning.fra)} – {formaterDagManed(dra.forhandsvisning.til)},{" "}
+              {antallDagerTekst(dra.forhandsvisning)}
+            </span>
+          ) : (
+            melding && (
+              <>
+                <span>{melding.tekst}</span>
+                {melding.angre && (
+                  <button type="button" onClick={angre} className="font-semibold underline underline-offset-2">
+                    Angre
+                  </button>
+                )}
+              </>
+            )
+          )}
+        </div>
+      )}
 
       {valgtDato && (
         <DagDetaljer

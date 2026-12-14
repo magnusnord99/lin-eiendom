@@ -42,6 +42,8 @@ function Handtak({ kant, onPointerDown }: { kant: Kant; onPointerDown: (e: React
     <span
       data-handtak={kant}
       onPointerDown={onPointerDown}
+      // Et klikk på håndtaket skal ikke velge stripen under.
+      onClick={(e) => e.stopPropagation()}
       aria-hidden="true"
       style={{ touchAction: "none" }}
       className={`absolute inset-y-0 w-2 cursor-ew-resize pointer-events-auto rounded-sm bg-current opacity-25 hover:opacity-70 ${
