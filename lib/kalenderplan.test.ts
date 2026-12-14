@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fordelTimer, kapasitetTimer, byggDagPlaner, oppsummer, formaterTimer, IKKE_TILDELT } from "./kalenderplan";
+import { fordelTimer, kapasitetTimer, byggDagPlaner, oppsummer, tellUtenfor, formaterTimer, IKKE_TILDELT } from "./kalenderplan";
 import { dagerMellom } from "./kalenderstriper";
 
 const o = (f: Partial<Parameters<typeof fordelTimer>[0]>) => ({ id: 1, tittel: "Male", start: "2026-12-14", frist: "2026-12-18", estimerteTimer: 10, ansvarligIder: [1], ...f });
@@ -84,6 +84,25 @@ describe("oppsummer", () => {
     expect(s.utenfor).toEqual({ utenEstimat: { antall: 1 }, utenPeriode: { antall: 1, timer: 6 }, forfalt: { antall: 1, timer: 4 } });
     expect(s.timer).toBe(0);
     expect(s.snittPerArbeidsdag).toBeNull();
+  });
+});
+
+describe("dager som er passert", () => {
+  it("teller ikke kapasitet eller ledige dager før i dag, siden timene bare fordeles fremover", () => {
+    const s = oppsummer(
+      [o({ start: "2026-12-10", frist: "2026-12-15", estimerteTimer: 10 })],
+      [t(1, "2026-12-10"), t(1, "2026-12-11"), t(1, "2026-12-14"), t(1, "2026-12-15")],
+      desember, "2026-12-14");
+    expect(s.personer[0]).toMatchObject({ planlagt: 10, ledigeDager: 2, kapasitet: 16, differanse: 6 });
+  });
+});
+
+describe("tellUtenfor", () => {
+  it("teller oppgaver som ikke fordeles, uansett hvilken periode som vises", () => {
+    const u = tellUtenfor(
+      [o({ id: 1 }), o({ id: 2, estimerteTimer: null }), o({ id: 3, start: null, frist: null, estimerteTimer: 7 }), o({ id: 4, start: "2026-10-01", frist: "2026-10-05", estimerteTimer: 40 })],
+      "2026-12-14");
+    expect(u).toEqual({ utenEstimat: { antall: 1 }, utenPeriode: { antall: 1, timer: 7 }, forfalt: { antall: 1, timer: 40 } });
   });
 });
 

@@ -46,7 +46,7 @@ function Handtak({ kant, onPointerDown }: { kant: Kant; onPointerDown: (e: React
       onClick={(e) => e.stopPropagation()}
       aria-hidden="true"
       style={{ touchAction: "none" }}
-      className={`absolute inset-y-0 w-2 cursor-ew-resize pointer-events-auto rounded-sm bg-current opacity-25 hover:opacity-70 ${
+      className={`absolute inset-y-0 w-2 pointer-coarse:w-5 cursor-ew-resize pointer-events-auto rounded-sm bg-current opacity-25 hover:opacity-70 ${
         kant === "start" ? "left-0" : "right-0"
       }`}
     />

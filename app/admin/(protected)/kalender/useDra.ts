@@ -44,11 +44,25 @@ export function useDra(opts: {
     const opprinnelig = optsRef.current.finnPeriode(ref);
     if (!opprinnelig) return;
 
+    // Berøring låser pekeren til håndtaket, som kan forsvinne når kanten dras over til
+    // en annen ukerad. Slipp låsen, så bevegelsene treffer det som ligger under fingeren.
+    try {
+      (e.target as Element).releasePointerCapture?.(e.pointerId);
+    } catch {
+      // Ingen lås å slippe.
+    }
+
     const start: Dra = { ref, kant, opprinnelig, forhandsvisning: opprinnelig };
     draRef.current = start;
     setDra(start);
 
     const flytt = (ev: PointerEvent) => {
+      // Museknappen er sluppet uten at vi fikk det med oss (annet vindu, hurtigmeny):
+      // avbryt, ellers ville neste klikk lagret en tilfeldig dag.
+      if (ev.pointerType === "mouse" && ev.buttons === 0) {
+        avslutt(false);
+        return;
+      }
       const naa = draRef.current;
       const dato = datoUnderPeker(ev.clientX, ev.clientY);
       if (!naa || !dato) return;
@@ -67,7 +81,8 @@ export function useDra(opts: {
       optsRef.current.onSlipp(ferdig);
     };
     const slipp = (ev: PointerEvent) => {
-      flytt(ev);
+      const dato = datoUnderPeker(ev.clientX, ev.clientY);
+      if (dato && draRef.current) draRef.current = { ...draRef.current, forhandsvisning: nyPeriodeVedDrag(opprinnelig, kant, dato) };
       avslutt(true);
     };
     const avbryt = () => avslutt(false);
@@ -79,11 +94,13 @@ export function useDra(opts: {
     window.addEventListener("pointerup", slipp);
     window.addEventListener("pointercancel", avbryt);
     window.addEventListener("keydown", tast);
+    window.addEventListener("blur", avbryt);
     ryddRef.current = () => {
       window.removeEventListener("pointermove", flytt);
       window.removeEventListener("pointerup", slipp);
       window.removeEventListener("pointercancel", avbryt);
       window.removeEventListener("keydown", tast);
+      window.removeEventListener("blur", avbryt);
       ryddRef.current = null;
     };
   }, []);

@@ -11,7 +11,7 @@ import {
   type Stripe,
 } from "@/lib/kalenderstriper";
 import { settOppgaveDatoerAction, flyttTilgjengelighetKantAction, gjenopprettTilgjengelighetAction } from "./actions";
-import { byggDagPlaner, fordelTimer, formaterTimer, oppsummer, type PlanOppgave, type PlanTilg } from "@/lib/kalenderplan";
+import { byggDagPlaner, fordelTimer, formaterTimer, oppsummer, tellUtenfor, type PlanOppgave, type PlanTilg } from "@/lib/kalenderplan";
 import { useDra, type Dra } from "./useDra";
 import PlanPanel from "./PlanPanel";
 import {
@@ -38,11 +38,15 @@ interface KalenderGridProps {
   tilgjengelighet: TilgjengelighetRad[];
   arbeidshendelser: ArbeidshendelseRad[];
   oppgaver?: KalenderOppgave[];
+  // Uferdige oppgaver som ikke har noen dag i de viste ukene. De tegnes ikke, men
+  // telles i planleggingsmodusens «Ikke med i regnestykket».
+  andrePlanOppgaver?: PlanOppgave[];
   ledigTelling: Record<string, number>;
   naavaerendeBrukerId: number | null;
 }
 
 const INGEN_OPPGAVER: KalenderOppgave[] = [];
+const INGEN_PLANOPPGAVER: PlanOppgave[] = [];
 // Oppgavelinjer per uke i vanlig modus. Planleggingsmodus viser alle.
 const MAKS_OPPGAVELINJER = 4;
 
@@ -102,6 +106,7 @@ export default function KalenderGrid({
   tilgjengelighet,
   arbeidshendelser,
   oppgaver = INGEN_OPPGAVER,
+  andrePlanOppgaver = INGEN_PLANOPPGAVER,
   ledigTelling,
   naavaerendeBrukerId,
 }: KalenderGridProps) {
@@ -351,9 +356,12 @@ export default function KalenderGrid({
     return {
       oppgaver: planOppgaver,
       dagPlaner: byggDagPlaner(planOppgaver, planTilg, synligeDatoer, iDag),
-      oppsummering: oppsummer(planOppgaver, planTilg, periode, iDag),
+      oppsummering: {
+        ...oppsummer(planOppgaver, planTilg, periode, iDag),
+        utenfor: tellUtenfor([...planOppgaver, ...andrePlanOppgaver], iDag),
+      },
     };
-  }, [planlegger, visteOppgaver, tilgStriper, aktivNokkel, overstyring, visning, ukeDatoer, gridDatoer, synligeDatoer, anker, iDag]);
+  }, [andrePlanOppgaver, planlegger, visteOppgaver, tilgStriper, aktivNokkel, overstyring, visning, ukeDatoer, gridDatoer, synligeDatoer, anker, iDag]);
 
   const navn = useMemo(() => {
     const map = new Map<number, string>();

@@ -290,6 +290,18 @@ describe("flyttTilgjengelighetKant", () => {
     expect(await datoerFor(a)).toHaveLength(3);
   });
 
+  it("nekter når dagen som dras ikke er en kant på stripen", async () => {
+    const { prisma, a, datoerFor } = await stripeOppsett();
+    // 15. ligger midt i 14.–16. En utdatert eller klippet visning kan tro det er en kant.
+    await expect(
+      flyttTilgjengelighetKant(prisma, { brukerId: a, kant: "slutt", kantDato: d("2026-12-15"), nyDato: d("2026-12-14") })
+    ).rejects.toThrow(TILGJENGELIGHET_STRIPE_FEIL);
+    await expect(
+      flyttTilgjengelighetKant(prisma, { brukerId: a, kant: "start", kantDato: d("2026-12-15"), nyDato: d("2026-12-16") })
+    ).rejects.toThrow(TILGJENGELIGHET_STRIPE_FEIL);
+    expect(await datoerFor(a)).toEqual(["2026-12-14", "2026-12-15", "2026-12-16"]);
+  });
+
   it("nekter når kantdagen ikke er brukerens egen", async () => {
     const { prisma, a, b, datoerFor } = await stripeOppsett();
     await expect(

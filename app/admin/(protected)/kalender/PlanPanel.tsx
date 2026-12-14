@@ -9,7 +9,10 @@ const REGNEREGLER = [
   "Hele estimatet regnes som gjenstående. Førte timer trekkes ikke fra.",
   "Timene deles likt mellom de ansvarlige.",
   "Ledig hele dagen regnes som 8 timer. Ledig med klokkeslett gir timene mellom klokkeslettene.",
+  "Ikke ledig med klokkeslett gir 8 timer minus de timene.",
   "Dager uten markering har ukjent kapasitet og gir ingen dom.",
+  "Kapasitet og differanse regnes bare fra i dag, og bare på dager med markering.",
+  "Oppgaver uten både start og ferdigdato fordeles ikke.",
 ];
 
 const IKKE_FORDELT_TEKST: Record<Exclude<Fordeling["type"], "fordelt">, string> = {

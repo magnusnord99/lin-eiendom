@@ -252,6 +252,15 @@ export async function flyttTilgjengelighetKant(
     const mal = await tx.tilgjengelighet.findUnique({ where: { brukerId_dato: { brukerId, dato: kantDato } } });
     if (!mal) throw new Error(TILGJENGELIGHET_STRIPE_FEIL);
 
+    // Dagen som dras må være en ekte kant: fortsetter stripen på den andre siden, har
+    // nettleseren vist et utsnitt eller gamle data, og en endring ville laget hull.
+    const utenfor = await tx.tilgjengelighet.findUnique({
+      where: { brukerId_dato: { brukerId, dato: new Date(kantTid + (kant === "slutt" ? DAG_MS : -DAG_MS)) } },
+    });
+    if (utenfor && utenfor.status === mal.status && utenfor.fraKl === mal.fraKl && utenfor.tilKl === mal.tilKl) {
+      throw new Error(TILGJENGELIGHET_STRIPE_FEIL);
+    }
+
     const berorte = await tx.tilgjengelighet.findMany({ where: { brukerId, dato: { gte: fra, lte: til } }, orderBy: { dato: "asc" } });
     const bilde: TilgjengelighetBilde = berorte.map((rad) => ({
       dato: tilIso(rad.dato),

@@ -166,6 +166,25 @@ describe("KalenderGrid i planleggingsmodus", () => {
     expect(html).toContain("Ledig hele dagen regnes som 8 timer.");
   });
 
+  it("tar med oppgaver utenfor de viste ukene i det som ikke er med i regnestykket", () => {
+    const html = tegn([], [], {
+      ...plan,
+      andrePlanOppgaver: [
+        { id: 90, tittel: "Forfalt i oktober", start: "2026-10-01", frist: "2026-10-05", estimerteTimer: 40, ansvarligIder: [] },
+        { id: 91, tittel: "Uten datoer", start: null, frist: null, estimerteTimer: 7, ansvarligIder: [] },
+      ],
+    });
+    expect(html).toContain("1 oppgave over ferdigdato (40 t)");
+    expect(html).toContain("1 oppgave uten både start og ferdig (7 t)");
+  });
+
+  it("forklarer alle regnereglene, også de som gjelder kapasitet", () => {
+    const html = tegn([], [], plan);
+    expect(html).toContain("Ikke ledig med klokkeslett gir 8 timer minus de timene.");
+    expect(html).toContain("Kapasitet og differanse regnes bare fra i dag, og bare på dager med markering.");
+    expect(html).toContain("Oppgaver uten både start og ferdigdato fordeles ikke.");
+  });
+
   it("gjør oppgavestripene klikkbare bare i planleggingsmodus", () => {
     expect(tegn([male], [], plan)).toContain('role="button"');
     expect(tegn([male])).not.toContain('role="button"');

@@ -152,7 +152,8 @@ export function oppsummer(oppgaver: PlanOppgave[], tilg: PlanTilg[], datoer: str
   };
 
   for (const rad of tilg) {
-    if (!iPerioden.has(rad.dato)) continue;
+    // Timene fordeles bare fra i dag, så kapasitet på passerte dager teller ikke.
+    if (!iPerioden.has(rad.dato) || rad.dato < iDag) continue;
     const person = hent(rad.brukerId);
     if (rad.status === "ledig") person.ledigeDager += 1;
     person.kapasitet += kapasitetTimer(rad) ?? 0;
@@ -177,17 +178,6 @@ export function oppsummer(oppgaver: PlanOppgave[], tilg: PlanTilg[], datoer: str
     }
   }
 
-  const utenfor = { utenEstimat: { antall: 0 }, utenPeriode: { antall: 0, timer: 0 }, forfalt: { antall: 0, timer: 0 } };
-  for (const oppgave of oppgaver) {
-    const type = fordelTimer(oppgave, iDag).type;
-    if (type === "uten_estimat") utenfor.utenEstimat.antall += 1;
-    else if (type === "uten_periode" || type === "forfalt") {
-      const gruppe = type === "uten_periode" ? utenfor.utenPeriode : utenfor.forfalt;
-      gruppe.antall += 1;
-      gruppe.timer += oppgave.estimerteTimer ?? 0;
-    }
-  }
-
   return {
     timer,
     arbeidsdager,
@@ -200,8 +190,24 @@ export function oppsummer(oppgaver: PlanOppgave[], tilg: PlanTilg[], datoer: str
         differanse: person.kapasitet - planlagtKjent,
         snittPerLedigDag: person.ledigeDager > 0 ? planlagtKjent / person.ledigeDager : null,
       })),
-    utenfor,
+    utenfor: tellUtenfor(oppgaver, iDag),
   };
+}
+
+// Oppgavene som ikke fordeles på dager, og hvorfor. Gjelder alle oppgavene som sendes
+// inn, uansett hvilken periode som vises.
+export function tellUtenfor(oppgaver: PlanOppgave[], iDag: string): Oppsummering["utenfor"] {
+  const utenfor = { utenEstimat: { antall: 0 }, utenPeriode: { antall: 0, timer: 0 }, forfalt: { antall: 0, timer: 0 } };
+  for (const oppgave of oppgaver) {
+    const type = fordelTimer(oppgave, iDag).type;
+    if (type === "uten_estimat") utenfor.utenEstimat.antall += 1;
+    else if (type === "uten_periode" || type === "forfalt") {
+      const gruppe = type === "uten_periode" ? utenfor.utenPeriode : utenfor.forfalt;
+      gruppe.antall += 1;
+      gruppe.timer += oppgave.estimerteTimer ?? 0;
+    }
+  }
+  return utenfor;
 }
 
 // «12,5 t», «8 t»: norsk komma og høyst én desimal.
