@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -49,6 +49,38 @@ const INGEN_OPPGAVER: KalenderOppgave[] = [];
 const INGEN_PLANOPPGAVER: PlanOppgave[] = [];
 // Oppgavelinjer per uke i vanlig modus. Planleggingsmodus viser alle.
 const MAKS_OPPGAVELINJER = 4;
+
+// Hvor planleggingstallene står: under kalenderen eller til siden for den. Valget
+// huskes i nettleseren, så det står til neste gang.
+type PlanPlass = "under" | "side";
+const PLANPLASS_NOKKEL = "kalender-planplass";
+const PLANPLASS_HENDELSE = "kalender-planplass-endret";
+
+function abonnerPlanPlass(varsle: () => void) {
+  window.addEventListener(PLANPLASS_HENDELSE, varsle);
+  window.addEventListener("storage", varsle);
+  return () => {
+    window.removeEventListener(PLANPLASS_HENDELSE, varsle);
+    window.removeEventListener("storage", varsle);
+  };
+}
+
+function lesPlanPlass(): PlanPlass {
+  try {
+    return window.localStorage.getItem(PLANPLASS_NOKKEL) === "side" ? "side" : "under";
+  } catch {
+    return "under";
+  }
+}
+
+function lagrePlanPlass(plass: PlanPlass) {
+  try {
+    window.localStorage.setItem(PLANPLASS_NOKKEL, plass);
+  } catch {
+    // Uten lagring gjelder valget bare til siden lastes på nytt.
+  }
+  window.dispatchEvent(new Event(PLANPLASS_HENDELSE));
+}
 
 // Hvor lenge «Angre» står fremme etter en endring.
 const ANGRE_MS = 8000;
@@ -122,6 +154,8 @@ export default function KalenderGrid({
   const [modus, setModus] = useState<"vanlig" | "planlegg">(initialModus);
   const [valgtOppgaveId, setValgtOppgaveId] = useState<number | null>(null);
   const planlegger = modus === "planlegg";
+  const planPlass = useSyncExternalStore<PlanPlass>(abonnerPlanPlass, lesPlanPlass, () => "under");
+  const tilSiden = planlegger && planPlass === "side";
   const modusParam = planlegger ? "&modus=planlegg" : "";
 
   const tilgjengelighetPerDag = useMemo(() => {
@@ -464,6 +498,21 @@ export default function KalenderGrid({
           >
             Planlegg
           </button>
+          {planlegger && (
+            <div className="flex rounded-md border border-[var(--border)] overflow-hidden text-sm" role="group" aria-label="Plassering av planleggingstall">
+              {(["under", "side"] as const).map((plass) => (
+                <button
+                  key={plass}
+                  type="button"
+                  aria-pressed={planPlass === plass}
+                  onClick={() => lagrePlanPlass(plass)}
+                  className={`px-3 py-1.5 ${planPlass === plass ? "bg-[var(--primary)] text-white" : "bg-[var(--card)] hover:bg-[var(--surface)]"}`}
+                >
+                  {plass === "under" ? "Under" : "Til siden"}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -491,6 +540,16 @@ export default function KalenderGrid({
         </p>
       )}
 
+      {/* Kalender og planleggingstall. «Til siden» gjelder brede skjermer: da går de ut
+          over sidens vanlige bredde og står side om side. Ellers ligger tallene under. */}
+      <div
+        data-planplass={tilSiden ? "side" : "under"}
+        className={
+          tilSiden
+            ? "space-y-6 xl:space-y-0 xl:grid xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:gap-6 xl:items-start xl:relative xl:left-1/2 xl:-translate-x-1/2 xl:w-[min(calc(100vw-3rem),110rem)]"
+            : "space-y-6"
+        }
+      >
       <div className={`bg-[var(--card)] rounded-xl border border-[var(--border)] overflow-hidden ${dra ? "select-none" : ""}`}>
         <div className="grid grid-cols-7 bg-[var(--surface)] border-b border-[var(--border)]">
           {UKEDAG_NAVN.map((navn) => (
@@ -549,6 +608,7 @@ export default function KalenderGrid({
       )}
 
       {plan && (
+        <div className={tilSiden ? "xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto" : undefined}>
         <PlanPanel
           periodeNavn={visning === "uke" ? `uke ${ukenummer(ukeDatoer[0])}` : manedNavn(anker)}
           oppsummering={plan.oppsummering}
@@ -562,7 +622,9 @@ export default function KalenderGrid({
           }
           onLukkValgt={() => setValgtOppgaveId(null)}
         />
+        </div>
       )}
+      </div>
 
       {valgtDato && (
         <DagDetaljer

@@ -201,6 +201,14 @@ describe("KalenderGrid i planleggingsmodus", () => {
     expect(tegn([male])).not.toContain("Timer per dag");
   });
 
+  it("lar deg velge om tallene skal ligge under kalenderen eller til siden", () => {
+    const html = tegn([male], [], plan);
+    expect(html).toContain(">Under<");
+    expect(html).toContain(">Til siden<");
+    expect(html).toContain('data-planplass="under"');
+    expect(tegn([male])).not.toContain(">Til siden<");
+  });
+
   it("gjør oppgavestripene klikkbare bare i planleggingsmodus", () => {
     expect(tegn([male], [], plan)).toContain('role="button"');
     expect(tegn([male])).not.toContain('role="button"');

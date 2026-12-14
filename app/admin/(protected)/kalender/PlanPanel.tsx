@@ -66,7 +66,7 @@ export default function PlanPanel({
   const celle = "px-3 py-2 text-right whitespace-nowrap";
 
   return (
-    <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 space-y-6">
+    <div className="@container bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 space-y-6">
       <h2 className="font-semibold text-[var(--foreground)]">Planlegging: {periodeNavn}</h2>
 
       {valgt && (
@@ -89,7 +89,7 @@ export default function PlanPanel({
             </button>
           </div>
           {valgt.fordeling.type === "fordelt" ? (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 @2xl:grid-cols-4 gap-3">
               <Nokkeltall navn="Estimert" verdi={formaterTimer(valgt.oppgave.estimerteTimer ?? 0)} />
               <Nokkeltall navn="Dager igjen" verdi={String(valgt.fordeling.dager.length)} />
               <Nokkeltall navn="Snitt per dag" verdi={formaterTimer(valgt.fordeling.timerPerDag)} />
@@ -104,7 +104,7 @@ export default function PlanPanel({
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 @md:grid-cols-3 gap-3">
         <Nokkeltall navn="Planlagt" verdi={formaterTimer(oppsummering.timer)} />
         <Nokkeltall navn="Dager med arbeid" verdi={String(oppsummering.arbeidsdager)} />
         <Nokkeltall
