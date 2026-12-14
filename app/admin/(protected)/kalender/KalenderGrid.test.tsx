@@ -123,3 +123,56 @@ describe("KalenderGrid med oppgaver", () => {
     expect(html).not.toContain("(ring)");
   });
 });
+
+describe("KalenderGrid i planleggingsmodus", () => {
+  const plan = { initialModus: "planlegg" as const, iDag: "2026-12-01" };
+  const male = oppgave({
+    start: "2026-12-01", frist: "2026-12-04", fra: "2026-12-01", til: "2026-12-04", estimerteTimer: 40, ansvarlige: [{ id: 1, navn: "Magnus" }],
+  });
+
+  it("viser ikke planleggingstall i vanlig modus", () => {
+    const html = tegn([male]);
+    expect(html).not.toContain("Planlegging:");
+    expect(html).not.toContain("10 t");
+    expect(html).toContain(">Planlegg<");
+  });
+
+  it("viser timer per dag og merker overbooking mot ledig-markering", () => {
+    const html = tegn([male], [tilg(1, "2026-12-01", { brukerId: 1 })], plan);
+    expect(antall(html, "10 t")).toBeGreaterThanOrEqual(4);
+    expect(html).toContain("!10 t");
+    expect(html).toContain("Overbookede dager");
+    expect(html).toContain("Planlegging: uke 49");
+  });
+
+  it("oppsummerer per person med navn", () => {
+    const html = tegn([male], [tilg(1, "2026-12-01", { brukerId: 1 }), tilg(2, "2026-12-02", { brukerId: 1 })], plan);
+    expect(html).toContain("Magnus");
+    expect(html).toContain("40 t"); // planlagt
+    expect(html).toContain("16 t"); // kapasitet: to ledige dager
+    expect(html).toContain("-4 t"); // differanse på dagene med kjent kapasitet
+  });
+
+  it("viser alle oppgavelinjer i planleggingsmodus", () => {
+    const html = tegn(["A", "B", "C", "D", "E", "F"].map((tittel, i) => oppgave({ id: i + 1, tittel })), [], plan);
+    expect(html).toContain("F – KJV12");
+    expect(html).not.toContain("oppgaver</");
+  });
+
+  it("lister oppgaver som ikke er med i regnestykket, og forklarer regnereglene", () => {
+    const html = tegn([oppgave({ id: 2, tittel: "Uten estimat", start: "2026-12-01", frist: "2026-12-02", fra: "2026-12-01", til: "2026-12-02" })], [], plan);
+    expect(html).toContain("1 oppgave uten estimat");
+    expect(html).toContain("Slik regnes det");
+    expect(html).toContain("Ledig hele dagen regnes som 8 timer.");
+  });
+
+  it("gjør oppgavestripene klikkbare bare i planleggingsmodus", () => {
+    expect(tegn([male], [], plan)).toContain('role="button"');
+    expect(tegn([male])).not.toContain('role="button"');
+  });
+
+  it("tar med modus i lenkene for å bla", () => {
+    expect(tegn([], [], plan)).toContain("modus=planlegg");
+    expect(tegn([])).not.toContain("modus=planlegg");
+  });
+});

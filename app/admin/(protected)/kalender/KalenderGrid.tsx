@@ -11,7 +11,9 @@ import {
   type Stripe,
 } from "@/lib/kalenderstriper";
 import { settOppgaveDatoerAction, flyttTilgjengelighetKantAction, gjenopprettTilgjengelighetAction } from "./actions";
+import { byggDagPlaner, fordelTimer, formaterTimer, oppsummer, type PlanOppgave, type PlanTilg } from "@/lib/kalenderplan";
 import { useDra, type Dra } from "./useDra";
+import PlanPanel from "./PlanPanel";
 import {
   formaterDagManed,
   SKRAVERT,
@@ -63,6 +65,14 @@ function antallDagerTekst(periode: Periode): string {
   return antall === 1 ? "1 dag" : `${antall} dager`;
 }
 
+// ISO-ukenummer for en mandag (åååå-mm-dd): uka som inneholder torsdagen.
+function ukenummer(mandag: string): number {
+  const [aar, maaned, dag] = mandag.split("-").map(Number);
+  const torsdag = new Date(Date.UTC(aar, maaned - 1, dag + 3));
+  const forsteJanuar = Date.UTC(torsdag.getUTCFullYear(), 0, 1);
+  return Math.floor((torsdag.getTime() - forsteJanuar) / (7 * 86_400_000)) + 1;
+}
+
 function manedNavn(iso: string): string {
   const [aarStr, manedStr] = iso.split("-");
   const d = new Date(Date.UTC(Number(aarStr), Number(manedStr) - 1, 1));
@@ -85,6 +95,7 @@ function forsteIManed(iso: string, delta: number): string {
 export default function KalenderGrid({
   anker,
   initialVisning,
+  initialModus,
   iDag,
   gridDatoer,
   boliger,
@@ -101,6 +112,12 @@ export default function KalenderGrid({
   // even when the link was a week-view "Neste uke"/"Forrige uke" navigation.
   const [visning, setVisning] = useState<"maned" | "uke">(initialVisning);
   const [valgtDato, setValgtDato] = useState<string | null>(null);
+  // Planleggingsmodus viser timer og kapasitet. Følger med i lenkene (`?modus=planlegg`),
+  // av samme grunn som visningen over.
+  const [modus, setModus] = useState<"vanlig" | "planlegg">(initialModus);
+  const [valgtOppgaveId, setValgtOppgaveId] = useState<number | null>(null);
+  const planlegger = modus === "planlegg";
+  const modusParam = planlegger ? "&modus=planlegg" : "";
 
   const tilgjengelighetPerDag = useMemo(() => {
     const map = new Map<string, TilgjengelighetRad[]>();
@@ -307,6 +324,57 @@ export default function KalenderGrid({
     return maks;
   }, [synligeDatoer, ledigTelling]);
 
+  // Planleggingstallene regnes av det som vises, så de følger med mens en kant dras.
+  const plan = useMemo(() => {
+    if (!planlegger) return null;
+    const planOppgaver: PlanOppgave[] = visteOppgaver.map((o) => ({
+      id: o.id,
+      tittel: o.tittel,
+      start: o.start,
+      frist: o.frist,
+      estimerteTimer: o.estimerteTimer,
+      ansvarligIder: o.ansvarlige.map((a) => a.id),
+    }));
+    // Én rad per person og dag. En stripe som er dratt over en annen vinner dagen.
+    const perDag = new Map<string, PlanTilg>();
+    const endret = (nokkel: string) => nokkel === aktivNokkel || nokkel in overstyring;
+    for (const stripe of [...tilgStriper].sort((a, b) => Number(endret(a.nokkel)) - Number(endret(b.nokkel)))) {
+      const { brukerId, status, fraKl, tilKl } = stripe.data;
+      for (const dato of dagerMellom(stripe.fra, stripe.til)) perDag.set(`${brukerId}|${dato}`, { brukerId, dato, status, fraKl, tilKl });
+    }
+    const planTilg = [...perDag.values()];
+    const periode = visning === "uke" ? ukeDatoer : gridDatoer.filter((dato) => dato.slice(0, 7) === anker.slice(0, 7));
+    return {
+      oppgaver: planOppgaver,
+      dagPlaner: byggDagPlaner(planOppgaver, planTilg, synligeDatoer, iDag),
+      oppsummering: oppsummer(planOppgaver, planTilg, periode, iDag),
+    };
+  }, [planlegger, visteOppgaver, tilgStriper, aktivNokkel, overstyring, visning, ukeDatoer, gridDatoer, synligeDatoer, anker, iDag]);
+
+  const navn = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const rad of tilgjengelighet) map.set(rad.brukerId, rad.brukerNavn);
+    for (const o of oppgaver) for (const a of o.ansvarlige) map.set(a.id, a.navn);
+    return map;
+  }, [tilgjengelighet, oppgaver]);
+
+  const valgtOppgave = planlegger && valgtOppgaveId != null ? visteOppgaver.find((o) => o.id === valgtOppgaveId) : undefined;
+  const valgtPlanOppgave = valgtOppgave ? plan?.oppgaver.find((o) => o.id === valgtOppgave.id) : undefined;
+
+  function dagTillegg(dato: string) {
+    const dagPlan = plan?.dagPlaner.get(dato);
+    if (!dagPlan || dagPlan.timer <= 0) return null;
+    return (
+      <span
+        title={dagPlan.overbooket ? "Minst én person har flere timer enn kapasitet" : "Planlagte timer"}
+        className={`text-[10px] leading-none ${dagPlan.overbooket ? "text-red-700 dark:text-red-300 font-semibold" : "text-[var(--muted)]"}`}
+      >
+        {dagPlan.overbooket ? "!" : ""}
+        {formaterTimer(dagPlan.timer)}
+      </span>
+    );
+  }
+
   const ukeRader = useMemo(() => {
     const rader: string[][] = [];
     for (let i = 0; i < synligeDatoer.length; i += 7) {
@@ -320,19 +388,19 @@ export default function KalenderGrid({
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-2">
           <Link
-            href={`/admin/kalender?dato=${forsteIManed(anker, -1)}&visning=maned`}
+            href={`/admin/kalender?dato=${forsteIManed(anker, -1)}&visning=maned${modusParam}`}
             className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
           >
             ‹ Forrige måned
           </Link>
           <Link
-            href="/admin/kalender?visning=maned"
+            href={`/admin/kalender?visning=maned${modusParam}`}
             className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
           >
             I dag
           </Link>
           <Link
-            href={`/admin/kalender?dato=${forsteIManed(anker, 1)}&visning=maned`}
+            href={`/admin/kalender?dato=${forsteIManed(anker, 1)}&visning=maned${modusParam}`}
             className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
           >
             Neste måned ›
@@ -344,13 +412,13 @@ export default function KalenderGrid({
           {visning === "uke" && (
             <>
               <Link
-                href={`/admin/kalender?dato=${leggTilDager(anker, -7)}&visning=uke`}
+                href={`/admin/kalender?dato=${leggTilDager(anker, -7)}&visning=uke${modusParam}`}
                 className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
               >
                 ‹ Forrige uke
               </Link>
               <Link
-                href={`/admin/kalender?dato=${leggTilDager(anker, 7)}&visning=uke`}
+                href={`/admin/kalender?dato=${leggTilDager(anker, 7)}&visning=uke${modusParam}`}
                 className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
               >
                 Neste uke ›
@@ -373,6 +441,16 @@ export default function KalenderGrid({
               Uke
             </button>
           </div>
+          <button
+            type="button"
+            aria-pressed={planlegger}
+            onClick={() => setModus(planlegger ? "vanlig" : "planlegg")}
+            className={`px-3 py-1.5 rounded-md border border-[var(--border)] text-sm ${
+              planlegger ? "bg-[var(--primary)] text-white" : "bg-[var(--card)] hover:bg-[var(--surface)]"
+            }`}
+          >
+            Planlegg
+          </button>
         </div>
       </div>
 
@@ -421,7 +499,10 @@ export default function KalenderGrid({
             ledigTelling={ledigTelling}
             maksTelling={maksTelling}
             naavaerendeBrukerId={naavaerendeBrukerId}
-            maksOppgaveLinjer={MAKS_OPPGAVELINJER}
+            maksOppgaveLinjer={planlegger ? null : MAKS_OPPGAVELINJER}
+            dagTillegg={planlegger ? dagTillegg : undefined}
+            onVelgOppgave={planlegger ? setValgtOppgaveId : undefined}
+            valgtOppgaveId={valgtOppgave?.id ?? null}
             onVelgDag={setValgtDato}
             onStartDra={startDra}
             aktivNokkel={aktivNokkel}
@@ -454,6 +535,20 @@ export default function KalenderGrid({
         </div>
       )}
 
+      {plan && (
+        <PlanPanel
+          periodeNavn={visning === "uke" ? `uke ${ukenummer(ukeDatoer[0])}` : manedNavn(anker)}
+          oppsummering={plan.oppsummering}
+          navn={navn}
+          valgt={
+            valgtOppgave && valgtPlanOppgave
+              ? { oppgave: valgtOppgave, periode: { fra: valgtOppgave.fra, til: valgtOppgave.til }, fordeling: fordelTimer(valgtPlanOppgave, iDag) }
+              : null
+          }
+          onLukkValgt={() => setValgtOppgaveId(null)}
+        />
+      )}
+
       {valgtDato && (
         <DagDetaljer
           key={valgtDato}
@@ -464,6 +559,8 @@ export default function KalenderGrid({
           arbeidshendelseRader={arbeidshendelserPerDag.get(valgtDato) ?? []}
           oppgaveRader={oppgaverPaaValgtDato}
           naavaerendeBrukerId={naavaerendeBrukerId}
+          dagPlan={plan?.dagPlaner.get(valgtDato)}
+          navn={navn}
           router={router}
         />
       )}

@@ -19,6 +19,7 @@ import {
   type TilgjengelighetStatus,
 } from "./kalenderTyper";
 import TilgjengelighetEtikett from "./TilgjengelighetEtikett";
+import { formaterTimer, IKKE_TILDELT, type DagPlan } from "@/lib/kalenderplan";
 
 const MAKS_GJENTAKELSER = 26;
 
@@ -30,6 +31,9 @@ interface DagDetaljerProps {
   arbeidshendelseRader: ArbeidshendelseRad[];
   oppgaveRader: KalenderOppgave[];
   naavaerendeBrukerId: number | null;
+  // Bare i planleggingsmodus: timene som er planlagt denne dagen, per person.
+  dagPlan?: DagPlan;
+  navn?: Map<number, string>;
   router: ReturnType<typeof useRouter>;
 }
 
@@ -41,6 +45,8 @@ export default function DagDetaljer({
   arbeidshendelseRader,
   oppgaveRader,
   naavaerendeBrukerId,
+  dagPlan,
+  navn,
   router,
 }: DagDetaljerProps) {
   // "fjern" er ikke en status som lagres: den fjerner egne markeringer i perioden.
@@ -206,6 +212,26 @@ export default function DagDetaljer({
                   {o.frist ? ` · Ferdig ${formaterDatoNorsk(o.frist)}` : ""}
                   {o.ansvarlige.length > 0 ? ` · ${o.ansvarlige.map((a) => a.navn).join(", ")}` : ""}
                 </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {dagPlan && dagPlan.personer.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold text-[var(--foreground)]">Planlagt denne dagen</h3>
+          <ul className="divide-y divide-[var(--border)]">
+            {dagPlan.personer.map((p) => (
+              <li key={p.brukerId} className="py-2 text-sm flex flex-wrap gap-x-3 gap-y-1">
+                <span className="font-medium text-[var(--foreground)]">
+                  {p.brukerId === IKKE_TILDELT ? "Ikke tildelt" : (navn?.get(p.brukerId) ?? `Bruker ${p.brukerId}`)}
+                </span>
+                <span className={p.overbooket ? "text-red-700 dark:text-red-300 font-semibold" : "text-[var(--foreground)]"}>
+                  {formaterTimer(p.planlagt)}
+                  {p.brukerId === IKKE_TILDELT ? "" : p.kapasitet == null ? " (ukjent kapasitet)" : ` av ${formaterTimer(p.kapasitet)}`}
+                </span>
+                <span className="text-[var(--muted)]">{p.oppgaver.map((o) => `${o.tittel} ${formaterTimer(o.timer)}`).join(", ")}</span>
               </li>
             ))}
           </ul>
