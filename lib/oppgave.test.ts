@@ -20,6 +20,7 @@ import {
   venterPa,
   maGjoresForst,
   starterForTidlig,
+  oppgaveTilstand,
   AVHENGIGHET_SELV_FEIL,
   AVHENGIGHET_HUS_FEIL,
   AVHENGIGHET_RING_FEIL,
@@ -341,5 +342,19 @@ describe("avhengigheter", () => {
     const { prisma, lekte, gipse } = await medKjede();
     await slettOppgave(prisma, lekte.id);
     expect((await kort(prisma)).find((o) => o.id === gipse.id)!.avhengerAv).toEqual([]);
+  });
+});
+
+describe("oppgaveTilstand", () => {
+  const o = { status: "apen" as const, pauset: false, pauseTil: null, avhengerAv: [] };
+  const lekte = { id: 1, tittel: "Lekte", status: "apen" as const, frist: null };
+
+  it("skiller det som kan gjøres nå fra det som venter, er på pause eller er ferdig", () => {
+    expect(oppgaveTilstand(o, "2026-12-15")).toBe("klar");
+    expect(oppgaveTilstand({ ...o, avhengerAv: [lekte] }, "2026-12-15")).toBe("venter");
+    expect(oppgaveTilstand({ ...o, avhengerAv: [{ ...lekte, status: "ferdig" }] }, "2026-12-15")).toBe("klar");
+    expect(oppgaveTilstand({ ...o, pauset: true }, "2026-12-15")).toBe("pause");
+    expect(oppgaveTilstand({ ...o, pauset: true, avhengerAv: [lekte] }, "2026-12-15")).toBe("pause");
+    expect(oppgaveTilstand({ ...o, status: "ferdig", avhengerAv: [lekte] }, "2026-12-15")).toBe("ferdig");
   });
 });

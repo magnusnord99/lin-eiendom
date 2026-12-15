@@ -10,6 +10,8 @@ import {
   venterPa,
   starterForTidlig,
   maGjoresForst,
+  oppgaveTilstand,
+  type OppgaveTilstand,
   type OppgaveInput,
   type OppgaveKort,
   type OppgaveStatus,
@@ -47,7 +49,14 @@ export type TavleKalender = {
   ledigTelling: Record<string, number>;
   naavaerendeBrukerId: number | null;
 };
-export type TavleStart = { hus?: string; prosjekt?: string; ansvarlig?: string; visning?: string };
+export type TavleStart = { hus?: string; prosjekt?: string; ansvarlig?: string; visning?: string; vis?: string };
+
+// Utvalg etter hva som kan gjøres: alt, det som kan gjøres nå, det som venter på
+// andre oppgaver, eller det som er på pause.
+type Utvalg = "alle" | "klare" | "venter" | "pause";
+const UTVALG: Record<Exclude<Utvalg, "alle">, OppgaveTilstand> = { klare: "klar", venter: "venter", pause: "pause" };
+// Rekkefølgen i tavla og lista: det som kan gjøres nå øverst.
+const TILSTAND_REKKEFOLGE: Record<OppgaveTilstand, number> = { klar: 0, venter: 1, pause: 2, ferdig: 3 };
 
 type Skjema = {
   eiendomId: string;
@@ -173,6 +182,7 @@ export default function OppgaveTavle({
   const [visning, setVisning] = useState<Visning>(
     start.visning === "liste" ? "liste" : start.visning === "kalender" && kalender ? "kalender" : "tavle"
   );
+  const [utvalg, setUtvalg] = useState<Utvalg>(start.vis === "klare" || start.vis === "venter" || start.vis === "pause" ? start.vis : "alle");
   const [visFerdige, setVisFerdige] = useState(false);
 
   const [skjema, setSkjema] = useState<Skjema | null>(null);
@@ -185,16 +195,19 @@ export default function OppgaveTavle({
   const [overKolonne, setOverKolonne] = useState<OppgaveStatus | null>(null);
 
   // Filtrene ligger i adressen, så en lenke eller oppfrisking viser samme utvalg.
-  function filterParams(neste: { hus: string; prosjekt: string; ansvarlig: string; visning: Visning }): URLSearchParams {
+  type Valg = { hus: string; prosjekt: string; ansvarlig: string; visning: Visning; utvalg: Utvalg };
+
+  function filterParams(neste: Valg): URLSearchParams {
     const params = new URLSearchParams();
     if (!laast && neste.hus !== ALLE) params.set("hus", neste.hus);
     if (neste.prosjekt !== ALLE) params.set("prosjekt", neste.prosjekt);
     if (neste.ansvarlig !== ALLE) params.set("ansvarlig", neste.ansvarlig);
     if (neste.visning !== "tavle") params.set("visning", neste.visning);
+    if (neste.utvalg !== "alle") params.set("vis", neste.utvalg);
     return params;
   }
 
-  function oppdaterAdresse(neste: { hus: string; prosjekt: string; ansvarlig: string; visning: Visning }) {
+  function oppdaterAdresse(neste: Valg) {
     const params = filterParams(neste);
     // I kalenderen ligger også måneden, uke/måned og planlegging i adressen: behold dem.
     if (neste.visning === "kalender") {
@@ -208,27 +221,34 @@ export default function OppgaveTavle({
     window.history.replaceState(null, "", sok ? `?${sok}` : window.location.pathname);
   }
 
-  function velg(endring: Partial<{ hus: string; prosjekt: string; ansvarlig: string; visning: Visning }>) {
-    const neste = { hus, prosjekt, ansvarlig, visning, ...endring };
+  function velg(endring: Partial<Valg>) {
+    const neste = { hus, prosjekt, ansvarlig, visning, utvalg, ...endring };
     // Et prosjekt hører til ett hus, så prosjektvalget nullstilles når huset byttes.
     if (endring.hus !== undefined && endring.hus !== hus && endring.prosjekt === undefined) neste.prosjekt = ALLE;
     setHus(neste.hus);
     setProsjekt(neste.prosjekt);
     setAnsvarlig(neste.ansvarlig);
     setVisning(neste.visning);
+    setUtvalg(neste.utvalg);
     oppdaterAdresse(neste);
   }
 
   const iHus = synkrone.filter((o) => hus === ALLE || String(o.eiendomId) === hus);
-  const synlige = iHus.filter((o) => {
+  const synlige = iHus
+    .filter((o) => {
+    if (utvalg !== "alle" && oppgaveTilstand(o, iDag) !== UTVALG[utvalg]) return false;
     if (prosjekt === INGEN && o.delprosjektId != null) return false;
     if (prosjekt !== ALLE && prosjekt !== INGEN && String(o.delprosjektId) !== prosjekt) return false;
     if (ansvarlig === INGEN) return o.ansvarlige.length === 0;
     return ansvarlig === ALLE || o.ansvarlige.some((a) => String(a.id) === ansvarlig);
-  });
+    })
+    // Stabil sortering: innenfor hver gruppe står rekkefølgen fra serveren (ferdigdato).
+    .map((o, i) => ({ o, i, rang: TILSTAND_REKKEFOLGE[oppgaveTilstand(o, iDag)] }))
+    .sort((a, b) => a.rang - b.rang || a.i - b.i)
+    .map(({ o }) => o);
   // Lenkene for å bla i kalenderen: samme side og samme filtre, ny måned eller uke.
   const kalenderLenke = (maal: KalenderLenke) => {
-    const params = filterParams({ hus, prosjekt, ansvarlig, visning: "kalender" });
+    const params = filterParams({ hus, prosjekt, ansvarlig, visning: "kalender", utvalg });
     if (maal.dato) params.set("dato", maal.dato);
     if (maal.visning === "uke") params.set("kal", "uke");
     if (maal.planlegg) params.set("modus", "planlegg");
@@ -425,12 +445,14 @@ export default function OppgaveTavle({
         {oppgave.estimerteTimer != null && <span>{timerFormat.format(oppgave.estimerteTimer)} t</span>}
         {oppgave.estimertKostnad != null && <span>{formatHeleKr(oppgave.estimertKostnad)}</span>}
         {erPaPause(oppgave, iDag) && (
-          <span className="font-semibold text-amber-700 dark:text-amber-300">
+          <span className="px-2 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300">
             {oppgave.pauseTil ? `På pause til ${formaterDato(oppgave.pauseTil)}` : "På pause"}
           </span>
         )}
         {oppgave.status !== "ferdig" && venterPa(oppgave).length > 0 && (
-          <span className="font-medium text-[var(--foreground)]">Venter på: {venterPa(oppgave).map((a) => a.tittel).join(", ")}</span>
+          <span data-venter-merke className="px-2 py-0.5 rounded-full font-semibold bg-violet-100 text-violet-800 dark:bg-violet-400/15 dark:text-violet-300">
+            Venter på: {venterPa(oppgave).map((a) => a.tittel).join(", ")}
+          </span>
         )}
         {starterForTidlig(oppgave).map((a) => (
           <span key={a.id} className="text-red-600 dark:text-red-400 font-semibold">
@@ -704,6 +726,13 @@ export default function OppgaveTavle({
             <option key={b.id} value={b.id}>{b.navn}</option>
           ))}
           <option value={INGEN}>Uten ansvarlig</option>
+        </select>
+
+        <select aria-label="Vis" value={utvalg} onChange={(e) => velg({ utvalg: e.target.value as Utvalg })} className={filterKlasse}>
+          <option value="alle">Alle oppgaver</option>
+          <option value="klare">Kan gjøres nå</option>
+          <option value="venter">Venter på andre</option>
+          <option value="pause">På pause</option>
         </select>
 
         <div className="ml-auto flex items-center gap-3">

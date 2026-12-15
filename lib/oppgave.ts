@@ -385,6 +385,19 @@ export function venterPa(oppgave: { avhengerAv: Forutsetning[] }): Forutsetning[
   return oppgave.avhengerAv.filter((a) => a.status !== "ferdig");
 }
 
+// Hvor oppgaven står akkurat nå: ferdig, på pause, venter på andre oppgaver, eller
+// klar (kan gjøres nå). Pause går foran venting.
+export type OppgaveTilstand = "klar" | "venter" | "pause" | "ferdig";
+
+export function oppgaveTilstand(
+  oppgave: { status: OppgaveStatus; pauset: boolean; pauseTil: string | null; avhengerAv: Forutsetning[] },
+  iDag: string
+): OppgaveTilstand {
+  if (oppgave.status === "ferdig") return "ferdig";
+  if (erPaPause(oppgave, iDag)) return "pause";
+  return venterPa(oppgave).length > 0 ? "venter" : "klar";
+}
+
 // Det oppgaven venter på som er planlagt ferdig etter at oppgaven selv skal starte.
 export function starterForTidlig(oppgave: { status: OppgaveStatus; start: string | null; avhengerAv: Forutsetning[] }): Forutsetning[] {
   const { start } = oppgave;

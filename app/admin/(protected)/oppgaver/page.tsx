@@ -58,6 +58,7 @@ export default async function AlleOppgaverPage({
           prosjekt: forste(sok.prosjekt),
           ansvarlig: forste(sok.ansvarlig),
           visning: forste(sok.visning),
+          vis: forste(sok.vis),
         }}
       />
     </div>
