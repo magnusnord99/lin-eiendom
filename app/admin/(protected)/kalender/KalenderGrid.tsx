@@ -725,6 +725,7 @@ export default function KalenderGrid({
           tilgjengelighetRader={tilgjengelighetPerDag.get(valgtDato) ?? []}
           arbeidshendelseRader={arbeidshendelserPerDag.get(valgtDato) ?? []}
           oppgaveRader={oppgaverPaaValgtDato}
+          onByttPause={byttPause}
           naavaerendeBrukerId={naavaerendeBrukerId}
           dagPlan={plan?.dagPlaner.get(valgtDato)}
           navn={navn}

@@ -279,12 +279,12 @@ export default function UkeRad({
                   e.stopPropagation();
                   onByttPause(o.id);
                 }}
-                className="relative z-30 ml-auto shrink-0 px-0.5 rounded leading-none pointer-events-auto cursor-pointer opacity-60 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/15"
+                className={`${seg.kolStart === seg.kolSlutt ? "hidden sm:inline-block " : ""}relative z-30 ml-auto shrink-0 px-0.5 rounded leading-none pointer-events-auto cursor-pointer opacity-60 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/15`}
               >
                 {o.pauset ? "▶" : "⏸"}
               </button>
             )}
-            {seg.slutterHer && o.frist && <span className={`shrink-0 ${onByttPause ? "" : "ml-auto"}`}>✓</span>}
+            {seg.slutterHer && o.frist && <span className={`shrink-0 ${onByttPause ? (seg.kolStart === seg.kolSlutt ? "max-sm:ml-auto" : "") : "ml-auto"}`}>✓</span>}
             {onStartDra && seg.starterHer && <Handtak kant="start" onPointerDown={(e) => onStartDra(ref, "start", e)} />}
             {onStartDra && seg.slutterHer && <Handtak kant="slutt" onPointerDown={(e) => onStartDra(ref, "slutt", e)} />}
           </div>

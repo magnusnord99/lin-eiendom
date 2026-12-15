@@ -30,6 +30,8 @@ interface DagDetaljerProps {
   tilgjengelighetRader: TilgjengelighetRad[];
   arbeidshendelseRader: ArbeidshendelseRad[];
   oppgaveRader: KalenderOppgave[];
+  // Gir hver oppgave en knapp for å sette på pause eller ta av pause.
+  onByttPause?: (id: number) => void;
   naavaerendeBrukerId: number | null;
   // Bare i planleggingsmodus: timene som er planlagt denne dagen, per person.
   dagPlan?: DagPlan;
@@ -44,6 +46,7 @@ export default function DagDetaljer({
   tilgjengelighetRader,
   arbeidshendelseRader,
   oppgaveRader,
+  onByttPause,
   naavaerendeBrukerId,
   dagPlan,
   navn,
@@ -212,6 +215,20 @@ export default function DagDetaljer({
                   {o.frist ? ` · Ferdig ${formaterDatoNorsk(o.frist)}` : ""}
                   {o.ansvarlige.length > 0 ? ` · ${o.ansvarlige.map((a) => a.navn).join(", ")}` : ""}
                 </span>
+                {o.paPause && (
+                  <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300">
+                    På pause
+                  </span>
+                )}
+                {onByttPause && (
+                  <button
+                    type="button"
+                    onClick={() => onByttPause(o.id)}
+                    className="ml-auto px-3 py-1.5 border border-[var(--border)] rounded-md text-xs font-medium text-[var(--foreground)] hover:bg-[var(--surface)]"
+                  >
+                    {o.pauset ? "Ta av pause" : "Sett på pause"}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
