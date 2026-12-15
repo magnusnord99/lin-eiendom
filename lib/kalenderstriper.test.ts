@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { leggTilDager, dagerMellom, plasserStriper, slaaSammenTilgjengelighet, nyPeriodeVedDrag, oppgaveDatoerEtterDrag } from "./kalenderstriper";
+import { leggTilDager, dagerMellom, plasserStriper, slaaSammenTilgjengelighet, nyPeriodeVedDrag, oppgaveDatoerEtterDrag, pauseVist, pauseEtterDrag } from "./kalenderstriper";
 
 const uke = ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"];
 const s = (nokkel: string, fra: string, til: string) => ({ nokkel, fra, til, data: null });
@@ -106,5 +106,32 @@ describe("flytting av hele stripen", () => {
   it("flytter bare ferdigdatoen når oppgaven ikke har start", () => {
     const dag = { fra: "2026-12-17", til: "2026-12-17" };
     expect(oppgaveDatoerEtterDrag({ start: null, frist: "2026-12-17" }, dag, "flytt", { fra: "2026-12-21", til: "2026-12-21" })).toEqual({ start: null, frist: "2026-12-21" });
+  });
+});
+
+describe("pause på en oppgavestripe", () => {
+  const stripe = { fra: "2026-12-14", til: "2026-12-20" };
+
+  it("viser pausen som dagene den dekker innenfor stripen", () => {
+    expect(pauseVist({ ...stripe, pauset: true, pauseFra: "2026-12-16", pauseTil: "2026-12-19" })).toEqual({ fra: "2026-12-16", til: "2026-12-18" });
+    expect(pauseVist({ ...stripe, pauset: true, pauseFra: null, pauseTil: "2026-12-16" })).toEqual({ fra: "2026-12-14", til: "2026-12-15" });
+    expect(pauseVist({ ...stripe, pauset: true, pauseFra: "2026-12-18", pauseTil: null })).toEqual({ fra: "2026-12-18", til: "2026-12-20" });
+    expect(pauseVist({ ...stripe, pauset: true, pauseFra: "2026-12-10", pauseTil: "2026-12-30" })).toEqual(stripe);
+  });
+
+  it("viser ingen pause når den ikke er satt eller ligger utenfor stripen", () => {
+    expect(pauseVist({ ...stripe, pauset: false, pauseFra: "2026-12-16", pauseTil: null })).toBeNull();
+    expect(pauseVist({ ...stripe, pauset: true, pauseFra: "2026-12-21", pauseTil: null })).toBeNull();
+    expect(pauseVist({ ...stripe, pauset: true, pauseFra: null, pauseTil: "2026-12-14" })).toBeNull();
+  });
+
+  it("lagrer kanten som dras og lar den andre stå, og holder pausen innenfor stripen", () => {
+    const pause = { pauseFra: "2026-12-16", pauseTil: null };
+    // Slutten dras til 18.: oppgaven tas opp igjen 19.
+    expect(pauseEtterDrag(stripe, pause, "slutt", { fra: "2026-12-16", til: "2026-12-18" })).toEqual({ pauseFra: "2026-12-16", pauseTil: "2026-12-19" });
+    expect(pauseEtterDrag(stripe, { pauseFra: null, pauseTil: "2026-12-17" }, "start", { fra: "2026-12-15", til: "2026-12-16" })).toEqual({ pauseFra: "2026-12-15", pauseTil: "2026-12-17" });
+    // Dratt forbi enden av oppgaven: stopper på siste dag.
+    expect(pauseEtterDrag(stripe, pause, "slutt", { fra: "2026-12-16", til: "2026-12-25" })).toEqual({ pauseFra: "2026-12-16", pauseTil: "2026-12-21" });
+    expect(pauseEtterDrag(stripe, pause, "start", { fra: "2026-12-10", til: "2026-12-20" })).toEqual({ pauseFra: "2026-12-14", pauseTil: null });
   });
 });

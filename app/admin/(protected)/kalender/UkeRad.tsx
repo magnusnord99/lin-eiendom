@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
-import { plasserStriper, type Grep, type Kant, type Stripe, type StripeSegment, type TilgStripeData } from "@/lib/kalenderstriper";
+import { Fragment, useMemo } from "react";
+import { pauseVist, plasserStriper, type Grep, type Kant, type Stripe, type StripeSegment, type TilgStripeData } from "@/lib/kalenderstriper";
 import {
   oppgaveFarge,
   paletteFarge,
@@ -10,8 +10,7 @@ import {
   TILG_FARGE,
   type ArbeidshendelseRad,
   type KalenderOppgave,
-  type StripeRef,
-} from "./kalenderTyper";
+  type StripeRef, formaterDatoNorsk } from "./kalenderTyper";
 
 export interface UkeRadProps {
   uke: string[];
@@ -26,6 +25,8 @@ export interface UkeRadProps {
   // Høyeste antall oppgavelinjer som vises. null = alle.
   maksOppgaveLinjer: number | null;
   onVelgDag: (dato: string) => void;
+  // Gir oppgavestripene en knapp for å sette på pause eller ta av pause.
+  onByttPause?: (id: number) => void;
   // Gir håndtak i endene av stripene når den er satt.
   onStartDra?: (ref: StripeRef, kant: Grep, e: React.PointerEvent) => void;
   // Stripen som dras akkurat nå (fremheves).
@@ -53,6 +54,21 @@ function Handtak({ kant, onPointerDown }: { kant: Kant; onPointerDown: (e: React
   );
 }
 
+// Håndtak i enden av pausefeltet på en oppgavestripe.
+function PauseHandtak({ kant, plass, onPointerDown }: { kant: Kant; plass: string; onPointerDown: (e: React.PointerEvent) => void }) {
+  return (
+    <span
+      data-pause-handtak={kant}
+      onPointerDown={onPointerDown}
+      onClick={(e) => e.stopPropagation()}
+      title={kant === "start" ? "Dra for å endre når pausen starter" : "Dra for å endre når pausen slutter"}
+      aria-hidden="true"
+      style={{ touchAction: "none" }}
+      className={`absolute inset-y-0 w-2 pointer-coarse:w-5 cursor-ew-resize pointer-events-auto rounded-sm bg-amber-600 dark:bg-amber-400 opacity-60 hover:opacity-100 ${plass}`}
+    />
+  );
+}
+
 // Avrunding bare i endene der stripen faktisk begynner eller slutter.
 function kantKlasser(seg: StripeSegment<unknown>): string {
   return `${seg.starterHer ? "rounded-l ml-0.5" : ""} ${seg.slutterHer ? "rounded-r mr-0.5" : ""}`;
@@ -73,6 +89,7 @@ export default function UkeRad({
   maksOppgaveLinjer,
   onVelgDag,
   onStartDra,
+  onByttPause,
   aktivNokkel,
   dagTillegg,
   onVelgOppgave,
@@ -193,11 +210,23 @@ export default function UkeRad({
         const o = seg.stripe.data;
         const klikkbar = onVelgOppgave != null;
         const ref: StripeRef = { type: "oppgave", id: o.id };
+        const venter = o.venterPa ?? [];
+        // Pausen tegnes som et eget skravert felt oppå dagene den dekker.
+        const pause = pauseVist({ ...o, fra: seg.stripe.fra, til: seg.stripe.til });
+        const pauseRef: StripeRef = { type: "pause", id: o.id };
+        const merknader = [
+          o.paPause ? (o.pauseTil ? `På pause til ${formaterDatoNorsk(o.pauseTil)}` : "På pause") : null,
+          !o.paPause && pause ? `Pause ${formaterDatoNorsk(pause.fra)} til ${formaterDatoNorsk(pause.til)}` : null,
+          venter.length > 0 ? `Venter på: ${venter.join(", ")}` : null,
+          ...(o.starterForTidlig ?? []).map((tittel) => `Starter før «${tittel}» er ferdig`),
+        ].filter((m): m is string => m != null);
         return (
+          <Fragment key={seg.stripe.nokkel}>
           <div
-            key={seg.stripe.nokkel}
             data-stripe={seg.stripe.nokkel}
-            title={`${o.tittel} – ${o.eiendomTittel}`}
+            data-pause={o.paPause ? "" : undefined}
+            data-venter={venter.length > 0 ? "" : undefined}
+            title={`${o.tittel} – ${o.eiendomTittel}${merknader.length > 0 ? `. ${merknader.join(". ")}.` : ""}`}
             role={klikkbar ? "button" : undefined}
             tabIndex={klikkbar ? 0 : undefined}
             data-flytt={onStartDra ? "oppgave" : undefined}
@@ -227,17 +256,68 @@ export default function UkeRad({
                   }
                 : undefined
             }
-            style={{ gridColumn: `${seg.kolStart} / ${seg.kolSlutt + 1}`, gridRow: oppgaveRad + seg.linje }}
+            style={{
+              gridColumn: `${seg.kolStart} / ${seg.kolSlutt + 1}`,
+              gridRow: oppgaveRad + seg.linje,
+            }}
             className={`relative z-10 flex items-center gap-1 min-w-0 px-2.5 py-0.5 text-[10px] leading-tight ${oppgaveFarge(o)} ${kantKlasser(seg)} ${
               onStartDra ? "cursor-grab pointer-events-auto select-none" : klikkbar ? "cursor-pointer pointer-events-auto" : "pointer-events-none"
             } ${aktivNokkel === seg.stripe.nokkel || valgtOppgaveId === o.id ? "ring-2 ring-[var(--primary)]" : ""}`}
           >
-            <span className="truncate">{o.tittel}</span>
+            <span className="truncate">
+              {o.paPause ? "⏸ " : venter.length > 0 ? "⏳ " : ""}
+              {o.tittel}
+            </span>
             {/* Haken står på ferdigdagen, altså i enden av stripen. */}
-            {seg.slutterHer && o.frist && <span className="ml-auto shrink-0">✓</span>}
+            {onByttPause && (
+              <button
+                type="button"
+                aria-label={o.pauset ? `Ta «${o.tittel}» av pause` : `Sett «${o.tittel}» på pause`}
+                title={o.pauset ? "Ta av pause" : "Sett på pause"}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onByttPause(o.id);
+                }}
+                className={`${seg.kolStart === seg.kolSlutt ? "hidden sm:inline-block " : ""}relative z-30 ml-auto shrink-0 px-0.5 rounded leading-none pointer-events-auto cursor-pointer opacity-60 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/15`}
+              >
+                {o.pauset ? "▶" : "⏸"}
+              </button>
+            )}
+            {seg.slutterHer && o.frist && <span className={`shrink-0 ${onByttPause ? (seg.kolStart === seg.kolSlutt ? "max-sm:ml-auto" : "") : "ml-auto"}`}>✓</span>}
             {onStartDra && seg.starterHer && <Handtak kant="start" onPointerDown={(e) => onStartDra(ref, "start", e)} />}
             {onStartDra && seg.slutterHer && <Handtak kant="slutt" onPointerDown={(e) => onStartDra(ref, "slutt", e)} />}
           </div>
+          {pause != null && pause.fra <= uke[6] && pause.til >= uke[0] && (
+            <div
+              data-pause-stripe={o.id}
+              style={{
+                gridColumn: `${uke.indexOf(pause.fra < uke[0] ? uke[0] : pause.fra) + 1} / ${uke.indexOf(pause.til > uke[6] ? uke[6] : pause.til) + 2}`,
+                gridRow: oppgaveRad + seg.linje,
+                backgroundImage: SKRAVERT,
+              }}
+              className={`relative z-20 pointer-events-none bg-amber-300/40 dark:bg-amber-400/25 ${
+                aktivNokkel === `pause-${o.id}` ? "ring-2 ring-amber-500" : ""
+              }`}
+            >
+              {/* Faller pausen sammen med enden av oppgaven, står håndtaket litt innenfor oppgavens eget. */}
+              {onStartDra && pause.fra >= uke[0] && (
+                <PauseHandtak
+                  kant="start"
+                  plass={pause.fra === seg.stripe.fra ? "left-3" : "left-0"}
+                  onPointerDown={(e) => onStartDra(pauseRef, "start", e)}
+                />
+              )}
+              {onStartDra && pause.til <= uke[6] && (
+                <PauseHandtak
+                  kant="slutt"
+                  plass={pause.til === seg.stripe.til ? "right-9" : "right-0"}
+                  onPointerDown={(e) => onStartDra(pauseRef, "slutt", e)}
+                />
+              )}
+            </div>
+          )}
+          </Fragment>
         );
       })}
 

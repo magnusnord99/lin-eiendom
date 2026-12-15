@@ -267,7 +267,29 @@ model Oppgave {
   ferdigDato      DateTime?
   opprettet       DateTime           @default(now())
   oppdatert       DateTime           @updatedAt
+  // På pause: ingen jobber med den nå. `pauseTil` er dagen den tas opp igjen
+  // (null = til noen tar den av pause). Fra og med den dagen regnes den som aktiv.
+  pauset          Boolean            @default(false)
+  pauseTil        DateTime?
+  // Dagen pausen starter (null = fra begynnelsen av oppgaven).
+  pauseFra        DateTime?
+  // Hvor mye av oppgaven som er gjort, 0-100. Timer igjen = estimat × (100 − prosent) / 100.
+  prosentFerdig   Int                @default(0)
   ansvarlige      OppgaveAnsvarlig[]
+  // Oppgaver som må være ferdige før denne kan starte, og oppgaver som venter på denne.
+  avhengerAv      OppgaveAvhengighet[] @relation("avhengig")
+  blokkerer       OppgaveAvhengighet[] @relation("forutsetning")
+}
+
+// «oppgave» kan ikke starte før «avhengerAv» er ferdig. Begge ligger på samme eiendom.
+model OppgaveAvhengighet {
+  oppgaveId    Int
+  oppgave      Oppgave @relation("avhengig", fields: [oppgaveId], references: [id], onDelete: Cascade)
+  avhengerAvId Int
+  avhengerAv   Oppgave @relation("forutsetning", fields: [avhengerAvId], references: [id], onDelete: Cascade)
+
+  @@id([oppgaveId, avhengerAvId])
+  @@index([avhengerAvId])
 }
 
 model OppgaveAnsvarlig {

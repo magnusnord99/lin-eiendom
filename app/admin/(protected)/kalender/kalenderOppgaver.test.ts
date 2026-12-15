@@ -5,7 +5,7 @@ import { manedsRutenett, tilKalenderOppgaver } from "./kalenderOppgaver";
 function kort(id: number, felter: Partial<OppgaveKort>): OppgaveKort {
   return {
     id, eiendomId: 1, eiendomTittel: "KJV12", tittel: `Oppgave ${id}`, beskrivelse: null, delprosjektId: null,
-    delprosjektNavn: null, ansvarlige: [], estimerteTimer: null, estimertKostnad: null, start: null, frist: null, status: "apen", ...felter,
+    delprosjektNavn: null, ansvarlige: [], estimerteTimer: null, estimertKostnad: null, start: null, frist: null, status: "apen", pauset: false, pauseTil: null, pauseFra: null, prosentFerdig: 0, avhengerAv: [], ...felter,
   };
 }
 
@@ -35,6 +35,21 @@ describe("tilKalenderOppgaver", () => {
   it("legger uferdige oppgaver utenfor ukene til side for planleggingen, og hopper over ferdige", () => {
     const { andre } = tilKalenderOppgaver(liste, "2026-12-02", "2026-11-30", "2027-01-03");
     expect(andre.map((o) => o.id)).toEqual([2, 4]);
-    expect(andre[0]).toEqual({ id: 2, tittel: "Oppgave 2", start: null, frist: "2026-11-01", estimerteTimer: 40, ansvarligIder: [] });
+    expect(andre[0]).toEqual({ id: 2, tittel: "Oppgave 2", start: null, frist: "2026-11-01", estimerteTimer: 40, prosentFerdig: 0, ansvarligIder: [], pauset: false, pauseTil: null, pauseFra: null });
+  });
+
+  it("tar med pause og hva oppgaven venter på", () => {
+    const venter = kort(8, {
+      start: "2026-12-01", frist: "2026-12-03", pauset: true, pauseTil: "2026-12-05",
+      avhengerAv: [
+        { id: 1, tittel: "Lekte", status: "apen", frist: "2026-12-02" },
+        { id: 2, tittel: "Rive", status: "ferdig", frist: null },
+      ],
+    });
+    const utenfor = kort(9, { pauset: true, estimerteTimer: 4 });
+    const { oppgaver, andre } = tilKalenderOppgaver([venter, utenfor], "2026-12-02", "2026-11-30", "2027-01-03");
+    expect(oppgaver[0]).toMatchObject({ paPause: true, pauset: true, pauseTil: "2026-12-05", venterPa: ["Lekte"], starterForTidlig: ["Lekte"] });
+    expect(andre[0]).toMatchObject({ id: 9, pauset: true, pauseTil: null });
+    expect(tilKalenderOppgaver([venter], "2026-12-05", "2026-11-30", "2027-01-03").oppgaver[0].paPause).toBe(false);
   });
 });

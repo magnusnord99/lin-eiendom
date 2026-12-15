@@ -140,27 +140,14 @@ export default function TimeforingSkjema({
         </div>
       )}
 
-      {sist && (
-        <button
-          type="button"
-          disabled={laster}
-          onClick={() =>
-            void forTimer({ delprosjektId: sist.delprosjektId, navn: sist.delprosjektNavn, hus: sist.eiendomTittel }, sist.antallTimer, iDag, sist.beskrivelse ?? "")
-          }
-          className="w-full text-left bg-[var(--card)] rounded-xl border border-[var(--border)] px-4 py-3 hover:border-[var(--primary-text)] transition-colors disabled:opacity-50"
-        >
-          <span className="block text-xs text-[var(--muted)]">Samme som sist, i dag</span>
-          <span className="block text-sm font-semibold text-[var(--foreground)]">
-            {timerFormat.format(sist.antallTimer)} t på {sist.delprosjektNavn}
-            {eiendommer.length > 1 ? ` (${sist.eiendomTittel})` : ""}
-            {sist.beskrivelse ? ` – ${sist.beskrivelse}` : ""}
-          </span>
-        </button>
-      )}
-
-      <form onSubmit={handleSubmit} className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-5 space-y-6">
+      {/* Mobil: én kolonne (snarvei, skjema, siste føringer). PC: skjemaet til venstre og resten i en sidekolonne. */}
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+      <form
+        onSubmit={handleSubmit}
+        className="order-2 lg:order-1 bg-[var(--card)] rounded-xl border border-[var(--border)] p-5 lg:p-6 space-y-6 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-x-8 lg:gap-y-6"
+      >
         {eiendommer.length > 1 && (
-          <fieldset>
+          <fieldset className="lg:col-span-2">
             <legend className={overskrift}>Hus</legend>
             <div className="flex flex-wrap gap-2">
               {eiendommer.map((e) => (
@@ -261,12 +248,12 @@ export default function TimeforingSkjema({
           />
         </div>
 
-        {feil && <p role="alert" className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
+        {feil && <p role="alert" className="lg:col-span-2 text-red-600 dark:text-red-400 text-sm">{feil}</p>}
 
         <button
           type="submit"
           disabled={laster || !klar}
-          className="w-full px-4 py-3.5 bg-[var(--primary)] text-white rounded-lg text-base font-semibold hover:bg-[var(--primary-light)] transition-colors disabled:opacity-50"
+          className="lg:col-span-2 w-full px-4 py-3.5 bg-[var(--primary)] text-white rounded-lg text-base font-semibold hover:bg-[var(--primary-light)] transition-colors disabled:opacity-50"
         >
           {laster
             ? "Lagrer..."
@@ -278,7 +265,26 @@ export default function TimeforingSkjema({
         </button>
       </form>
 
-      <section className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-5">
+      <aside className="contents lg:block lg:order-2 lg:space-y-6 lg:sticky lg:top-6">
+      {sist && (
+        <button
+          type="button"
+          disabled={laster}
+          onClick={() =>
+            void forTimer({ delprosjektId: sist.delprosjektId, navn: sist.delprosjektNavn, hus: sist.eiendomTittel }, sist.antallTimer, iDag, sist.beskrivelse ?? "")
+          }
+          className="order-1 w-full text-left bg-[var(--card)] rounded-xl border border-[var(--border)] px-4 py-3 hover:border-[var(--primary-text)] transition-colors disabled:opacity-50"
+        >
+          <span className="block text-xs text-[var(--muted)]">Samme som sist, i dag</span>
+          <span className="block text-sm font-semibold text-[var(--foreground)]">
+            {timerFormat.format(sist.antallTimer)} t på {sist.delprosjektNavn}
+            {eiendommer.length > 1 ? ` (${sist.eiendomTittel})` : ""}
+            {sist.beskrivelse ? ` – ${sist.beskrivelse}` : ""}
+          </span>
+        </button>
+      )}
+
+      <section className="order-3 bg-[var(--card)] rounded-xl border border-[var(--border)] p-5">
         <div className="flex items-baseline justify-between gap-3 mb-2">
           <h2 className="font-semibold text-[var(--foreground)]">Dine siste føringer</h2>
           <p className="text-sm text-[var(--muted)] tabular-nums">Denne uken: {timerFormat.format(grunnlag.timerDenneUken)} t</p>
@@ -307,6 +313,8 @@ export default function TimeforingSkjema({
           </ul>
         )}
       </section>
+      </aside>
+      </div>
     </div>
   );
 }
