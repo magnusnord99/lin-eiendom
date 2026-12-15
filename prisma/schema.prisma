@@ -74,6 +74,14 @@ model Innstilling {
   kalkyleLeiePerM2           Int   @default(200)
 }
 
+// Logoen på nettsiden, lastet opp fra admin. Uten rad brukes public/logo-standard.png.
+model Logo {
+  id        Int      @id @default(1)
+  data      Bytes
+  mimeType  String
+  oppdatert DateTime @updatedAt
+}
+
 model AdminUser {
   id                 Int                @id @default(autoincrement())
   brukernavn         String             @unique
