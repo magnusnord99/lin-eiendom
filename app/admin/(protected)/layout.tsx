@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { tellUlest } from "@/lib/innboks/postkasse";
 import { hentVisningsnavn } from "@/lib/profil";
 import AdminNavbar from "./AdminNavbar";
+import OnskeBoble from "@/components/admin/OnskeBoble";
 
 export default async function AdminProtectedLayout({ children }: { children: React.ReactNode }) {
   const session = await getServerSession(authOptions);
@@ -24,9 +25,11 @@ export default async function AdminProtectedLayout({ children }: { children: Rea
   return (
     <div className="min-h-screen bg-[var(--surface)]">
       <AdminNavbar brukerNavn={navn ?? session.user?.name ?? "Ukjent bruker"} ulestEpost={ulestEpost} />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      {/* Luft nederst så tilbakemeldingsboblen ikke dekker det siste på siden. */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-24">
         {children}
       </div>
+      <OnskeBoble />
     </div>
   );
 }
