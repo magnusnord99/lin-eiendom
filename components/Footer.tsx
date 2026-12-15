@@ -8,11 +8,8 @@ export default function Footer() {
           {/* Brand */}
           <div>
             <div className="flex items-center gap-2.5 mb-4">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="36" height="36" aria-hidden="true">
-                <rect width="40" height="40" rx="6" fill="rgba(255,255,255,0.15)"/>
-                <polygon points="6,6 16,6 23,22 23,34 17,34 17,22 9,22" fill="white"/>
-                <polygon points="22,6 34,6 31,22 19,22" fill="#4A90D9"/>
-              </svg>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/logo" alt="" width={36} height={36} className="w-9 h-9 rounded-md object-contain" />
               <span className="font-black text-xl tracking-tight uppercase leading-none">
                 <span className="text-white">YAPPU</span><span className="text-[#4A90D9]">CCINO</span>
               </span>
