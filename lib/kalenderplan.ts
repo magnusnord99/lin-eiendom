@@ -1,4 +1,5 @@
 import { dagerMellom } from "./kalenderstriper";
+import { gjenstaendeTimer } from "./oppgave";
 
 // Regning for kalenderens planleggingsmodus: hvor mange timer som ligger på hver
 // dag og person, holdt opp mot hvem som er ledig. Reglene står i klartekst i
@@ -15,6 +16,8 @@ export type PlanOppgave = {
   start: string | null;
   frist: string | null;
   estimerteTimer: number | null;
+  // Hvor mange prosent som er gjort. Utelatt betyr 0.
+  prosentFerdig?: number;
   ansvarligIder: number[];
   // På pause, og dagen den tas opp igjen (null = uten dato). Utelatt betyr ikke på pause.
   pauset?: boolean;
@@ -35,7 +38,7 @@ export type Fordeling =
   | { type: "fordelt"; dager: string[]; timerPerDag: number; personer: number[]; timerPerPersonPerDag: number }
   | { type: "uten_estimat" | "uten_periode" | "forfalt" | "pauset" };
 
-// Hele estimatet fordeles jevnt på dagene som gjenstår (fra i dag eller start, til
+// Timene som er igjen fordeles jevnt på dagene som gjenstår (fra i dag eller start, til
 // ferdig), helger medregnet, og likt mellom de ansvarlige. Dager oppgaven er på
 // pause får ingen timer. Dekker pausen alle dagene som gjenstår, fordeles den ikke.
 export function fordelTimer(oppgave: PlanOppgave, iDag: string): Fordeling {
@@ -51,7 +54,7 @@ export function fordelTimer(oppgave: PlanOppgave, iDag: string): Fordeling {
   if (dager.length === 0) return { type: "pauset" };
   const unike = [...new Set(oppgave.ansvarligIder)].sort((a, b) => a - b);
   const personer = unike.length > 0 ? unike : [IKKE_TILDELT];
-  const timerPerDag = oppgave.estimerteTimer / dager.length;
+  const timerPerDag = (gjenstaendeTimer(oppgave) ?? 0) / dager.length;
   return { type: "fordelt", dager, timerPerDag, personer, timerPerPersonPerDag: timerPerDag / personer.length };
 }
 
@@ -221,7 +224,7 @@ export function tellUtenfor(oppgaver: PlanOppgave[], iDag: string): Oppsummering
     else if (type !== "fordelt") {
       const gruppe = type === "uten_periode" ? utenfor.utenPeriode : type === "forfalt" ? utenfor.forfalt : utenfor.pauset;
       gruppe.antall += 1;
-      gruppe.timer += oppgave.estimerteTimer ?? 0;
+      gruppe.timer += gjenstaendeTimer(oppgave) ?? 0;
     }
   }
   return utenfor;

@@ -265,6 +265,8 @@ model Oppgave {
   pauseTil        DateTime?
   // Dagen pausen starter (null = fra begynnelsen av oppgaven).
   pauseFra        DateTime?
+  // Hvor mye av oppgaven som er gjort, 0-100. Timer igjen = estimat × (100 − prosent) / 100.
+  prosentFerdig   Int                @default(0)
   ansvarlige      OppgaveAnsvarlig[]
   // Oppgaver som må være ferdige før denne kan starte, og oppgaver som venter på denne.
   avhengerAv      OppgaveAvhengighet[] @relation("avhengig")

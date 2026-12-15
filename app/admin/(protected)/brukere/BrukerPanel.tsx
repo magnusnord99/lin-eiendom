@@ -155,7 +155,7 @@ export default function BrukerPanel({
 
       {feil && <p className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
 
-      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] overflow-hidden">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] overflow-x-auto relative">
         <table className="w-full text-sm">
           <thead className="bg-[var(--surface)] border-b border-[var(--border)]">
             <tr>

@@ -459,6 +459,7 @@ export default function KalenderGrid({
       start: o.start,
       frist: o.frist,
       estimerteTimer: o.estimerteTimer,
+      prosentFerdig: o.prosentFerdig,
       ansvarligIder: o.ansvarlige.map((a) => a.id),
       pauset: o.pauset,
       pauseTil: o.pauseTil,
@@ -725,6 +726,7 @@ export default function KalenderGrid({
           tilgjengelighetRader={tilgjengelighetPerDag.get(valgtDato) ?? []}
           arbeidshendelseRader={arbeidshendelserPerDag.get(valgtDato) ?? []}
           oppgaveRader={oppgaverPaaValgtDato}
+          onByttPause={byttPause}
           naavaerendeBrukerId={naavaerendeBrukerId}
           dagPlan={plan?.dagPlaner.get(valgtDato)}
           navn={navn}

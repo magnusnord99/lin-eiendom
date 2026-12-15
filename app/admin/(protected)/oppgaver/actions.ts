@@ -10,6 +10,7 @@ import {
   settOppgaveStatus,
   slettOppgave,
   settOppgavePause,
+  settOppgaveFremdrift,
   validerOppgaveDatoer,
   erGyldigOppgaveStatus,
   OPPGAVE_FEIL,
@@ -39,6 +40,7 @@ async function validerMotDatabase(
     start: raa.start || null,
     frist: raa.frist || null,
     status: raa.status,
+    ...(raa.prosentFerdig === undefined ? {} : { prosentFerdig: raa.prosentFerdig }),
     // Skjemaet sender alltid pause og avhengigheter. Utelatt betyr «la stå».
     ...(raa.pauset === undefined ? {} : { pauset: raa.pauset, pauseTil: raa.pauseTil || null, pauseFra: raa.pauseFra || null }),
     ...(raa.avhengerAvIder === undefined ? {} : { avhengerAvIder: raa.avhengerAvIder }),
@@ -141,6 +143,22 @@ export async function settOppgavePauseAction(
   } catch (err) {
     if (err instanceof Error && err.message === OPPGAVE_FEIL) return { ok: false, feilmelding: OPPGAVE_FEIL };
     console.error("Uventet feil ved pause på oppgave:", err);
+    return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
+  }
+}
+
+// Oppdaterer hvor mange prosent av oppgaven som er gjort (0-100).
+export async function settOppgaveFremdriftAction(eiendomId: number, id: number, prosentFerdig: number): Promise<HandlingResultat> {
+  await krevInnlogget();
+
+  if (!(await tilhorerEiendom(id, eiendomId))) return { ok: false, feilmelding: OPPGAVE_FEIL };
+
+  try {
+    await settOppgaveFremdrift(prisma, id, prosentFerdig);
+    return { ok: true };
+  } catch (err) {
+    if (err instanceof Error && OPPGAVE_BRUKERFEIL.includes(err.message)) return { ok: false, feilmelding: err.message };
+    console.error("Uventet feil ved oppdatering av fremdrift på oppgave:", err);
     return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
   }
 }

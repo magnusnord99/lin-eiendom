@@ -31,6 +31,8 @@ export interface KalenderOppgave {
   forfalt: boolean;
   ansvarlige: Array<{ id: number; navn: string }>;
   estimerteTimer: number | null;
+  // Hvor mange prosent som er gjort, 0-100.
+  prosentFerdig: number;
   // På pause akkurat nå (regnet ut fra `pauset`, `pauseTil` og dagens dato).
   paPause?: boolean;
   pauset?: boolean;

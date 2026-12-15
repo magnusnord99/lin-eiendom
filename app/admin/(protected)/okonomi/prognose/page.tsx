@@ -168,7 +168,7 @@ export default async function LangtidsprognosePage({ searchParams }: { searchPar
       )}
 
       <div className="grid lg:grid-cols-2 gap-8 mb-8">
-        <section className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 space-y-5">
+        <section className="min-w-0 bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 space-y-5">
           <div>
             <h2 className="font-semibold text-[var(--foreground)]">Hva er med</h2>
             <p className="text-sm text-[var(--muted)] mt-1">Slå boliger av og på for å se selskapet med og uten dem. Kjøp som vurderes er av til du slår dem på.</p>
@@ -177,7 +177,7 @@ export default async function LangtidsprognosePage({ searchParams }: { searchPar
           {eiendomsliste(planlagte, "Kjøp som vurderes", "Ingen kjøp vurderes. Boliger med status «Vurderes» dukker opp her, med kjøpsdato og kjøpesum fra Detaljer.")}
         </section>
 
-        <section className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 space-y-5">
+        <section className="min-w-0 bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 space-y-5">
           <div>
             <h2 className="font-semibold text-[var(--foreground)]">Forutsetninger og scenarier</h2>
             <p className="text-sm text-[var(--muted)] mt-1">

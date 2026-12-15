@@ -15,6 +15,7 @@ vi.mock("./actions", () => ({
   gjenopprettTilgjengelighetAction: vi.fn(),
 }));
 
+import DagDetaljer from "./DagDetaljer";
 import KalenderGrid, { type KalenderOppgave } from "./KalenderGrid";
 
 // Uke 49 i 2026: mandag 30. november til søndag 6. desember.
@@ -23,7 +24,7 @@ const uke = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04
 function oppgave(felter: Partial<KalenderOppgave>): KalenderOppgave {
   return {
     id: 1, tittel: "Male stue", eiendomId: 1, eiendomTittel: "KJV12", delprosjektNavn: null, status: "apen",
-    start: null, frist: null, fra: "2026-12-01", til: "2026-12-01", forfalt: false, ansvarlige: [], estimerteTimer: null, ...felter,
+    start: null, frist: null, fra: "2026-12-01", til: "2026-12-01", forfalt: false, ansvarlige: [], estimerteTimer: null, prosentFerdig: 0, ...felter,
   };
 }
 
@@ -60,6 +61,29 @@ describe("KalenderGrid med oppgaver", () => {
     const pauset = tegn([oppgave({ tittel: "Male", pauset: true, pauseFra: "2026-12-01", pauseTil: null, paPause: true })]);
     expect(pauset).toContain('aria-label="Ta «Male» av pause"');
     expect(pauset).not.toContain('aria-label="Sett «Male» på pause"');
+  });
+
+  it("skjuler pauseknappen på endagsstriper på smale skjermer, der det ikke er plass", () => {
+    const endags = tegn([oppgave({ tittel: "Male" })]);
+    expect(endags).toMatch(/aria-label="Sett «Male» på pause"[^>]*class="hidden sm:inline-block/);
+    const flerdags = tegn([oppgave({ tittel: "Male", fra: "2026-12-01", til: "2026-12-03" })]);
+    expect(flerdags).not.toMatch(/aria-label="Sett «Male» på pause"[^>]*class="hidden/);
+  });
+
+  it("har pauseknapp i dagens detaljer, så pause virker på mobil uansett", () => {
+    const felles = { dato: "2026-12-01", onLukk: () => {}, boliger: [], tilgjengelighetRader: [], arbeidshendelseRader: [], naavaerendeBrukerId: 1, router: {} as never };
+    const uten = renderToStaticMarkup(createElement(DagDetaljer, { ...felles, oppgaveRader: [oppgave({ tittel: "Male" })] }));
+    expect(uten).not.toContain("Sett på pause");
+    const html = renderToStaticMarkup(
+      createElement(DagDetaljer, {
+        ...felles,
+        onByttPause: () => {},
+        oppgaveRader: [oppgave({ id: 1, tittel: "Male" }), oppgave({ id: 2, tittel: "Gipse", pauset: true, paPause: true })],
+      })
+    );
+    expect(html).toContain("Sett på pause");
+    expect(html).toContain("Ta av pause");
+    expect(html).toContain("På pause");
   });
 
   it("merker oppgaver på pause og oppgaver som venter på andre", () => {

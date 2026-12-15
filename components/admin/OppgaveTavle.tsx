@@ -11,6 +11,7 @@ import {
   starterForTidlig,
   maGjoresForst,
   oppgaveTilstand,
+  gjenstaendeTimer,
   type OppgaveTilstand,
   type OppgaveInput,
   type OppgaveKort,
@@ -22,6 +23,7 @@ import {
   oppdaterOppgaveAction,
   settOppgaveStatusAction,
   settOppgavePauseAction,
+  settOppgaveFremdriftAction,
   slettOppgaveAction,
 } from "@/app/admin/(protected)/oppgaver/actions";
 import KalenderGrid, { type KalenderLenke } from "@/app/admin/(protected)/kalender/KalenderGrid";
@@ -69,6 +71,7 @@ type Skjema = {
   start: string;
   frist: string;
   status: OppgaveStatus;
+  prosentFerdig: string;
   pauset: boolean;
   pauseFra: string;
   pauseTil: string;
@@ -109,6 +112,8 @@ function tilInput(skjema: Skjema): OppgaveInput | string {
   if (skjema.estimertKostnad.trim() !== "" && (kostnad == null || !Number.isInteger(kostnad))) {
     return "Estimert kostnad må være et helt kronebeløp.";
   }
+  const prosent = skjema.prosentFerdig.trim() === "" ? 0 : Number(skjema.prosentFerdig.trim().replace(",", "."));
+  if (!Number.isInteger(prosent) || prosent < 0 || prosent > 100) return "Prosent ferdig må være et helt tall fra 0 til 100.";
   return {
     tittel: skjema.tittel,
     beskrivelse: skjema.beskrivelse.trim() || null,
@@ -119,11 +124,51 @@ function tilInput(skjema: Skjema): OppgaveInput | string {
     start: skjema.start || null,
     frist: skjema.frist || null,
     status: skjema.status,
+    prosentFerdig: prosent,
     pauset: skjema.pauset,
     pauseTil: skjema.pauset ? skjema.pauseTil || null : null,
     pauseFra: skjema.pauset ? skjema.pauseFra || null : null,
     avhengerAvIder: skjema.avhengerAvIder,
   };
+}
+
+// Skyver for hvor mye av oppgaven som er gjort. Teksten følger skyveren mens den dras,
+// og verdien lagres når den slippes.
+function Fremdriftsvelger({ oppgave, onLagre }: { oppgave: OppgaveKort; onLagre: (prosent: number) => void }) {
+  const [verdi, setVerdi] = useState(oppgave.prosentFerdig);
+  const lagret = useRef(oppgave.prosentFerdig);
+  const igjen = gjenstaendeTimer({ estimerteTimer: oppgave.estimerteTimer, prosentFerdig: verdi });
+  // Kortet kan dras mellom kolonnene. Det slås av mens skyveren brukes, ellers dras kortet i stedet.
+  const kortDrag = (el: HTMLElement, paa: boolean) => el.closest("[draggable]")?.setAttribute("draggable", paa ? "true" : "false");
+  const lagre = (el: HTMLInputElement) => {
+    kortDrag(el, true);
+    const ny = Number(el.value);
+    if (ny === lagret.current) return;
+    lagret.current = ny;
+    onLagre(ny);
+  };
+  return (
+    <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={5}
+        value={verdi}
+        aria-label={`Prosent ferdig for «${oppgave.tittel}»`}
+        onChange={(e) => setVerdi(Number(e.target.value))}
+        onPointerDown={(e) => kortDrag(e.currentTarget, false)}
+        onPointerUp={(e) => lagre(e.currentTarget)}
+        onPointerCancel={(e) => lagre(e.currentTarget)}
+        onKeyUp={(e) => lagre(e.currentTarget)}
+        onBlur={(e) => lagre(e.currentTarget)}
+        className="flex-1 min-w-0 h-6 accent-[var(--primary)] cursor-pointer"
+      />
+      <span className="shrink-0 tabular-nums">
+        {verdi} % ferdig{igjen != null ? ` · ${timerFormat.format(igjen)} t igjen` : ""}
+      </span>
+    </label>
+  );
 }
 
 function Fremdriftslinje({ oppgaver, className = "" }: { oppgaver: OppgaveKort[]; className?: string }) {
@@ -167,8 +212,10 @@ export default function OppgaveTavle({
   const [, startOvergang] = useTransition();
   const [synkrone, settOptimistiskStatus] = useOptimistic(
     oppgaver,
-    (liste, endring: { id: number; status: OppgaveStatus }) =>
-      liste.map((o) => (o.id === endring.id ? { ...o, status: endring.status } : o))
+    (liste, endring: { id: number; status: OppgaveStatus; prosentFerdig?: number }) =>
+      liste.map((o) =>
+        o.id === endring.id ? { ...o, status: endring.status, prosentFerdig: endring.prosentFerdig ?? o.prosentFerdig } : o
+      )
   );
 
   const laast = laastEiendomId != null;
@@ -317,6 +364,22 @@ export default function OppgaveTavle({
     });
   }
 
+  // Skyveren på kortet: hvor mye som er gjort. En oppgave som ikke er startet flyttes til «pågår».
+  function byttFremdrift(oppgave: OppgaveKort, prosentFerdig: number) {
+    setListeFeil("");
+    startOvergang(async () => {
+      const status = oppgave.status === "apen" && prosentFerdig > 0 ? "pagar" : oppgave.status;
+      settOptimistiskStatus({ id: oppgave.id, status, prosentFerdig });
+      try {
+        const resultat = await settOppgaveFremdriftAction(oppgave.eiendomId, oppgave.id, prosentFerdig);
+        if (resultat.ok) router.refresh();
+        else setListeFeil(resultat.feilmelding);
+      } catch {
+        setListeFeil(UVENTET);
+      }
+    });
+  }
+
   // Hurtigknappen på kortet: pause uten dato, eller ta oppgaven av pause. Dato settes i skjemaet.
   function byttPause(oppgave: OppgaveKort) {
     setListeFeil("");
@@ -345,6 +408,7 @@ export default function OppgaveTavle({
       start: "",
       frist: "",
       status: "apen",
+      prosentFerdig: "0",
       pauset: false,
       pauseFra: "",
       pauseTil: "",
@@ -371,6 +435,7 @@ export default function OppgaveTavle({
       start: oppgave.start ?? "",
       frist: oppgave.frist ?? "",
       status: oppgave.status,
+      prosentFerdig: String(oppgave.prosentFerdig),
       pauset: oppgave.pauset,
       pauseFra: oppgave.pauseFra ?? "",
       pauseTil: oppgave.pauseTil ?? "",
@@ -573,6 +638,7 @@ export default function OppgaveTavle({
                       {oppgave.tittel}
                     </button>
                     <Merkelapper oppgave={oppgave} />
+                    {status !== "ferdig" && <Fremdriftsvelger oppgave={oppgave} onLagre={(prosent) => byttFremdrift(oppgave, prosent)} />}
                     <div className="flex flex-wrap items-center gap-2">
                       <Statusvelger oppgave={oppgave} />
                       <Pauseknapp oppgave={oppgave} />
@@ -635,6 +701,11 @@ export default function OppgaveTavle({
                           </button>
                           {oppgave.beskrivelse && <p className="text-sm text-[var(--muted)] whitespace-pre-line">{oppgave.beskrivelse}</p>}
                           <Merkelapper oppgave={oppgave} visProsjekt={!valgtEiendom} />
+                          {!ferdig && (
+                            <div className="max-w-sm">
+                              <Fremdriftsvelger oppgave={oppgave} onLagre={(prosent) => byttFremdrift(oppgave, prosent)} />
+                            </div>
+                          )}
                         </div>
                         <div className="shrink-0 flex flex-wrap items-center justify-end gap-2">
                           <Pauseknapp oppgave={oppgave} />
@@ -981,6 +1052,16 @@ export default function OppgaveTavle({
               <div>
                 <label className={labelKlasse} htmlFor="oppgave-timer">Estimerte timer</label>
                 <input id="oppgave-timer" inputMode="decimal" value={skjema.estimerteTimer} onChange={(e) => setSkjema({ ...skjema, estimerteTimer: e.target.value })} className={inputKlasse} placeholder="F.eks. 2,5" />
+              </div>
+              <div>
+                <label className={labelKlasse} htmlFor="oppgave-prosent">Prosent ferdig</label>
+                <input id="oppgave-prosent" type="number" min={0} max={100} step={5} inputMode="numeric" value={skjema.prosentFerdig} onChange={(e) => setSkjema({ ...skjema, prosentFerdig: e.target.value })} className={inputKlasse} />
+                {(() => {
+                  const timer = tolkBelop(skjema.estimerteTimer);
+                  const prosent = Number(skjema.prosentFerdig);
+                  if (timer == null || !Number.isFinite(prosent) || prosent < 0 || prosent > 100) return null;
+                  return <p className="text-xs text-[var(--muted)] mt-1">{timerFormat.format((timer * (100 - prosent)) / 100)} t igjen av {timerFormat.format(timer)} t</p>;
+                })()}
               </div>
               <div>
                 <label className={labelKlasse} htmlFor="oppgave-kostnad">Estimert kostnad (kr)</label>

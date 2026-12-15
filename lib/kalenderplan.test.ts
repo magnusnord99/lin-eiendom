@@ -27,6 +27,16 @@ describe("fordelTimer", () => {
   });
 });
 
+describe("prosent ferdig i planen", () => {
+  it("fordeler bare timene som er igjen", () => {
+    const f = fordelTimer(o({ prosentFerdig: 50 }), "2026-12-17");
+    expect(f).toMatchObject({ type: "fordelt", timerPerDag: 2.5, timerPerPersonPerDag: 2.5 });
+  });
+  it("teller timene som er igjen på oppgaver som ikke fordeles", () => {
+    expect(tellUtenfor([o({ start: null, prosentFerdig: 50 })], "2026-12-14").utenPeriode).toEqual({ antall: 1, timer: 5 });
+  });
+});
+
 describe("kapasitetTimer", () => {
   it("følger regnereglene", () => {
     expect(kapasitetTimer(t(1, "2026-12-14"))).toBe(8);
