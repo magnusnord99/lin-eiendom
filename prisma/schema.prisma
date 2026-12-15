@@ -91,6 +91,7 @@ model AdminUser {
   apiNokler          ApiNokkel[]
   oauthKoder         OAuthKode[]
   arbeidshendelser   Arbeidshendelse[]
+  postkasse          Postkasse?
 }
 
 model Delprosjekt {
@@ -471,4 +472,87 @@ model Oppussingspakke {
   rekkefolge     Int            @default(0)
   aktiv          Boolean        @default(true)
   poster         ScenarioPost[]
+}
+
+// En e-postadresse på domenet. Med `brukerId` er den personlig og vises bare for
+// eieren; uten er den felles og vises for alle. Felleskassen «post» tar også imot
+// e-post til adresser som ikke har egen postkasse.
+model Postkasse {
+  id        Int         @id @default(autoincrement())
+  // Delen foran @, med små bokstaver.
+  adresse   String      @unique
+  navn      String
+  brukerId  Int?        @unique
+  bruker    AdminUser?  @relation(fields: [brukerId], references: [id])
+  opprettet DateTime    @default(now())
+  trader    EpostTrad[]
+  eposter   Epost[]
+}
+
+// En samtale i én postkasse. Feltene om siste e-post er kopiert hit så listen kan
+// vises uten å lese innholdet i hver e-post.
+model EpostTrad {
+  id            Int       @id @default(autoincrement())
+  postkasseId   Int
+  postkasse     Postkasse @relation(fields: [postkasseId], references: [id])
+  emne          String
+  // innboks, arkiv, papirkurv eller spam
+  mappe         String    @default("innboks")
+  ulest         Boolean   @default(true)
+  sistAktivitet DateTime
+  sisteFra      String
+  utdrag        String    @default("")
+  antall        Int       @default(0)
+  harVedlegg    Boolean   @default(false)
+  eposter       Epost[]
+
+  @@index([postkasseId, mappe, sistAktivitet])
+}
+
+model Epost {
+  id            Int            @id @default(autoincrement())
+  tradId        Int
+  trad          EpostTrad      @relation(fields: [tradId], references: [id], onDelete: Cascade)
+  postkasseId   Int
+  postkasse     Postkasse      @relation(fields: [postkasseId], references: [id])
+  // inn eller ut
+  retning       String         @default("inn")
+  // Id hos e-posttjenesten. Samme e-post kan ligge i flere postkasser.
+  resendId      String?
+  messageId     String?
+  inReplyTo     String?
+  referanser    String?
+  fraAdresse    String
+  fraNavn       String?
+  // JSON-lister med adresser slik de sto i e-posten.
+  til           String         @default("[]")
+  kopi          String         @default("[]")
+  svarTil       String?
+  emne          String
+  tekst         String?
+  html          String?
+  // JSON med SPF-, DKIM- og DMARC-resultat når tjenesten oppgir det.
+  autentisering String?
+  tidspunkt     DateTime
+  vedlegg       EpostVedlegg[]
+
+  @@unique([postkasseId, resendId])
+  @@index([postkasseId, messageId])
+  @@index([tradId, tidspunkt])
+}
+
+model EpostVedlegg {
+  id              Int     @id @default(autoincrement())
+  epostId         Int
+  epost           Epost   @relation(fields: [epostId], references: [id], onDelete: Cascade)
+  filnavn         String
+  mimeType        String
+  storrelse       Int
+  // Null når filen ikke lot seg lagre ved mottak; da kan den hentes på nytt.
+  blobPathname    String?
+  resendVedleggId String?
+  contentId       String?
+  innebygd        Boolean @default(false)
+
+  @@index([epostId])
 }
