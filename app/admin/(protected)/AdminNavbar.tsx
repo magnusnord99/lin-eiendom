@@ -5,7 +5,7 @@ import { signOut } from "next-auth/react";
 import { usePathname } from "next/navigation";
 import TemaKnapp from "@/components/TemaKnapp";
 
-export default function AdminNavbar({ brukerNavn }: { brukerNavn: string }) {
+export default function AdminNavbar({ brukerNavn, ulestEpost = 0 }: { brukerNavn: string; ulestEpost?: number }) {
   const pathname = usePathname();
 
   return (
@@ -72,6 +72,19 @@ export default function AdminNavbar({ brukerNavn }: { brukerNavn: string }) {
                 }`}
               >
                 Kalender
+              </Link>
+              <Link
+                href="/admin/epost"
+                className={`px-3 py-1.5 rounded text-sm transition-colors ${
+                  pathname.startsWith("/admin/epost") ? "bg-white/20" : "hover:bg-white/10"
+                }`}
+              >
+                E-post
+                {ulestEpost > 0 && (
+                  <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-white text-[var(--primary)] text-xs font-semibold">
+                    {ulestEpost}
+                  </span>
+                )}
               </Link>
               <Link
                 href="/admin/henvendelser"
