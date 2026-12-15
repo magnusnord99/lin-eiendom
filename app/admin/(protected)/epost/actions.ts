@@ -4,15 +4,15 @@ import { revalidatePath } from "next/cache";
 import { Resend } from "resend";
 import { prisma } from "@/lib/prisma";
 import {
-  erMappe, flyttTrad, hentVedleggPaaNytt, opprettPostkasse, settUlest,
-  POSTKASSE_BRUKER_HAR, POSTKASSE_FEIL, POSTKASSE_OPPTATT, POSTKASSE_UGYLDIG_ADRESSE, TRAD_FEIL,
+  erMappe, flyttTrad, hentVedleggPaaNytt, opprettEgenPostkasse, opprettPostkasse, settUlest,
+  POSTKASSE_BRUKER_HAR, POSTKASSE_FEIL, POSTKASSE_OPPTATT, POSTKASSE_RESERVERT, POSTKASSE_UGYLDIG_ADRESSE, TRAD_FEIL,
 } from "@/lib/innboks/postkasse";
 import { lagVedleggLagring } from "@/lib/innboks/resend";
 import { innloggetBrukerId } from "./felles";
 
 export type Resultat = { ok: true } | { ok: false; feilmelding: string };
 
-const KJENTE_FEIL = [POSTKASSE_BRUKER_HAR, POSTKASSE_FEIL, POSTKASSE_OPPTATT, POSTKASSE_UGYLDIG_ADRESSE, TRAD_FEIL];
+const KJENTE_FEIL = [POSTKASSE_RESERVERT, POSTKASSE_BRUKER_HAR, POSTKASSE_FEIL, POSTKASSE_OPPTATT, POSTKASSE_UGYLDIG_ADRESSE, TRAD_FEIL];
 
 async function utfor(handling: (brukerId: number) => Promise<void>): Promise<Resultat> {
   const brukerId = await innloggetBrukerId();
@@ -46,6 +46,11 @@ export async function opprettPostkasseAction(input: {
   const brukerId = input.brukerId == null ? null : Number(input.brukerId);
   if (brukerId != null && !Number.isInteger(brukerId)) return { ok: false, feilmelding: POSTKASSE_FEIL };
   return utfor(() => opprettPostkasse(prisma, { adresse: String(input.adresse), navn: String(input.navn), brukerId }));
+}
+
+// Postkassen opprettes alltid for den som er logget inn, aldri for en id fra klienten.
+export async function opprettEgenPostkasseAction(adresse: string): Promise<Resultat> {
+  return utfor((brukerId) => opprettEgenPostkasse(prisma, brukerId, String(adresse)));
 }
 
 export async function hentVedleggPaaNyttAction(vedleggId: number): Promise<Resultat> {
