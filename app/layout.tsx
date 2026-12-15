@@ -10,6 +10,8 @@ const geistSans = Geist({
 
 export const metadata: Metadata = {
   title: "Yappuccino AS – Eiendomsutvikling",
+  // Samme bilde som logoen, så et bytte i admin også gir nytt ikon i fanen.
+  icons: { icon: "/logo", apple: "/logo" },
   description:
     "Yappuccino AS kjøper boliger som trenger renovering, pusser dem opp og selger eller leier dem ut.",
 };
