@@ -9,7 +9,8 @@ export const AVHENGIGHET_SELV_FEIL = "En oppgave kan ikke vente på seg selv.";
 export const AVHENGIGHET_HUS_FEIL = "Oppgaven det ventes på finnes ikke på dette huset.";
 export const AVHENGIGHET_RING_FEIL = "Avhengighetene går i ring: den andre oppgaven venter allerede på denne.";
 // Feil brukeren kan gjøre noe med. Handlingene viser disse som de er.
-export const OPPGAVE_BRUKERFEIL: readonly string[] = [OPPGAVE_FEIL, AVHENGIGHET_SELV_FEIL, AVHENGIGHET_HUS_FEIL, AVHENGIGHET_RING_FEIL];
+export const PAUSE_REKKEFOLGE_FEIL = "Pausen må slutte etter at den starter.";
+export const OPPGAVE_BRUKERFEIL: readonly string[] = [OPPGAVE_FEIL, AVHENGIGHET_SELV_FEIL, AVHENGIGHET_HUS_FEIL, AVHENGIGHET_RING_FEIL, PAUSE_REKKEFOLGE_FEIL];
 
 export const OPPGAVE_STATUSER = ["apen", "pagar", "ferdig"] as const;
 export type OppgaveStatus = (typeof OPPGAVE_STATUSER)[number];
@@ -40,6 +41,8 @@ export type OppgaveInput = {
   // Utelatt ved endring betyr at pausen står som den var.
   pauset?: boolean;
   pauseTil?: string | null;
+  // Dagen pausen starter (null = fra begynnelsen av oppgaven).
+  pauseFra?: string | null;
   // Oppgaver på samme hus som må være ferdige før denne kan starte. Erstatter hele
   // listen. Utelatt ved endring betyr at listen står som den var.
   avhengerAvIder?: number[];
@@ -88,6 +91,8 @@ export function validerOppgave(input: OppgaveInput): string | null {
   if (!erGyldigOppgaveStatus(input.status)) return "Ugyldig status.";
   if (input.pauset !== undefined && typeof input.pauset !== "boolean") return "Ugyldig pause.";
   if (input.pauseTil != null && (typeof input.pauseTil !== "string" || tilDato(input.pauseTil) == null)) return "Ugyldig dato.";
+  if (input.pauseFra != null && (typeof input.pauseFra !== "string" || tilDato(input.pauseFra) == null)) return "Ugyldig dato.";
+  if (input.pauseFra != null && input.pauseTil != null && input.pauseTil <= input.pauseFra) return PAUSE_REKKEFOLGE_FEIL;
   if (
     input.avhengerAvIder !== undefined &&
     (!Array.isArray(input.avhengerAvIder) || input.avhengerAvIder.some((id) => !Number.isInteger(id) || id <= 0))
@@ -114,6 +119,7 @@ export type OppgaveVisning = {
   ferdigDato: Date | null;
   pauset: boolean;
   pauseTil: Date | null;
+  pauseFra: Date | null;
   // Oppgavene denne venter på, sortert på ferdigdato.
   avhengerAv: Array<{ id: number; tittel: string; status: OppgaveStatus; frist: Date | null }>;
 };
@@ -157,6 +163,7 @@ export async function hentOppgaver(prisma: PrismaClient, eiendomId?: number): Pr
     ferdigDato: rad.ferdigDato,
     pauset: rad.pauset,
     pauseTil: rad.pauseTil,
+    pauseFra: rad.pauseFra,
     avhengerAv: rad.avhengerAv
       .map(({ avhengerAv: a }) => ({
         id: a.id,
@@ -194,7 +201,13 @@ function felter(input: OppgaveInput, forrige: { status: string; ferdigDato: Date
     status: input.status,
     ferdigDato,
     // Utelatt pause endrer ingenting. En pause som oppheves mister også datoen.
-    ...(input.pauset === undefined ? {} : { pauset: input.pauset, pauseTil: input.pauset && input.pauseTil ? tilDato(input.pauseTil) : null }),
+    ...(input.pauset === undefined
+      ? {}
+      : {
+          pauset: input.pauset,
+          pauseTil: input.pauset && input.pauseTil ? tilDato(input.pauseTil) : null,
+          pauseFra: input.pauset && input.pauseFra ? tilDato(input.pauseFra) : null,
+        }),
   };
 }
 
@@ -291,17 +304,31 @@ export async function settOppgaveStatus(
   await prisma.oppgave.update({ where: { id }, data: { status, ferdigDato } });
 }
 
-// Setter eller opphever pause, uten å røre resten av oppgaven.
+export type OppgavePause = { pauset: boolean; pauseFra: string | null; pauseTil: string | null };
+
+// Setter eller opphever pause, uten å røre resten av oppgaven. Pausen varer fra og med
+// `pauseFra` (null = fra begynnelsen) til dagen før `pauseTil` (null = til noen opphever den).
+// Returnerer pausen slik den var, så endringen kan angres.
 export async function settOppgavePause(
   prisma: PrismaClient,
   id: number,
-  pause: { pauset: boolean; pauseTil: string | null }
-): Promise<void> {
+  pause: { pauset: boolean; pauseFra?: string | null; pauseTil: string | null }
+): Promise<OppgavePause> {
   if (!Number.isInteger(id) || id <= 0) throw new Error(OPPGAVE_FEIL);
-  const pauseTil = pause.pauset && pause.pauseTil ? tilDato(pause.pauseTil) : null;
-  if (pause.pauset && pause.pauseTil && !pauseTil) throw new Error("Ugyldig dato.");
-  const resultat = await prisma.oppgave.updateMany({ where: { id }, data: { pauset: pause.pauset, pauseTil } });
+  const dato = (verdi: string | null | undefined) => {
+    if (!pause.pauset || !verdi) return null;
+    const d = tilDato(verdi);
+    if (!d) throw new Error("Ugyldig dato.");
+    return d;
+  };
+  const pauseFra = dato(pause.pauseFra);
+  const pauseTil = dato(pause.pauseTil);
+  if (pauseFra && pauseTil && pauseTil <= pauseFra) throw new Error(PAUSE_REKKEFOLGE_FEIL);
+  const forrige = await prisma.oppgave.findUnique({ where: { id }, select: { pauset: true, pauseFra: true, pauseTil: true } });
+  if (!forrige) throw new Error(OPPGAVE_FEIL);
+  const resultat = await prisma.oppgave.updateMany({ where: { id }, data: { pauset: pause.pauset, pauseFra, pauseTil } });
   if (resultat.count === 0) throw new Error(OPPGAVE_FEIL);
+  return { pauset: forrige.pauset, pauseFra: tilIso(forrige.pauseFra), pauseTil: tilIso(forrige.pauseTil) };
 }
 
 // Endrer bare start og ferdig (fra kalenderen), uten å røre resten av oppgaven.
@@ -352,22 +379,24 @@ export function summerGjenstaaendePer(
 
 // Oppgaven slik tavla og lista i nettleseren får den: frist som åååå-mm-dd.
 export type Forutsetning = { id: number; tittel: string; status: OppgaveStatus; frist: string | null };
-export type OppgaveKort = Omit<OppgaveVisning, "start" | "frist" | "ferdigDato" | "pauseTil" | "avhengerAv"> & {
+export type OppgaveKort = Omit<OppgaveVisning, "start" | "frist" | "ferdigDato" | "pauseTil" | "pauseFra" | "avhengerAv"> & {
   start: string | null;
   frist: string | null;
   pauseTil: string | null;
+  pauseFra: string | null;
   avhengerAv: Forutsetning[];
 };
 
 const tilIso = (dato: Date | null) => dato?.toISOString().slice(0, 10) ?? null;
 
 export function tilOppgaveKort(oppgave: OppgaveVisning): OppgaveKort {
-  const { start, frist, pauseTil, avhengerAv, ...resten } = oppgave;
+  const { start, frist, pauseTil, pauseFra, avhengerAv, ...resten } = oppgave;
   const kort: OppgaveKort & { ferdigDato?: Date | null } = {
     ...resten,
     start: tilIso(start),
     frist: tilIso(frist),
     pauseTil: tilIso(pauseTil),
+    pauseFra: tilIso(pauseFra),
     avhengerAv: avhengerAv.map((a) => ({ ...a, frist: tilIso(a.frist) })),
   };
   delete kort.ferdigDato;
@@ -376,8 +405,16 @@ export function tilOppgaveKort(oppgave: OppgaveVisning): OppgaveKort {
 
 // På pause akkurat nå: merket som pauset, ikke ferdig, og dagen den tas opp igjen
 // (om den er satt) er ikke kommet.
-export function erPaPause(oppgave: { status: OppgaveStatus; pauset: boolean; pauseTil: string | null }, iDag: string): boolean {
-  return oppgave.pauset && oppgave.status !== "ferdig" && (oppgave.pauseTil == null || oppgave.pauseTil > iDag);
+export function erPaPause(
+  oppgave: { status: OppgaveStatus; pauset: boolean; pauseFra?: string | null; pauseTil: string | null },
+  iDag: string
+): boolean {
+  return (
+    oppgave.pauset &&
+    oppgave.status !== "ferdig" &&
+    (oppgave.pauseFra == null || oppgave.pauseFra <= iDag) &&
+    (oppgave.pauseTil == null || oppgave.pauseTil > iDag)
+  );
 }
 
 // Det oppgaven venter på som ikke er ferdig ennå.
@@ -390,7 +427,7 @@ export function venterPa(oppgave: { avhengerAv: Forutsetning[] }): Forutsetning[
 export type OppgaveTilstand = "klar" | "venter" | "pause" | "ferdig";
 
 export function oppgaveTilstand(
-  oppgave: { status: OppgaveStatus; pauset: boolean; pauseTil: string | null; avhengerAv: Forutsetning[] },
+  oppgave: { status: OppgaveStatus; pauset: boolean; pauseFra?: string | null; pauseTil: string | null; avhengerAv: Forutsetning[] },
   iDag: string
 ): OppgaveTilstand {
   if (oppgave.status === "ferdig") return "ferdig";

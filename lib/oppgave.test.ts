@@ -358,3 +358,35 @@ describe("oppgaveTilstand", () => {
     expect(oppgaveTilstand({ ...o, status: "ferdig", avhengerAv: [lekte] }, "2026-12-15")).toBe("ferdig");
   });
 });
+
+describe("pause med start", () => {
+  it("er ikke på pause før pausen starter", () => {
+    const o = { status: "apen" as const, pauset: true, pauseFra: "2026-12-17", pauseTil: "2026-12-20" };
+    expect(erPaPause(o, "2026-12-16")).toBe(false);
+    expect(erPaPause(o, "2026-12-17")).toBe(true);
+    expect(erPaPause(o, "2026-12-19")).toBe(true);
+    expect(erPaPause(o, "2026-12-20")).toBe(false);
+  });
+
+  it("avviser en pause som slutter før eller samme dag som den starter", () => {
+    expect(validerOppgave({ ...grunn, pauset: true, pauseFra: "2026-12-19", pauseTil: "2026-12-19" })).toBe("Pausen må slutte etter at den starter.");
+    expect(validerOppgave({ ...grunn, pauset: true, pauseFra: "2026-12-18", pauseTil: "2026-12-19" })).toBeNull();
+  });
+
+  it("lagrer start og slutt på pausen og gir tilbake hvordan den var", async () => {
+    const { prisma, eiendom } = await oppsett();
+    const { id } = await opprettOppgave(prisma, eiendom.id, { ...grunn, pauset: true, pauseFra: "2026-12-17", pauseTil: "2026-12-20" });
+    let [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
+    expect(tilOppgaveKort(o)).toMatchObject({ pauset: true, pauseFra: "2026-12-17", pauseTil: "2026-12-20" });
+
+    const forrige = await settOppgavePause(prisma, id, { pauset: true, pauseFra: "2026-12-18", pauseTil: null });
+    expect(forrige).toEqual({ pauset: true, pauseFra: "2026-12-17", pauseTil: "2026-12-20" });
+    [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
+    expect(tilOppgaveKort(o)).toMatchObject({ pauset: true, pauseFra: "2026-12-18", pauseTil: null });
+
+    await settOppgavePause(prisma, id, { pauset: false, pauseFra: "2026-12-18", pauseTil: "2026-12-20" });
+    [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
+    expect(tilOppgaveKort(o)).toMatchObject({ pauset: false, pauseFra: null, pauseTil: null });
+    await expect(settOppgavePause(prisma, id, { pauset: true, pauseFra: "2026-12-20", pauseTil: "2026-12-18" })).rejects.toThrow("Pausen må slutte etter at den starter.");
+  });
+});

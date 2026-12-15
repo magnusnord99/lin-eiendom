@@ -19,6 +19,8 @@ export type PlanOppgave = {
   // På pause, og dagen den tas opp igjen (null = uten dato). Utelatt betyr ikke på pause.
   pauset?: boolean;
   pauseTil?: string | null;
+  // Dagen pausen starter (null = fra begynnelsen).
+  pauseFra?: string | null;
 };
 
 export type PlanTilg = {
@@ -34,22 +36,19 @@ export type Fordeling =
   | { type: "uten_estimat" | "uten_periode" | "forfalt" | "pauset" };
 
 // Hele estimatet fordeles jevnt på dagene som gjenstår (fra i dag eller start, til
-// ferdig), helger medregnet, og likt mellom de ansvarlige. En oppgave på pause får
-// timene fra dagen pausen er over. Er pausen uten dato eller varer den forbi
-// ferdigdatoen, fordeles den ikke.
+// ferdig), helger medregnet, og likt mellom de ansvarlige. Dager oppgaven er på
+// pause får ingen timer. Dekker pausen alle dagene som gjenstår, fordeles den ikke.
 export function fordelTimer(oppgave: PlanOppgave, iDag: string): Fordeling {
   if (oppgave.estimerteTimer == null) return { type: "uten_estimat" };
   if (!oppgave.start || !oppgave.frist) return { type: "uten_periode" };
   if (oppgave.frist < iDag) return { type: "forfalt" };
 
-  let fra = oppgave.start > iDag ? oppgave.start : iDag;
-  if (oppgave.pauset) {
-    if (oppgave.pauseTil == null) return { type: "pauset" };
-    if (oppgave.pauseTil > fra) fra = oppgave.pauseTil;
-    if (fra > oppgave.frist) return { type: "pauset" };
-  }
-
-  const dager = dagerMellom(fra, oppgave.frist);
+  const fra = oppgave.start > iDag ? oppgave.start : iDag;
+  const { pauseFra, pauseTil } = oppgave;
+  const dager = dagerMellom(fra, oppgave.frist).filter(
+    (dato) => !(oppgave.pauset && (pauseFra == null || dato >= pauseFra) && (pauseTil == null || dato < pauseTil))
+  );
+  if (dager.length === 0) return { type: "pauset" };
   const unike = [...new Set(oppgave.ansvarligIder)].sort((a, b) => a - b);
   const personer = unike.length > 0 ? unike : [IKKE_TILDELT];
   const timerPerDag = oppgave.estimerteTimer / dager.length;

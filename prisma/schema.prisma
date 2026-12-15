@@ -263,6 +263,8 @@ model Oppgave {
   // (null = til noen tar den av pause). Fra og med den dagen regnes den som aktiv.
   pauset          Boolean            @default(false)
   pauseTil        DateTime?
+  // Dagen pausen starter (null = fra begynnelsen av oppgaven).
+  pauseFra        DateTime?
   ansvarlige      OppgaveAnsvarlig[]
   // Oppgaver som må være ferdige før denne kan starte, og oppgaver som venter på denne.
   avhengerAv      OppgaveAvhengighet[] @relation("avhengig")

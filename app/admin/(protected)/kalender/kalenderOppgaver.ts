@@ -39,6 +39,7 @@ export function tilKalenderOppgaver(
         ansvarligIder: k.ansvarlige.map((a) => a.id),
         pauset: k.pauset,
         pauseTil: k.pauseTil,
+        pauseFra: k.pauseFra,
       });
       continue;
     }
@@ -59,6 +60,7 @@ export function tilKalenderOppgaver(
       paPause: erPaPause(k, iDag),
       pauset: k.pauset,
       pauseTil: k.pauseTil,
+        pauseFra: k.pauseFra,
       venterPa: venterPa(k).map((a) => a.tittel),
       starterForTidlig: starterForTidlig(k).map((a) => a.tittel),
     });

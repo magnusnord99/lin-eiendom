@@ -614,7 +614,7 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
         .map((o) => ({
           id: o.id, tittel: o.tittel, beskrivelse: o.beskrivelse, status: o.status, start: iso(o.start), frist: iso(o.frist), ansvarlige: o.ansvarlige.map((a) => a.navn),
           delprosjektId: o.delprosjektId, delprosjekt: o.delprosjektNavn, estimerteTimer: o.estimerteTimer, estimertKostnad: o.estimertKostnad,
-          pauset: o.pauset, pauseTil: iso(o.pauseTil),
+          pauset: o.pauset, pauseFra: iso(o.pauseFra), pauseTil: iso(o.pauseTil),
           avhengerAv: o.avhengerAv.map((a) => ({ id: a.id, tittel: a.tittel, status: a.status, frist: iso(a.frist) })),
         }));
     }
@@ -632,13 +632,14 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
     status: z.enum(OPPGAVE_STATUSER).optional(),
     pauset: z.boolean().optional().describe("Sett på pause (true) eller ta av pause (false)"),
     pauseTil: datoSkjema.nullable().optional().describe("Dagen oppgaven tas opp igjen. Bare med pauset: true. Null = på pause til noen opphever den."),
+    pauseFra: datoSkjema.nullable().optional().describe("Dagen pausen starter. Bare med pauset: true. Null = fra begynnelsen av oppgaven."),
     avhengerAv: z.array(idSkjema).optional().describe("Id-er til oppgaver på samme eiendom som må være ferdige før denne kan starte. Erstatter hele listen."),
   };
 
   // Pause og avhengigheter sendes bare videre når de er nevnt, så en endring av andre felt lar dem stå.
-  function pauseOgAvhengighet(felt: { pauset?: boolean; pauseTil?: string | null; avhengerAv?: number[] }): Partial<OppgaveInput> {
+  function pauseOgAvhengighet(felt: { pauset?: boolean; pauseTil?: string | null; pauseFra?: string | null; avhengerAv?: number[] }): Partial<OppgaveInput> {
     return {
-      ...(felt.pauset === undefined ? {} : { pauset: felt.pauset, pauseTil: felt.pauseTil ?? null }),
+      ...(felt.pauset === undefined ? {} : { pauset: felt.pauset, pauseTil: felt.pauseTil ?? null, pauseFra: felt.pauseFra ?? null }),
       ...(felt.avhengerAv === undefined ? {} : { avhengerAvIder: felt.avhengerAv }),
     };
   }

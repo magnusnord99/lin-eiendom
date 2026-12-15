@@ -70,6 +70,7 @@ type Skjema = {
   frist: string;
   status: OppgaveStatus;
   pauset: boolean;
+  pauseFra: string;
   pauseTil: string;
   avhengerAvIder: number[];
 };
@@ -120,6 +121,7 @@ function tilInput(skjema: Skjema): OppgaveInput | string {
     status: skjema.status,
     pauset: skjema.pauset,
     pauseTil: skjema.pauset ? skjema.pauseTil || null : null,
+    pauseFra: skjema.pauset ? skjema.pauseFra || null : null,
     avhengerAvIder: skjema.avhengerAvIder,
   };
 }
@@ -344,6 +346,7 @@ export default function OppgaveTavle({
       frist: "",
       status: "apen",
       pauset: false,
+      pauseFra: "",
       pauseTil: "",
       avhengerAvIder: [],
     };
@@ -369,6 +372,7 @@ export default function OppgaveTavle({
       frist: oppgave.frist ?? "",
       status: oppgave.status,
       pauset: oppgave.pauset,
+      pauseFra: oppgave.pauseFra ?? "",
       pauseTil: oppgave.pauseTil ?? "",
       avhengerAvIder: oppgave.avhengerAv.map((a) => a.id),
     });
@@ -447,6 +451,11 @@ export default function OppgaveTavle({
         {erPaPause(oppgave, iDag) && (
           <span className="px-2 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300">
             {oppgave.pauseTil ? `På pause til ${formaterDato(oppgave.pauseTil)}` : "På pause"}
+          </span>
+        )}
+        {oppgave.pauset && oppgave.status !== "ferdig" && oppgave.pauseFra != null && oppgave.pauseFra > iDag && (
+          <span className="px-2 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300">
+            Pause fra {formaterDato(oppgave.pauseFra)}
           </span>
         )}
         {oppgave.status !== "ferdig" && venterPa(oppgave).length > 0 && (
@@ -859,6 +868,18 @@ export default function OppgaveTavle({
                   />
                   På pause
                 </label>
+                {skjema.pauset && (
+                  <div>
+                    <label className={labelKlasse} htmlFor="oppgave-pause-fra">Pause fra (valgfritt)</label>
+                    <input
+                      id="oppgave-pause-fra"
+                      type="date"
+                      value={skjema.pauseFra}
+                      onChange={(e) => setSkjema({ ...skjema, pauseFra: e.target.value })}
+                      className={inputKlasse}
+                    />
+                  </div>
+                )}
                 {skjema.pauset && (
                   <div>
                     <label className={labelKlasse} htmlFor="oppgave-pause-til">Tas opp igjen (valgfritt)</label>

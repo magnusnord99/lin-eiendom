@@ -19,6 +19,7 @@ vi.mock("@/app/admin/(protected)/kalender/actions", () => ({
   opprettArbeidshendelseAction: vi.fn(),
   slettArbeidshendelseAction: vi.fn(),
   settOppgaveDatoerAction: vi.fn(),
+  settPauseAction: vi.fn(),
   flyttTilgjengelighetKantAction: vi.fn(),
   gjenopprettTilgjengelighetAction: vi.fn(),
 }));
@@ -29,7 +30,7 @@ import { manedsRutenett } from "@/app/admin/(protected)/kalender/kalenderOppgave
 function oppgave(id: number, felter: Partial<OppgaveKort>): OppgaveKort {
   return {
     id, eiendomId: 1, eiendomTittel: "Spjelkavika", tittel: `Oppgave ${id}`, beskrivelse: null, delprosjektId: null,
-    delprosjektNavn: null, ansvarlige: [], estimerteTimer: null, estimertKostnad: null, start: null, frist: null, status: "apen", pauset: false, pauseTil: null, avhengerAv: [], ...felter,
+    delprosjektNavn: null, ansvarlige: [], estimerteTimer: null, estimertKostnad: null, start: null, frist: null, status: "apen", pauset: false, pauseTil: null, pauseFra: null, avhengerAv: [], ...felter,
   };
 }
 

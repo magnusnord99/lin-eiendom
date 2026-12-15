@@ -35,6 +35,7 @@ export interface KalenderOppgave {
   paPause?: boolean;
   pauset?: boolean;
   pauseTil?: string | null;
+  pauseFra?: string | null;
   // Titlene på uferdige oppgaver denne venter på, og de av dem som er planlagt
   // ferdige etter at denne skal starte.
   venterPa?: string[];
@@ -42,7 +43,11 @@ export interface KalenderOppgave {
 }
 
 // Hvilken stripe som dras eller er valgt.
-export type StripeRef = { type: "oppgave"; id: number } | { type: "tilg"; nokkel: string };
+export type StripeRef = { type: "oppgave"; id: number } | { type: "pause"; id: number } | { type: "tilg"; nokkel: string };
+
+export function refNokkel(ref: StripeRef): string {
+  return ref.type === "tilg" ? ref.nokkel : `${ref.type}-${ref.id}`;
+}
 
 export function oppgaveFarge(oppgave: Pick<KalenderOppgave, "forfalt" | "status">): string {
   if (oppgave.forfalt) return "bg-red-100 dark:bg-red-400/15 text-red-800 dark:text-red-300";

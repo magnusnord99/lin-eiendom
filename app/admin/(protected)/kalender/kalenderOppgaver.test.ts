@@ -5,7 +5,7 @@ import { manedsRutenett, tilKalenderOppgaver } from "./kalenderOppgaver";
 function kort(id: number, felter: Partial<OppgaveKort>): OppgaveKort {
   return {
     id, eiendomId: 1, eiendomTittel: "KJV12", tittel: `Oppgave ${id}`, beskrivelse: null, delprosjektId: null,
-    delprosjektNavn: null, ansvarlige: [], estimerteTimer: null, estimertKostnad: null, start: null, frist: null, status: "apen", pauset: false, pauseTil: null, avhengerAv: [], ...felter,
+    delprosjektNavn: null, ansvarlige: [], estimerteTimer: null, estimertKostnad: null, start: null, frist: null, status: "apen", pauset: false, pauseTil: null, pauseFra: null, avhengerAv: [], ...felter,
   };
 }
 
@@ -35,7 +35,7 @@ describe("tilKalenderOppgaver", () => {
   it("legger uferdige oppgaver utenfor ukene til side for planleggingen, og hopper over ferdige", () => {
     const { andre } = tilKalenderOppgaver(liste, "2026-12-02", "2026-11-30", "2027-01-03");
     expect(andre.map((o) => o.id)).toEqual([2, 4]);
-    expect(andre[0]).toEqual({ id: 2, tittel: "Oppgave 2", start: null, frist: "2026-11-01", estimerteTimer: 40, ansvarligIder: [], pauset: false, pauseTil: null });
+    expect(andre[0]).toEqual({ id: 2, tittel: "Oppgave 2", start: null, frist: "2026-11-01", estimerteTimer: 40, ansvarligIder: [], pauset: false, pauseTil: null, pauseFra: null });
   });
 
   it("tar med pause og hva oppgaven venter på", () => {

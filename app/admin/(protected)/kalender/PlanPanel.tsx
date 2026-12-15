@@ -14,7 +14,7 @@ const REGNEREGLER = [
   "Dager uten markering har ukjent kapasitet og gir ingen dom.",
   "Kapasitet og differanse regnes bare fra i dag, og bare på dager med markering.",
   "Oppgaver uten både start og ferdigdato fordeles ikke.",
-  "Oppgaver på pause fordeles fra dagen pausen er over. Uten dato for det fordeles de ikke.",
+  "Dager en oppgave er på pause får ingen timer. Er alle dagene som gjenstår på pause, fordeles den ikke.",
 ];
 
 const IKKE_FORDELT_TEKST: Record<Exclude<Fordeling["type"], "fordelt">, string> = {

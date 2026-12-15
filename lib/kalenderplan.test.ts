@@ -166,3 +166,15 @@ describe("oppgaver på pause i planleggingen", () => {
     expect(utenfor.forfalt).toEqual({ antall: 0, timer: 0 });
   });
 });
+
+describe("pause midt i en oppgave", () => {
+  it("hopper over pausedagene og legger timene på resten", () => {
+    const f = fordelTimer(o({ pauset: true, pauseFra: "2026-12-15", pauseTil: "2026-12-17" }), "2026-12-14");
+    expect(f).toMatchObject({ type: "fordelt", dager: ["2026-12-14", "2026-12-17", "2026-12-18"] });
+    expect(f.type === "fordelt" && f.timerPerDag).toBeCloseTo(10 / 3);
+  });
+
+  it("regner dagene før en pause uten slutt", () => {
+    expect(fordelTimer(o({ pauset: true, pauseFra: "2026-12-16", pauseTil: null }), "2026-12-14")).toMatchObject({ type: "fordelt", dager: ["2026-12-14", "2026-12-15"] });
+  });
+});
