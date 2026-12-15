@@ -95,6 +95,14 @@ export default function AdminNavbar({ brukerNavn, ulestEpost = 0 }: { brukerNavn
                 Henvendelser
               </Link>
               <Link
+                href="/admin/onsker"
+                className={`px-3 py-1.5 rounded text-sm transition-colors ${
+                  pathname.startsWith("/admin/onsker") ? "bg-white/20" : "hover:bg-white/10"
+                }`}
+              >
+                Ønsker
+              </Link>
+              <Link
                 href="/admin/brukere"
                 className={`px-3 py-1.5 rounded text-sm transition-colors ${
                   pathname.startsWith("/admin/brukere") ? "bg-white/20" : "hover:bg-white/10"

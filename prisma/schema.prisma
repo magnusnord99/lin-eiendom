@@ -100,6 +100,8 @@ model AdminUser {
   oauthKoder         OAuthKode[]
   arbeidshendelser   Arbeidshendelse[]
   postkasse          Postkasse?
+  onsker             Onske[]
+  onskeStemmer       OnskeStemme[]
 }
 
 model Delprosjekt {
@@ -563,4 +565,32 @@ model EpostVedlegg {
   innebygd        Boolean @default(false)
 
   @@index([epostId])
+}
+
+// Ønsker og feilmeldinger fra brukerne av admin. Alle innloggede kan sende inn og
+// støtte; eiere setter status og kan svare.
+model Onske {
+  id          Int           @id @default(autoincrement())
+  // Hvem som sendte det inn. Ønsket står igjen om brukeren slettes.
+  brukerId    Int?
+  bruker      AdminUser?    @relation(fields: [brukerId], references: [id], onDelete: SetNull)
+  tittel      String
+  beskrivelse String?
+  // "onske" eller "feil"
+  type        String        @default("onske")
+  // "ny", "planlagt", "ferdig" eller "avvist"
+  status      String        @default("ny")
+  svar        String?
+  opprettet   DateTime      @default(now())
+  oppdatert   DateTime      @updatedAt
+  stemmer     OnskeStemme[]
+}
+
+model OnskeStemme {
+  onskeId  Int
+  onske    Onske     @relation(fields: [onskeId], references: [id], onDelete: Cascade)
+  brukerId Int
+  bruker   AdminUser @relation(fields: [brukerId], references: [id], onDelete: Cascade)
+
+  @@id([onskeId, brukerId])
 }

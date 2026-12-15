@@ -50,6 +50,7 @@ import {
   tilOppgaveKort,
   gjenstaendeTimer,
 } from "@/lib/oppgave";
+import { hentOnsker, opprettOnske, settOnskeStatus, validerOnske, erApent, ONSKE_FEIL, ONSKE_TYPER, ONSKE_STATUSER } from "@/lib/onske";
 import {
   hentTabellerForEiendom,
   opprettTabell,
@@ -94,7 +95,7 @@ export class Brukerfeil extends Error {}
 
 const KJENTE_FEILMELDINGER = new Set<string>([
   BUDSJETTPOST_FEIL, DELPROSJEKT_FEIL, UTGIFT_FEIL, TIMEREGISTRERING_EIER_FEIL, KAPITALINNSKUDD_FEIL, OPPGAVE_FEIL,
-  TABELL_FEIL, TABELL_KONFLIKT, TILGJENGELIGHET_EIER_FEIL, ARBEIDSHENDELSE_FEIL, INNSTILLING_FEIL,
+  ONSKE_FEIL, TABELL_FEIL, TABELL_KONFLIKT, TILGJENGELIGHET_EIER_FEIL, ARBEIDSHENDELSE_FEIL, INNSTILLING_FEIL,
 ]);
 
 const idSkjema = z.number().int().positive();
@@ -602,6 +603,49 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
     async ({ eiendomId }) => {
       await krevEiendom(eiendomId);
       return beregnFortjenestefordeling(prisma, eiendomId);
+    }
+  );
+
+  // ---------- Ønsker ----------
+
+  verktoy(
+    "list_onsker",
+    "Lister ønsker og feilmeldinger brukerne har sendt inn om selve appen, mest støttet først. Ferdige og avviste vises bare hvis inkluderAvsluttede er true.",
+    { inkluderAvsluttede: z.boolean().default(false) },
+    {},
+    async ({ inkluderAvsluttede }) =>
+      (await hentOnsker(prisma, bruker.id))
+        .filter((o) => inkluderAvsluttede || erApent(o.status))
+        .map((o) => ({
+          id: o.id, tittel: o.tittel, beskrivelse: o.beskrivelse, type: o.type, status: o.status, svar: o.svar,
+          fra: o.forfatter?.navn ?? null, sendt: iso(o.opprettet), stemmer: o.stemmer,
+        }))
+  );
+
+  verktoy(
+    "opprett_onske",
+    `Sender inn et ønske (eller en feilmelding) om appen på vegne av ${bruker.navn}.`,
+    { tittel: z.string().min(1).max(200), beskrivelse: z.string().max(4000).nullable().optional(), type: z.enum(ONSKE_TYPER).default("onske") },
+    { skriver: true },
+    async ({ tittel, beskrivelse, type }) => {
+      const input = { tittel, beskrivelse: beskrivelse ?? null, type };
+      const feil = validerOnske(input);
+      if (feil) throw new Brukerfeil(feil);
+      return opprettOnske(prisma, bruker.id, input);
+    }
+  );
+
+  verktoy(
+    "sett_onske_status",
+    "Setter status på et ønske (ny, planlagt, ferdig, avvist) og eventuelt et svar til den som sendte det. Bare eiere. Utelatt svar lar svaret stå.",
+    { onskeId: idSkjema, status: z.enum(ONSKE_STATUSER), svar: z.string().max(4000).nullable().optional() },
+    { skriver: true },
+    async ({ onskeId, status, svar }) => {
+      krevEier();
+      const naa = (await hentOnsker(prisma, bruker.id)).find((o) => o.id === onskeId);
+      if (!naa) throw new Brukerfeil(ONSKE_FEIL);
+      await settOnskeStatus(prisma, onskeId, { status, svar: svar === undefined ? naa.svar : svar });
+      return { ok: true };
     }
   );
 
