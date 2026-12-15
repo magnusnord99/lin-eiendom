@@ -9,9 +9,11 @@ import { tolkFinnHtml } from "@/lib/kandidat/kilder/finnHtml";
 import { tolkFinnTekst } from "@/lib/kandidat/kilder/finnTekst";
 import {
   opprettKandidat, oppdaterKandidat, oppdaterFraUtkast, settKandidatStatus, slettKandidat,
-  opprettScenario, oppdaterScenario, slettScenario, settScenarioPost, slettScenarioPost,
-  KANDIDAT_MELDINGER, ADRESSE_FEIL, TEKST_FEIL, KANDIDAT_FEIL, type KandidatUtkast, type KandidatEndring, type KandidatStatus,
+  opprettScenario, oppdaterScenario, slettScenario, settScenarioPost, slettScenarioPost, settPlanlagtKjop,
+  KANDIDAT_MELDINGER, ADRESSE_FEIL, TEKST_FEIL, KANDIDAT_FEIL,
+  type KandidatUtkast, type KandidatEndring, type KandidatStatus, type ScenarioEndring,
 } from "@/lib/kandidat/kandidat";
+import { oppdaterDisponibelt, DISPONIBELT_FEIL } from "@/lib/innstilling";
 import { gjorOmTilEiendom, ALLEREDE_EIENDOM_FEIL, MANGLER_KJOPESUM_FEIL, UGYLDIG_VALG_FEIL } from "@/lib/kandidat/tilEiendom";
 
 export type HandlingResultat<T extends object = object> = ({ ok: true } & T) | { ok: false; feilmelding: string };
@@ -145,13 +147,33 @@ export async function opprettScenarioAction(
   return utfor("oppretting av scenario", () => opprettScenario(prisma, kandidatId, navn, kopierFraId));
 }
 
-export async function oppdaterScenarioAction(
-  id: number,
-  endring: { navn?: string; byggetidMnd?: number; verdiEtter?: number | null; leieMnd?: number | null }
-): Promise<HandlingResultat> {
+export async function oppdaterScenarioAction(id: number, endring: ScenarioEndring): Promise<HandlingResultat> {
   await krevInnlogget();
-  const renset = { navn: endring.navn, byggetidMnd: endring.byggetidMnd, verdiEtter: endring.verdiEtter, leieMnd: endring.leieMnd };
+  const renset: ScenarioEndring = {
+    navn: endring.navn, strategi: endring.strategi, byggetidMnd: endring.byggetidMnd, salgstidMnd: endring.salgstidMnd,
+    verdiEtter: endring.verdiEtter, leieMnd: endring.leieMnd, leieUnderOppussingMnd: endring.leieUnderOppussingMnd,
+  };
   return utfor("oppdatering av scenario", () => tom(oppdaterScenario(prisma, id, renset)));
+}
+
+// Måneden kjøpet er tenkt gjennomført (åååå-mm), eller null for neste måned.
+export async function settPlanlagtKjopAction(id: number, maned: string | null): Promise<HandlingResultat> {
+  await krevInnlogget();
+  return utfor("lagring av kjøpsmåned", () => tom(settPlanlagtKjop(prisma, id, maned)));
+}
+
+// Penger selskapet har tilgjengelig nå. Gjelder alle kandidater.
+export async function settDisponibeltAction(belop: number | null): Promise<HandlingResultat> {
+  await krevInnlogget();
+  try {
+    await oppdaterDisponibelt(prisma, belop);
+    oppfrisk();
+    return { ok: true };
+  } catch (err) {
+    if (err instanceof Error && err.message === DISPONIBELT_FEIL) return { ok: false, feilmelding: DISPONIBELT_FEIL };
+    console.error("Uventet feil ved lagring av disponibelt beløp:", err);
+    return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
+  }
 }
 
 export async function slettScenarioAction(id: number): Promise<HandlingResultat> {
@@ -162,10 +184,10 @@ export async function slettScenarioAction(id: number): Promise<HandlingResultat>
 export async function settScenarioPostAction(
   scenarioId: number,
   pakkeId: number,
-  verdi: { mengde: number; enhetspris: number } | null
+  verdi: { mengde: number; enhetspris: number; uker?: number | null } | null
 ): Promise<HandlingResultat> {
   await krevInnlogget();
-  const renset = verdi ? { mengde: verdi.mengde, enhetspris: verdi.enhetspris } : null;
+  const renset = verdi ? { mengde: verdi.mengde, enhetspris: verdi.enhetspris, uker: verdi.uker } : null;
   return utfor("lagring av kryss", () => tom(settScenarioPost(prisma, scenarioId, pakkeId, renset)));
 }
 

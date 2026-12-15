@@ -11,6 +11,10 @@ export type KalkyleInput = {
   poster: Array<{ mengde: number; enhetspris: number }>;
   byggetidMnd: number; verdiEtter: number; leieMnd: number;
   salgskostnadProsent: number; skattProsent: number; ledighetProsent: number; vedlikeholdProsent: number;
+  // Leieinntekt per måned mens oppussingen pågår. Trekkes fra bærekostnaden.
+  leieUnderOppussingMnd?: number;
+  // Måneder boligen står ferdig før pengene kommer inn (salgstiden). Koster renter og drift.
+  ventetidMnd?: number;
 };
 
 export type Kalkyle = {
@@ -30,7 +34,10 @@ export function beregnKalkyle(input: KalkyleInput): Kalkyle {
 
   // Første termin brukes som månedlig rente og avdrag.
   const termin = beregnLaan({ ...input.laan, startDato: "2000-01-01", termingebyr: 0 }, "2000-01-01");
-  const baerekostnad = (termin.renter + input.lopendePerAar / 12) * input.byggetidMnd;
+  // Netto: renter og drift fram til boligen gir inntekt, minus leie under oppussingen.
+  const baerekostnad =
+    (termin.renter + input.lopendePerAar / 12) * (input.byggetidMnd + (input.ventetidMnd ?? 0)) -
+    (input.leieUnderOppussingMnd ?? 0) * input.byggetidMnd;
 
   const totalinvestering = input.kjopesum + input.omkostninger + input.fellesgjeld + oppussing + baerekostnad;
   const egenkapital = Math.max(0, totalinvestering - input.laan.belop - input.fellesgjeld);

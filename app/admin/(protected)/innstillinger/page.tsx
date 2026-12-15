@@ -51,7 +51,7 @@ export default async function InnstillingerPage() {
       <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 mt-6">
         <h2 className="font-semibold text-[var(--foreground)] mb-5">Oppussingspakker</h2>
         <p className="text-sm text-[var(--muted)] mb-5">
-          Prisene er grove anslag. Rett dem etter hvert som dere får faktiske tall.
+          Prisene og tidene er grove anslag. Rett dem etter hvert som dere får faktiske tall. Tiden foreslås når pakken krysses av på en kandidat.
         </p>
         <PakkePanel pakker={pakker} />
       </div>
