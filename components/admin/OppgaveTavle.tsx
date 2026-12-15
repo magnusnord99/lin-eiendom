@@ -6,6 +6,10 @@ import {
   OPPGAVE_STATUSER,
   OPPGAVE_STATUS_LABELS,
   tellFremdrift,
+  erPaPause,
+  venterPa,
+  starterForTidlig,
+  maGjoresForst,
   type OppgaveInput,
   type OppgaveKort,
   type OppgaveStatus,
@@ -15,6 +19,7 @@ import {
   opprettOppgaveAction,
   oppdaterOppgaveAction,
   settOppgaveStatusAction,
+  settOppgavePauseAction,
   slettOppgaveAction,
 } from "@/app/admin/(protected)/oppgaver/actions";
 import KalenderGrid, { type KalenderLenke } from "@/app/admin/(protected)/kalender/KalenderGrid";
@@ -55,6 +60,9 @@ type Skjema = {
   start: string;
   frist: string;
   status: OppgaveStatus;
+  pauset: boolean;
+  pauseTil: string;
+  avhengerAvIder: number[];
 };
 
 const ALLE = "alle";
@@ -101,6 +109,9 @@ function tilInput(skjema: Skjema): OppgaveInput | string {
     start: skjema.start || null,
     frist: skjema.frist || null,
     status: skjema.status,
+    pauset: skjema.pauset,
+    pauseTil: skjema.pauset ? skjema.pauseTil || null : null,
+    avhengerAvIder: skjema.avhengerAvIder,
   };
 }
 
@@ -284,6 +295,20 @@ export default function OppgaveTavle({
     });
   }
 
+  // Hurtigknappen på kortet: pause uten dato, eller ta oppgaven av pause. Dato settes i skjemaet.
+  function byttPause(oppgave: OppgaveKort) {
+    setListeFeil("");
+    startOvergang(async () => {
+      try {
+        const resultat = await settOppgavePauseAction(oppgave.eiendomId, oppgave.id, { pauset: !erPaPause(oppgave, iDag), pauseTil: null });
+        if (resultat.ok) router.refresh();
+        else setListeFeil(resultat.feilmelding);
+      } catch {
+        setListeFeil(UVENTET);
+      }
+    });
+  }
+
   function tomtSkjema(forrige?: Skjema): Skjema {
     const eiendomId = forrige?.eiendomId ?? (valgtEiendom ? String(valgtEiendom.id) : eiendommer.length === 1 ? String(eiendommer[0].id) : "");
     return {
@@ -298,6 +323,9 @@ export default function OppgaveTavle({
       start: "",
       frist: "",
       status: "apen",
+      pauset: false,
+      pauseTil: "",
+      avhengerAvIder: [],
     };
   }
 
@@ -320,6 +348,9 @@ export default function OppgaveTavle({
       start: oppgave.start ?? "",
       frist: oppgave.frist ?? "",
       status: oppgave.status,
+      pauset: oppgave.pauset,
+      pauseTil: oppgave.pauseTil ?? "",
+      avhengerAvIder: oppgave.avhengerAv.map((a) => a.id),
     });
     setFeil("");
   }
@@ -393,7 +424,35 @@ export default function OppgaveTavle({
         {oppgave.ansvarlige.length > 0 && <span>{oppgave.ansvarlige.map((a) => a.navn).join(", ")}</span>}
         {oppgave.estimerteTimer != null && <span>{timerFormat.format(oppgave.estimerteTimer)} t</span>}
         {oppgave.estimertKostnad != null && <span>{formatHeleKr(oppgave.estimertKostnad)}</span>}
+        {erPaPause(oppgave, iDag) && (
+          <span className="font-semibold text-amber-700 dark:text-amber-300">
+            {oppgave.pauseTil ? `På pause til ${formaterDato(oppgave.pauseTil)}` : "På pause"}
+          </span>
+        )}
+        {oppgave.status !== "ferdig" && venterPa(oppgave).length > 0 && (
+          <span className="font-medium text-[var(--foreground)]">Venter på: {venterPa(oppgave).map((a) => a.tittel).join(", ")}</span>
+        )}
+        {starterForTidlig(oppgave).map((a) => (
+          <span key={a.id} className="text-red-600 dark:text-red-400 font-semibold">
+            Starter før «{a.tittel}» er ferdig ({formaterDato(a.frist as string)})
+          </span>
+        ))}
       </p>
+    );
+  }
+
+  function Pauseknapp({ oppgave }: { oppgave: OppgaveKort }) {
+    if (oppgave.status === "ferdig") return null;
+    const paPause = erPaPause(oppgave, iDag);
+    return (
+      <button
+        type="button"
+        onClick={() => byttPause(oppgave)}
+        aria-label={paPause ? `Gjenoppta «${oppgave.tittel}»` : `Sett «${oppgave.tittel}» på pause`}
+        className="px-2 py-1 border border-[var(--border)] rounded-md text-xs bg-[var(--card)] hover:bg-[var(--surface)]"
+      >
+        {paPause ? "Gjenoppta" : "Pause"}
+      </button>
     );
   }
 
@@ -471,7 +530,7 @@ export default function OppgaveTavle({
                     }}
                     className={`rounded-lg border border-l-4 p-3 shadow-sm cursor-grab active:cursor-grabbing space-y-2 ${KORT_FARGE[status]} ${
                       drattId === oppgave.id ? "opacity-40" : ""
-                    } ${erForfalt(oppgave) ? "!border-l-red-500" : ""}`}
+                    } ${erForfalt(oppgave) ? "!border-l-red-500" : ""} ${erPaPause(oppgave, iDag) ? "opacity-70" : ""}`}
                   >
                     <button
                       type="button"
@@ -483,7 +542,10 @@ export default function OppgaveTavle({
                       {oppgave.tittel}
                     </button>
                     <Merkelapper oppgave={oppgave} />
-                    <Statusvelger oppgave={oppgave} />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Statusvelger oppgave={oppgave} />
+                      <Pauseknapp oppgave={oppgave} />
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -543,7 +605,8 @@ export default function OppgaveTavle({
                           {oppgave.beskrivelse && <p className="text-sm text-[var(--muted)] whitespace-pre-line">{oppgave.beskrivelse}</p>}
                           <Merkelapper oppgave={oppgave} visProsjekt={!valgtEiendom} />
                         </div>
-                        <div className="shrink-0">
+                        <div className="shrink-0 flex flex-wrap items-center justify-end gap-2">
+                          <Pauseknapp oppgave={oppgave} />
                           <Statusvelger oppgave={oppgave} />
                         </div>
                       </li>
@@ -715,7 +778,7 @@ export default function OppgaveTavle({
                     id="oppgave-hus"
                     required
                     value={skjema.eiendomId}
-                    onChange={(e) => setSkjema({ ...skjema, eiendomId: e.target.value, delprosjektId: "" })}
+                    onChange={(e) => setSkjema({ ...skjema, eiendomId: e.target.value, delprosjektId: "", avhengerAvIder: [] })}
                     className={inputKlasse}
                   >
                     <option value="">Velg hus</option>
@@ -757,6 +820,85 @@ export default function OppgaveTavle({
                   ))}
                 </select>
               </div>
+              <div className="sm:col-span-2 flex flex-wrap items-end gap-x-4 gap-y-2">
+                <label className="flex items-center gap-2 text-sm text-[var(--foreground)] py-2">
+                  <input
+                    type="checkbox"
+                    className="w-4 h-4"
+                    checked={skjema.pauset}
+                    onChange={(e) => setSkjema({ ...skjema, pauset: e.target.checked })}
+                  />
+                  På pause
+                </label>
+                {skjema.pauset && (
+                  <div>
+                    <label className={labelKlasse} htmlFor="oppgave-pause-til">Tas opp igjen (valgfritt)</label>
+                    <input
+                      id="oppgave-pause-til"
+                      type="date"
+                      value={skjema.pauseTil}
+                      onChange={(e) => setSkjema({ ...skjema, pauseTil: e.target.value })}
+                      className={inputKlasse}
+                    />
+                  </div>
+                )}
+              </div>
+              {(() => {
+                // Andre uferdige oppgaver på samme hus, pluss det som alt er valgt.
+                const kandidater = synkrone.filter(
+                  (o) =>
+                    String(o.eiendomId) === skjema.eiendomId &&
+                    o.id !== redigerId &&
+                    (o.status !== "ferdig" || skjema.avhengerAvIder.includes(o.id))
+                );
+                if (kandidater.length === 0) return null;
+                const rekkefolge = redigerId != null ? maGjoresForst(synkrone, redigerId) : [];
+                return (
+                  <fieldset className="sm:col-span-2">
+                    <legend className={labelKlasse}>Må gjøres først (oppgaver denne venter på)</legend>
+                    <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto">
+                      {kandidater.map((kandidat) => {
+                        const valgt = skjema.avhengerAvIder.includes(kandidat.id);
+                        return (
+                          <label
+                            key={kandidat.id}
+                            className={`px-3 py-1.5 rounded-full border text-sm cursor-pointer select-none ${
+                              valgt ? "bg-[var(--primary)] border-[var(--primary-text)] text-white" : "border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface)]"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              className="sr-only"
+                              checked={valgt}
+                              onChange={() =>
+                                setSkjema({
+                                  ...skjema,
+                                  avhengerAvIder: valgt ? skjema.avhengerAvIder.filter((id) => id !== kandidat.id) : [...skjema.avhengerAvIder, kandidat.id],
+                                })
+                              }
+                            />
+                            {kandidat.tittel}
+                          </label>
+                        );
+                      })}
+                    </div>
+                    {rekkefolge.length > 0 && (
+                      <div className="mt-3 text-sm text-[var(--foreground)]">
+                        <p className="font-medium">Dette må være ferdig før oppgaven kan starte, i denne rekkefølgen:</p>
+                        <ol className="list-decimal pl-5 text-[var(--muted)]">
+                          {rekkefolge.map((o) => (
+                            <li key={o.id}>
+                              {o.tittel}
+                              {o.frist ? ` (ferdig innen ${formaterDato(o.frist)})` : ""}
+                              {erPaPause(o, iDag) ? " · på pause" : ""}
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    )}
+                  </fieldset>
+                );
+              })()}
               <fieldset className="sm:col-span-2">
                 <legend className={labelKlasse}>Ansvarlig (én eller flere)</legend>
                 <div className="flex flex-wrap gap-2">

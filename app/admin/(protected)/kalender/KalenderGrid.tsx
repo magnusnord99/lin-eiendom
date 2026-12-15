@@ -387,6 +387,8 @@ export default function KalenderGrid({
       frist: o.frist,
       estimerteTimer: o.estimerteTimer,
       ansvarligIder: o.ansvarlige.map((a) => a.id),
+      pauset: o.pauset,
+      pauseTil: o.pauseTil,
     }));
     // Én rad per person og dag. En stripe som er dratt over en annen vinner dagen.
     const perDag = new Map<string, PlanTilg>();
@@ -538,6 +540,9 @@ export default function KalenderGrid({
         </span>
         <span className="flex items-center gap-1">
           <span className="inline-block w-3 h-2.5 rounded-sm bg-blue-300" /> Oppgave pågår
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="inline-block w-3 h-2.5 rounded-sm bg-slate-300 dark:bg-slate-500 opacity-60" style={{ backgroundImage: SKRAVERT }} /> På pause
         </span>
         <span className="flex items-center gap-1">
           <span className="inline-block w-3 h-2.5 rounded-sm bg-red-300" /> Over ferdigdato

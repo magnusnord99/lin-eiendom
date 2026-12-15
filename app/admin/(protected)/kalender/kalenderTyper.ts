@@ -31,6 +31,14 @@ export interface KalenderOppgave {
   forfalt: boolean;
   ansvarlige: Array<{ id: number; navn: string }>;
   estimerteTimer: number | null;
+  // På pause akkurat nå (regnet ut fra `pauset`, `pauseTil` og dagens dato).
+  paPause?: boolean;
+  pauset?: boolean;
+  pauseTil?: string | null;
+  // Titlene på uferdige oppgaver denne venter på, og de av dem som er planlagt
+  // ferdige etter at denne skal starte.
+  venterPa?: string[];
+  starterForTidlig?: string[];
 }
 
 // Hvilken stripe som dras eller er valgt.

@@ -10,8 +10,7 @@ import {
   TILG_FARGE,
   type ArbeidshendelseRad,
   type KalenderOppgave,
-  type StripeRef,
-} from "./kalenderTyper";
+  type StripeRef, formaterDatoNorsk } from "./kalenderTyper";
 
 export interface UkeRadProps {
   uke: string[];
@@ -193,11 +192,19 @@ export default function UkeRad({
         const o = seg.stripe.data;
         const klikkbar = onVelgOppgave != null;
         const ref: StripeRef = { type: "oppgave", id: o.id };
+        const venter = o.venterPa ?? [];
+        const merknader = [
+          o.paPause ? (o.pauseTil ? `På pause til ${formaterDatoNorsk(o.pauseTil)}` : "På pause") : null,
+          venter.length > 0 ? `Venter på: ${venter.join(", ")}` : null,
+          ...(o.starterForTidlig ?? []).map((tittel) => `Starter før «${tittel}» er ferdig`),
+        ].filter((m): m is string => m != null);
         return (
           <div
             key={seg.stripe.nokkel}
             data-stripe={seg.stripe.nokkel}
-            title={`${o.tittel} – ${o.eiendomTittel}`}
+            data-pause={o.paPause ? "" : undefined}
+            data-venter={venter.length > 0 ? "" : undefined}
+            title={`${o.tittel} – ${o.eiendomTittel}${merknader.length > 0 ? `. ${merknader.join(". ")}.` : ""}`}
             role={klikkbar ? "button" : undefined}
             tabIndex={klikkbar ? 0 : undefined}
             data-flytt={onStartDra ? "oppgave" : undefined}
@@ -227,12 +234,19 @@ export default function UkeRad({
                   }
                 : undefined
             }
-            style={{ gridColumn: `${seg.kolStart} / ${seg.kolSlutt + 1}`, gridRow: oppgaveRad + seg.linje }}
+            style={{
+              gridColumn: `${seg.kolStart} / ${seg.kolSlutt + 1}`,
+              gridRow: oppgaveRad + seg.linje,
+              ...(o.paPause ? { backgroundImage: SKRAVERT, opacity: 0.6 } : {}),
+            }}
             className={`relative z-10 flex items-center gap-1 min-w-0 px-2.5 py-0.5 text-[10px] leading-tight ${oppgaveFarge(o)} ${kantKlasser(seg)} ${
               onStartDra ? "cursor-grab pointer-events-auto select-none" : klikkbar ? "cursor-pointer pointer-events-auto" : "pointer-events-none"
             } ${aktivNokkel === seg.stripe.nokkel || valgtOppgaveId === o.id ? "ring-2 ring-[var(--primary)]" : ""}`}
           >
-            <span className="truncate">{o.tittel}</span>
+            <span className="truncate">
+              {o.paPause ? "⏸ " : venter.length > 0 ? "⏳ " : ""}
+              {o.tittel}
+            </span>
             {/* Haken står på ferdigdagen, altså i enden av stripen. */}
             {seg.slutterHer && o.frist && <span className="ml-auto shrink-0">✓</span>}
             {onStartDra && seg.starterHer && <Handtak kant="start" onPointerDown={(e) => onStartDra(ref, "start", e)} />}

@@ -8,6 +8,7 @@ vi.mock("@/app/admin/(protected)/oppgaver/actions", () => ({
   opprettOppgaveAction: vi.fn(),
   oppdaterOppgaveAction: vi.fn(),
   settOppgaveStatusAction: vi.fn(),
+  settOppgavePauseAction: vi.fn(),
   slettOppgaveAction: vi.fn(),
 }));
 
@@ -28,7 +29,7 @@ import { manedsRutenett } from "@/app/admin/(protected)/kalender/kalenderOppgave
 function oppgave(id: number, felter: Partial<OppgaveKort>): OppgaveKort {
   return {
     id, eiendomId: 1, eiendomTittel: "Spjelkavika", tittel: `Oppgave ${id}`, beskrivelse: null, delprosjektId: null,
-    delprosjektNavn: null, ansvarlige: [], estimerteTimer: null, estimertKostnad: null, start: null, frist: null, status: "apen", ...felter,
+    delprosjektNavn: null, ansvarlige: [], estimerteTimer: null, estimertKostnad: null, start: null, frist: null, status: "apen", pauset: false, pauseTil: null, avhengerAv: [], ...felter,
   };
 }
 
@@ -113,6 +114,34 @@ describe("OppgaveTavle", () => {
       const html = tegn({ kalender, oppgaver: iDesember, start: { visning: "kalender", hus: "2" } });
       expect(html).toContain('href="/admin/oppgaver?hus=2&amp;visning=kalender&amp;dato=2027-01-01"');
       expect(html).not.toContain('href="/admin/kalender');
+    });
+  });
+
+  describe("pause og avhengigheter", () => {
+    const lekte = oppgave(10, { tittel: "Lekte", frist: "2026-12-18" });
+    const gipse = oppgave(11, { tittel: "Gipse", start: "2026-12-17", avhengerAv: [{ id: 10, tittel: "Lekte", status: "apen", frist: "2026-12-18" }] });
+    const liste = oppgave(12, { tittel: "Liste", status: "pagar", pauset: true, pauseTil: "2026-12-19" });
+
+    it("viser at en oppgave er på pause og til når, med knapp for å ta den opp igjen", () => {
+      const html = tegn({ oppgaver: [lekte, liste] });
+      expect(html).toContain("På pause til 19.12.2026");
+      expect(html).toContain('aria-label="Gjenoppta «Liste»"');
+      expect(html).toContain('aria-label="Sett «Lekte» på pause"');
+      expect(tegn({ oppgaver: [{ ...liste, pauseTil: null }] })).toContain(">På pause<");
+    });
+
+    it("regner pausen som over når dagen er kommet", () => {
+      const html = tegn({ oppgaver: [liste], iDag: "2026-12-19" });
+      expect(html).not.toContain("På pause til");
+      expect(html).toContain('aria-label="Sett «Liste» på pause"');
+    });
+
+    it("viser hva en oppgave venter på, og varsler når den starter for tidlig", () => {
+      const html = tegn({ oppgaver: [lekte, gipse] });
+      expect(html).toContain("Venter på: Lekte");
+      expect(html).toContain("Starter før «Lekte» er ferdig (18.12.2026)");
+      const ferdig = tegn({ oppgaver: [{ ...lekte, status: "ferdig" }, { ...gipse, avhengerAv: [{ id: 10, tittel: "Lekte", status: "ferdig", frist: "2026-12-18" }] }] });
+      expect(ferdig).not.toContain("Venter på");
     });
   });
 });

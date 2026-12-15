@@ -1,4 +1,4 @@
-import { oppgavePeriode, type OppgaveKort } from "@/lib/oppgave";
+import { erPaPause, oppgavePeriode, starterForTidlig, venterPa, type OppgaveKort } from "@/lib/oppgave";
 import type { PlanOppgave } from "@/lib/kalenderplan";
 import type { KalenderOppgave } from "./kalenderTyper";
 
@@ -37,6 +37,8 @@ export function tilKalenderOppgaver(
         frist: k.frist,
         estimerteTimer: k.estimerteTimer,
         ansvarligIder: k.ansvarlige.map((a) => a.id),
+        pauset: k.pauset,
+        pauseTil: k.pauseTil,
       });
       continue;
     }
@@ -54,6 +56,11 @@ export function tilKalenderOppgaver(
       forfalt: k.frist != null && k.frist < iDag,
       ansvarlige: k.ansvarlige,
       estimerteTimer: k.estimerteTimer,
+      paPause: erPaPause(k, iDag),
+      pauset: k.pauset,
+      pauseTil: k.pauseTil,
+      venterPa: venterPa(k).map((a) => a.tittel),
+      starterForTidlig: starterForTidlig(k).map((a) => a.tittel),
     });
   }
   return { oppgaver, andre };

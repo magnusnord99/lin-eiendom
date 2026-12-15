@@ -14,12 +14,14 @@ const REGNEREGLER = [
   "Dager uten markering har ukjent kapasitet og gir ingen dom.",
   "Kapasitet og differanse regnes bare fra i dag, og bare på dager med markering.",
   "Oppgaver uten både start og ferdigdato fordeles ikke.",
+  "Oppgaver på pause fordeles fra dagen pausen er over. Uten dato for det fordeles de ikke.",
 ];
 
 const IKKE_FORDELT_TEKST: Record<Exclude<Fordeling["type"], "fordelt">, string> = {
   uten_estimat: "Mangler estimat.",
   uten_periode: "Mangler start eller ferdigdato.",
   forfalt: "Over ferdigdato.",
+  pauset: "På pause.",
 };
 
 const antallOppgaver = (antall: number) => (antall === 1 ? "1 oppgave" : `${antall} oppgaver`);
@@ -61,6 +63,7 @@ export default function PlanPanel({
       ? `${antallOppgaver(utenfor.utenPeriode.antall)} uten både start og ferdig (${formaterTimer(utenfor.utenPeriode.timer)})`
       : null,
     utenfor.forfalt.antall > 0 ? `${antallOppgaver(utenfor.forfalt.antall)} over ferdigdato (${formaterTimer(utenfor.forfalt.timer)})` : null,
+    utenfor.pauset.antall > 0 ? `${antallOppgaver(utenfor.pauset.antall)} på pause (${formaterTimer(utenfor.pauset.timer)})` : null,
   ].filter((linje): linje is string => linje != null);
 
   const celle = "px-3 py-2 text-right whitespace-nowrap";
