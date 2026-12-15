@@ -3,7 +3,10 @@ import { redirect } from "next/navigation";
 import { Paperclip } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { epostDomener } from "@/lib/innboks/adresse";
-import { erMappe, hentPostkasser, hentTrader, MAPPENAVN, TRADER_PER_SIDE } from "@/lib/innboks/postkasse";
+import {
+  erMappe, foreslaaAdresse, harEgenPostkasse, hentPostkasser, hentTrader, sikreFelleskasse, MAPPENAVN, TRADER_PER_SIDE,
+} from "@/lib/innboks/postkasse";
+import EgenPostkasse from "./EgenPostkasse";
 import Sidemeny from "./Sidemeny";
 import { innloggetBrukerId, kortTid } from "./felles";
 
@@ -18,25 +21,15 @@ export default async function EpostPage({
   if (brukerId == null) redirect("/admin/innlogging");
 
   const sok = await searchParams;
+  await sikreFelleskasse(prisma);
   const postkasser = await hentPostkasser(prisma, brukerId);
   const domene = epostDomener()[0];
 
-  if (postkasser.length === 0) {
-    return (
-      <div>
-        <h1 className="text-2xl font-bold text-[var(--foreground)] mb-8">E-post</h1>
-        <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] px-6 py-16 text-center">
-          <p className="text-[var(--foreground)] font-semibold mb-2">Ingen postkasser ennå</p>
-          <p className="text-sm text-[var(--muted)] mb-5">Opprett en postkasse for hver adresse som skal ta imot e-post.</p>
-          <Link
-            href="/admin/epost/postkasser"
-            className="inline-block px-4 py-2 bg-[var(--primary)] text-white rounded-md text-sm font-semibold hover:bg-[var(--primary-light)] transition-colors"
-          >
-            Opprett postkasser
-          </Link>
-        </div>
-      </div>
-    );
+  // Første gang en bruker åpner e-posten, velger de adressen til sin egen postkasse.
+  let forslag: string | null = null;
+  if (!(await harEgenPostkasse(prisma, brukerId))) {
+    const bruker = await prisma.adminUser.findUnique({ where: { id: brukerId }, select: { navn: true } });
+    forslag = foreslaaAdresse(bruker?.navn ?? "");
   }
 
   const valgt = postkasser.find((p) => String(p.id) === sok.postkasse) ?? postkasser[0];
@@ -50,6 +43,7 @@ export default async function EpostPage({
   return (
     <div>
       <h1 className="text-2xl font-bold text-[var(--foreground)] mb-8">E-post</h1>
+      {forslag != null && <EgenPostkasse forslag={forslag} domene={domene} />}
       <div className="grid grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)] gap-6 items-start">
         <Sidemeny postkasser={postkasser} domene={domene} valgtPostkasse={valgt.id} valgtMappe={mappe} />
 

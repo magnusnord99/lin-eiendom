@@ -4,8 +4,8 @@ import { lokalDel, tolkAdresse } from "./adresse";
 import { finnHeader, htmlTilTekst, lagUtdrag, normaliserMessageId, tolkReferanser } from "./tekst";
 import { mottaEpost, type InnkommendeEpost } from "./mottak";
 import {
-  flyttTrad, hentPostkasser, hentTrad, hentTrader, hentVedlegg, hentVedleggPaaNytt, opprettPostkasse, settUlest, tellUlest,
-  POSTKASSE_BRUKER_HAR, POSTKASSE_OPPTATT, POSTKASSE_UGYLDIG_ADRESSE, TRAD_FEIL,
+  flyttTrad, foreslaaAdresse, harEgenPostkasse, opprettEgenPostkasse, sikreFelleskasse, hentPostkasser, hentTrad, hentTrader, hentVedlegg, hentVedleggPaaNytt, opprettPostkasse, settUlest, tellUlest,
+  POSTKASSE_BRUKER_HAR, POSTKASSE_OPPTATT, POSTKASSE_RESERVERT, POSTKASSE_UGYLDIG_ADRESSE, TRAD_FEIL,
 } from "./postkasse";
 import { byggEpostDokument, harEksterneBilder } from "./visning";
 
@@ -194,6 +194,55 @@ describe("tilgang", () => {
     await expect(opprettPostkasse(prisma, { adresse: "magnus2", navn: "X", brukerId: magnus.id })).rejects.toThrow(POSTKASSE_BRUKER_HAR);
     await opprettPostkasse(prisma, { adresse: " Post ", navn: "Felles", brukerId: null });
     expect(await prisma.postkasse.count()).toBe(3);
+  });
+});
+
+describe("egen postkasse", () => {
+  it("foreslår adresse ut fra fornavnet", () => {
+    expect(foreslaaAdresse("Øystein Hansen")).toBe("oystein");
+    expect(foreslaaAdresse(" Kåre-Åge ")).toBe("kareage");
+    expect(foreslaaAdresse("Renée")).toBe("renee");
+    expect(foreslaaAdresse("")).toBe("");
+  });
+
+  it("lar brukeren opprette sin egen postkasse, én gang, og ikke på reserverte adresser", async () => {
+    const { prisma } = await oppsett();
+    const oskar = await prisma.adminUser.create({ data: { brukernavn: "oskar", passord: "x", navn: "Oskar" } });
+    await sikreFelleskasse(prisma);
+    await sikreFelleskasse(prisma);
+    expect(await prisma.postkasse.count({ where: { adresse: "post" } })).toBe(1);
+
+    expect(await harEgenPostkasse(prisma, oskar.id)).toBe(false);
+    await expect(opprettEgenPostkasse(prisma, oskar.id, "post")).rejects.toThrow(POSTKASSE_RESERVERT);
+    await expect(opprettEgenPostkasse(prisma, oskar.id, "Postmaster")).rejects.toThrow(POSTKASSE_RESERVERT);
+    await expect(opprettEgenPostkasse(prisma, oskar.id, "magnus")).rejects.toThrow(POSTKASSE_OPPTATT);
+
+    await opprettEgenPostkasse(prisma, oskar.id, " Oskar ");
+    expect(await harEgenPostkasse(prisma, oskar.id)).toBe(true);
+    expect((await hentPostkasser(prisma, oskar.id)).map((p) => [p.adresse, p.navn, p.personlig])).toEqual([
+      ["oskar", "Oskar", true],
+      ["post", "Felles", false],
+    ]);
+    await expect(opprettEgenPostkasse(prisma, oskar.id, "oskar2")).rejects.toThrow(POSTKASSE_BRUKER_HAR);
+  });
+
+  it("henter e-post som kom til adressen før postkassen fantes, ut av felleskassen", async () => {
+    const { prisma, magnus } = await oppsett();
+    const oskar = await prisma.adminUser.create({ data: { brukernavn: "oskar", passord: "x", navn: "Oskar" } });
+    await mottaEpost(prisma, epost({ resendId: "re_a", messageId: "<a@x>", til: ["Oskar <oskar@yappucci.no>"] }), ingenVedlegg);
+    await mottaEpost(prisma, epost({ resendId: "re_b", messageId: "<b@x>", inReplyTo: "<a@x>", til: ["oskar@yappucci.no"] }), ingenVedlegg);
+    await mottaEpost(prisma, epost({ resendId: "re_c", messageId: "<c@x>", til: ["oskarsen@yappucci.no"] }), ingenVedlegg);
+    await mottaEpost(prisma, epost({ resendId: "re_d", messageId: "<d@x>", til: ["faktura@yappucci.no"], kopi: ["oskar@gmail.com"] }), ingenVedlegg);
+    expect(await tellUlest(prisma, magnus.id)).toBe(3);
+
+    await opprettEgenPostkasse(prisma, oskar.id, "oskar");
+
+    const kasse = await prisma.postkasse.findUniqueOrThrow({ where: { adresse: "oskar" }, include: { trader: true, eposter: true } });
+    expect(kasse.trader).toHaveLength(1);
+    expect(kasse.eposter.map((e) => e.resendId).sort()).toEqual(["re_a", "re_b"]);
+    // De andre ser ikke lenger Oskars e-post i felleskassen.
+    expect(await tellUlest(prisma, magnus.id)).toBe(2);
+    expect(await tellUlest(prisma, oskar.id)).toBe(3);
   });
 });
 

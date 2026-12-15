@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@/app/generated/prisma/client";
-import { POSTKASSE_ADRESSE_MONSTER } from "./adresse";
-import type { LagreVedlegg } from "./mottak";
+import { lokalDel, POSTKASSE_ADRESSE_MONSTER } from "./adresse";
+import { FELLES_ADRESSE, type LagreVedlegg } from "./mottak";
 
 export const MAPPER = ["innboks", "arkiv", "spam", "papirkurv"] as const;
 export type Mappe = (typeof MAPPER)[number];
@@ -11,6 +11,7 @@ export const POSTKASSE_FEIL = "Fant ikke postkassen.";
 export const POSTKASSE_UGYLDIG_ADRESSE = "Adressen kan bare ha små bokstaver, tall, punktum, bindestrek og understrek.";
 export const POSTKASSE_OPPTATT = "Adressen er allerede i bruk.";
 export const POSTKASSE_BRUKER_HAR = "Brukeren har allerede en postkasse.";
+export const POSTKASSE_RESERVERT = "Den adressen er reservert. Velg en annen.";
 export const TRAD_FEIL = "Fant ikke samtalen.";
 
 export function erMappe(verdi: unknown): verdi is Mappe {
@@ -142,4 +143,82 @@ export async function opprettPostkasse(
   }
 
   await prisma.postkasse.create({ data: { adresse, navn, brukerId: input.brukerId } });
+}
+
+// Adresser som ikke kan tas som personlig postkasse: felleskassen og adresser
+// som andre e-posttjenere forventer at går til den som drifter domenet.
+const RESERVERTE = new Set([FELLES_ADRESSE, "noreply", "no-reply", "postmaster", "abuse", "admin", "hostmaster", "webmaster", "mailer-daemon"]);
+
+// Forslag til adresse ut fra fornavnet: «Kari Nordmann» gir «kari».
+export function foreslaaAdresse(navn: string): string {
+  const fornavn = navn.trim().split(/\s+/)[0] ?? "";
+  return fornavn
+    .toLowerCase()
+    .replace(/æ/g, "ae")
+    .replace(/ø/g, "o")
+    .replace(/å/g, "a")
+    .normalize("NFD")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+// Felleskassen skal alltid finnes, så e-post uten egen postkasse har et sted å gå.
+export async function sikreFelleskasse(prisma: PrismaClient): Promise<void> {
+  await prisma.postkasse.upsert({
+    where: { adresse: FELLES_ADRESSE },
+    update: {},
+    create: { adresse: FELLES_ADRESSE, navn: "Felles" },
+  });
+}
+
+export async function harEgenPostkasse(prisma: PrismaClient, brukerId: number): Promise<boolean> {
+  return (await prisma.postkasse.findUnique({ where: { brukerId }, select: { id: true } })) != null;
+}
+
+// Brukeren oppretter sin egen personlige postkasse med adressen de har valgt.
+export async function opprettEgenPostkasse(prisma: PrismaClient, brukerId: number, adresse: string): Promise<void> {
+  const ren = adresse.trim().toLowerCase();
+  if (RESERVERTE.has(ren)) throw new Error(POSTKASSE_RESERVERT);
+
+  const bruker = await prisma.adminUser.findUnique({ where: { id: brukerId }, select: { navn: true } });
+  if (!bruker) throw new Error(POSTKASSE_FEIL);
+
+  await opprettPostkasse(prisma, { adresse: ren, navn: bruker.navn, brukerId });
+  await flyttFraFelleskassen(prisma, ren);
+}
+
+function lesAdresser(json: string): string[] {
+  try {
+    const verdi: unknown = JSON.parse(json);
+    return Array.isArray(verdi) ? verdi.filter((v): v is string => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+// E-post som kom til adressen før postkassen fantes, havnet i felleskassen.
+// Samtalene den e-posten ligger i, flyttes til den nye postkassen.
+async function flyttFraFelleskassen(prisma: PrismaClient, adresse: string): Promise<void> {
+  const [felles, ny] = await Promise.all([
+    prisma.postkasse.findUnique({ where: { adresse: FELLES_ADRESSE } }),
+    prisma.postkasse.findUnique({ where: { adresse } }),
+  ]);
+  if (!felles || !ny || felles.id === ny.id) return;
+
+  const kandidater = await prisma.epost.findMany({
+    where: { postkasseId: felles.id, OR: [{ til: { contains: `${adresse}` } }, { kopi: { contains: `${adresse}` } }] },
+    select: { tradId: true, til: true, kopi: true },
+  });
+  const tradIder = [
+    ...new Set(
+      kandidater
+        .filter((e) => [...lesAdresser(e.til), ...lesAdresser(e.kopi)].some((a) => lokalDel(a) === adresse))
+        .map((e) => e.tradId)
+    ),
+  ];
+  if (tradIder.length === 0) return;
+
+  await prisma.$transaction([
+    prisma.epost.updateMany({ where: { tradId: { in: tradIder } }, data: { postkasseId: ny.id } }),
+    prisma.epostTrad.updateMany({ where: { id: { in: tradIder } }, data: { postkasseId: ny.id } }),
+  ]);
 }
