@@ -16,6 +16,9 @@ import {
   summerGjenstaaendePer,
   OPPGAVE_FEIL,
   settOppgavePause,
+  settOppgaveFremdrift,
+  gjenstaendeTimer,
+  FREMDRIFT_FEIL,
   erPaPause,
   venterPa,
   maGjoresForst,
@@ -388,5 +391,67 @@ describe("pause med start", () => {
     [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
     expect(tilOppgaveKort(o)).toMatchObject({ pauset: false, pauseFra: null, pauseTil: null });
     await expect(settOppgavePause(prisma, id, { pauset: true, pauseFra: "2026-12-20", pauseTil: "2026-12-18" })).rejects.toThrow("Pausen må slutte etter at den starter.");
+  });
+});
+
+describe("prosent ferdig", () => {
+  it("regner timer igjen av estimatet", () => {
+    expect(gjenstaendeTimer({ estimerteTimer: 10, prosentFerdig: 40 })).toBe(6);
+    expect(gjenstaendeTimer({ estimerteTimer: 10, prosentFerdig: 0 })).toBe(10);
+    expect(gjenstaendeTimer({ estimerteTimer: 10 })).toBe(10);
+    expect(gjenstaendeTimer({ estimerteTimer: 3, prosentFerdig: 100 })).toBe(0);
+    expect(gjenstaendeTimer({ estimerteTimer: null, prosentFerdig: 40 })).toBeNull();
+  });
+
+  it("avviser prosent utenfor 0 til 100 og desimaler", () => {
+    expect(validerOppgave({ ...grunn, prosentFerdig: 100 })).toBeNull();
+    for (const prosentFerdig of [-1, 101, 2.5]) expect(validerOppgave({ ...grunn, prosentFerdig })).toBe(FREMDRIFT_FEIL);
+  });
+
+  it("starter på 0, settes uten å røre resten, og flytter en ikke startet oppgave til pågår", async () => {
+    const { prisma, eiendom, magnus } = await oppsett();
+    const { id } = await opprettOppgave(prisma, eiendom.id, { ...grunn, estimerteTimer: 10, ansvarligIder: [magnus.id] });
+    let [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
+    expect(o).toMatchObject({ prosentFerdig: 0, status: "apen" });
+
+    await settOppgaveFremdrift(prisma, id, 40);
+    [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
+    expect(o).toMatchObject({ prosentFerdig: 40, status: "pagar", estimerteTimer: 10 });
+    expect(o.ansvarlige.map((a) => a.navn)).toEqual(["Magnus"]);
+    expect(tilOppgaveKort(o).prosentFerdig).toBe(40);
+
+    await settOppgaveFremdrift(prisma, id, 0);
+    [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
+    expect(o).toMatchObject({ prosentFerdig: 0, status: "pagar" });
+
+    await expect(settOppgaveFremdrift(prisma, id, 101)).rejects.toThrow(FREMDRIFT_FEIL);
+    await expect(settOppgaveFremdrift(prisma, 9999, 50)).rejects.toThrow(OPPGAVE_FEIL);
+  });
+
+  it("lar en ferdig oppgave stå som ferdig", async () => {
+    const { prisma, eiendom } = await oppsett();
+    const { id } = await opprettOppgave(prisma, eiendom.id, { ...grunn, status: "ferdig" });
+    await settOppgaveFremdrift(prisma, id, 50);
+    const [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
+    expect(o).toMatchObject({ prosentFerdig: 50, status: "ferdig" });
+  });
+
+  it("lagres fra skjemaet, og står urørt når en endring ikke nevner den", async () => {
+    const { prisma, eiendom } = await oppsett();
+    const { id } = await opprettOppgave(prisma, eiendom.id, { ...grunn, prosentFerdig: 25 });
+    await oppdaterOppgave(prisma, id, { ...grunn, tittel: "Ny tittel" });
+    let [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
+    expect(o).toMatchObject({ tittel: "Ny tittel", prosentFerdig: 25 });
+    await oppdaterOppgave(prisma, id, { ...grunn, prosentFerdig: 80 });
+    [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
+    expect(o.prosentFerdig).toBe(80);
+  });
+
+  it("summerer bare timene som er igjen", async () => {
+    const { prisma, eiendom } = await oppsett();
+    await opprettOppgave(prisma, eiendom.id, { ...grunn, estimerteTimer: 10, prosentFerdig: 40 });
+    await opprettOppgave(prisma, eiendom.id, { ...grunn, estimerteTimer: 4 });
+    const oppgaver = await hentOppgaverForEiendom(prisma, eiendom.id);
+    expect(summerGjenstaaendePer(oppgaver, new Date("2026-11-29T00:00:00.000Z")).timer).toBe(10);
   });
 });

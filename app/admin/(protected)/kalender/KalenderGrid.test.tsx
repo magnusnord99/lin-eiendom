@@ -24,7 +24,7 @@ const uke = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04
 function oppgave(felter: Partial<KalenderOppgave>): KalenderOppgave {
   return {
     id: 1, tittel: "Male stue", eiendomId: 1, eiendomTittel: "KJV12", delprosjektNavn: null, status: "apen",
-    start: null, frist: null, fra: "2026-12-01", til: "2026-12-01", forfalt: false, ansvarlige: [], estimerteTimer: null, ...felter,
+    start: null, frist: null, fra: "2026-12-01", til: "2026-12-01", forfalt: false, ansvarlige: [], estimerteTimer: null, prosentFerdig: 0, ...felter,
   };
 }
 

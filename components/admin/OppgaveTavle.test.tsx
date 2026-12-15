@@ -9,6 +9,7 @@ vi.mock("@/app/admin/(protected)/oppgaver/actions", () => ({
   oppdaterOppgaveAction: vi.fn(),
   settOppgaveStatusAction: vi.fn(),
   settOppgavePauseAction: vi.fn(),
+  settOppgaveFremdriftAction: vi.fn(),
   slettOppgaveAction: vi.fn(),
 }));
 
@@ -30,7 +31,7 @@ import { manedsRutenett } from "@/app/admin/(protected)/kalender/kalenderOppgave
 function oppgave(id: number, felter: Partial<OppgaveKort>): OppgaveKort {
   return {
     id, eiendomId: 1, eiendomTittel: "Spjelkavika", tittel: `Oppgave ${id}`, beskrivelse: null, delprosjektId: null,
-    delprosjektNavn: null, ansvarlige: [], estimerteTimer: null, estimertKostnad: null, start: null, frist: null, status: "apen", pauset: false, pauseTil: null, pauseFra: null, avhengerAv: [], ...felter,
+    delprosjektNavn: null, ansvarlige: [], estimerteTimer: null, estimertKostnad: null, start: null, frist: null, status: "apen", pauset: false, pauseTil: null, pauseFra: null, prosentFerdig: 0, avhengerAv: [], ...felter,
   };
 }
 
@@ -172,5 +173,22 @@ describe("OppgaveTavle", () => {
       expect(pause).toContain(">Listverk</button>");
       expect(pause).not.toContain(">Gipse</button>");
     });
+  });
+
+  it("har en skyver for prosent ferdig på uferdige oppgaver, med timer igjen", () => {
+    const html = tegn({
+      oppgaver: [
+        oppgave(1, { tittel: "Sparkle", status: "pagar", estimerteTimer: 10, prosentFerdig: 40 }),
+        oppgave(2, { tittel: "Pusse", estimerteTimer: null, prosentFerdig: 20 }),
+        oppgave(3, { tittel: "Rive", status: "ferdig", estimerteTimer: 5, prosentFerdig: 60 }),
+      ],
+    });
+    expect(html).toContain('aria-label="Prosent ferdig for «Sparkle»"');
+    expect(html).toContain("40 % ferdig · 6 t igjen");
+    expect(html).toContain('aria-label="Prosent ferdig for «Pusse»"');
+    expect(html).toContain("20 % ferdig");
+    expect(html).not.toContain("Prosent ferdig for «Rive»");
+    const liste = tegn({ start: { visning: "liste" }, oppgaver: [oppgave(1, { tittel: "Sparkle", estimerteTimer: 10, prosentFerdig: 40 })] });
+    expect(liste).toContain("40 % ferdig · 6 t igjen");
   });
 });

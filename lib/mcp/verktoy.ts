@@ -48,6 +48,7 @@ import {
   hentOppgaverForKalender,
   oppgavePeriode,
   tilOppgaveKort,
+  gjenstaendeTimer,
 } from "@/lib/oppgave";
 import {
   hentTabellerForEiendom,
@@ -614,6 +615,7 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
         .map((o) => ({
           id: o.id, tittel: o.tittel, beskrivelse: o.beskrivelse, status: o.status, start: iso(o.start), frist: iso(o.frist), ansvarlige: o.ansvarlige.map((a) => a.navn),
           delprosjektId: o.delprosjektId, delprosjekt: o.delprosjektNavn, estimerteTimer: o.estimerteTimer, estimertKostnad: o.estimertKostnad,
+          prosentFerdig: o.prosentFerdig, timerIgjen: gjenstaendeTimer(o),
           pauset: o.pauset, pauseFra: iso(o.pauseFra), pauseTil: iso(o.pauseTil),
           avhengerAv: o.avhengerAv.map((a) => ({ id: a.id, tittel: a.tittel, status: a.status, frist: iso(a.frist) })),
         }));
@@ -630,15 +632,17 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
     estimertKostnad: z.number().int().min(0).nullable().optional().describe("Hele kroner"),
     delprosjektId: idSkjema.nullable().optional(),
     status: z.enum(OPPGAVE_STATUSER).optional(),
+    prosentFerdig: z.number().int().min(0).max(100).optional().describe("Hvor mange prosent av oppgaven som er gjort. Timer igjen = estimerteTimer × (100 − prosentFerdig) / 100."),
     pauset: z.boolean().optional().describe("Sett på pause (true) eller ta av pause (false)"),
     pauseTil: datoSkjema.nullable().optional().describe("Dagen oppgaven tas opp igjen. Bare med pauset: true. Null = på pause til noen opphever den."),
     pauseFra: datoSkjema.nullable().optional().describe("Dagen pausen starter. Bare med pauset: true. Null = fra begynnelsen av oppgaven."),
     avhengerAv: z.array(idSkjema).optional().describe("Id-er til oppgaver på samme eiendom som må være ferdige før denne kan starte. Erstatter hele listen."),
   };
 
-  // Pause og avhengigheter sendes bare videre når de er nevnt, så en endring av andre felt lar dem stå.
-  function pauseOgAvhengighet(felt: { pauset?: boolean; pauseTil?: string | null; pauseFra?: string | null; avhengerAv?: number[] }): Partial<OppgaveInput> {
+  // Pause, avhengigheter og prosent ferdig sendes bare videre når de er nevnt, så en endring av andre felt lar dem stå.
+  function pauseOgAvhengighet(felt: { pauset?: boolean; pauseTil?: string | null; pauseFra?: string | null; avhengerAv?: number[]; prosentFerdig?: number }): Partial<OppgaveInput> {
     return {
+      ...(felt.prosentFerdig === undefined ? {} : { prosentFerdig: felt.prosentFerdig }),
       ...(felt.pauset === undefined ? {} : { pauset: felt.pauset, pauseTil: felt.pauseTil ?? null, pauseFra: felt.pauseFra ?? null }),
       ...(felt.avhengerAv === undefined ? {} : { avhengerAvIder: felt.avhengerAv }),
     };

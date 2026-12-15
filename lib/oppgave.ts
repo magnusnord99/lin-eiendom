@@ -10,7 +10,8 @@ export const AVHENGIGHET_HUS_FEIL = "Oppgaven det ventes på finnes ikke på det
 export const AVHENGIGHET_RING_FEIL = "Avhengighetene går i ring: den andre oppgaven venter allerede på denne.";
 // Feil brukeren kan gjøre noe med. Handlingene viser disse som de er.
 export const PAUSE_REKKEFOLGE_FEIL = "Pausen må slutte etter at den starter.";
-export const OPPGAVE_BRUKERFEIL: readonly string[] = [OPPGAVE_FEIL, AVHENGIGHET_SELV_FEIL, AVHENGIGHET_HUS_FEIL, AVHENGIGHET_RING_FEIL, PAUSE_REKKEFOLGE_FEIL];
+export const FREMDRIFT_FEIL = "Prosent ferdig må være et helt tall fra 0 til 100.";
+export const OPPGAVE_BRUKERFEIL: readonly string[] = [OPPGAVE_FEIL, AVHENGIGHET_SELV_FEIL, AVHENGIGHET_HUS_FEIL, AVHENGIGHET_RING_FEIL, PAUSE_REKKEFOLGE_FEIL, FREMDRIFT_FEIL];
 
 export const OPPGAVE_STATUSER = ["apen", "pagar", "ferdig"] as const;
 export type OppgaveStatus = (typeof OPPGAVE_STATUSER)[number];
@@ -37,6 +38,8 @@ export type OppgaveInput = {
   // Planlagt ferdig, åååå-mm-dd eller null
   frist: string | null;
   status: OppgaveStatus;
+  // Hvor mange prosent som er gjort, 0-100. Utelatt ved endring betyr «la stå».
+  prosentFerdig?: number;
   // På pause, og dagen den tas opp igjen (åååå-mm-dd, null = til noen opphever den).
   // Utelatt ved endring betyr at pausen står som den var.
   pauset?: boolean;
@@ -60,6 +63,16 @@ export function validerOppgaveDatoer(start: string | null, frist: string | null)
   if (frist != null && (typeof frist !== "string" || tilDato(frist) == null)) return "Ugyldig dato.";
   if (start != null && frist != null && start > frist) return "Start kan ikke være etter ferdig.";
   return null;
+}
+
+function erGyldigProsent(verdi: unknown): verdi is number {
+  return typeof verdi === "number" && Number.isInteger(verdi) && verdi >= 0 && verdi <= 100;
+}
+
+// Timene som er igjen: estimatet minus den andelen som er gjort. Null uten estimat.
+export function gjenstaendeTimer(oppgave: { estimerteTimer: number | null; prosentFerdig?: number }): number | null {
+  if (oppgave.estimerteTimer == null) return null;
+  return (oppgave.estimerteTimer * (100 - (oppgave.prosentFerdig ?? 0))) / 100;
 }
 
 // Returnerer en norsk feilmelding, eller null når feltene er gyldige. Sjekker ikke
@@ -89,6 +102,7 @@ export function validerOppgave(input: OppgaveInput): string | null {
   const datoFeil = validerOppgaveDatoer(input.start ?? null, input.frist);
   if (datoFeil) return datoFeil;
   if (!erGyldigOppgaveStatus(input.status)) return "Ugyldig status.";
+  if (input.prosentFerdig !== undefined && !erGyldigProsent(input.prosentFerdig)) return FREMDRIFT_FEIL;
   if (input.pauset !== undefined && typeof input.pauset !== "boolean") return "Ugyldig pause.";
   if (input.pauseTil != null && (typeof input.pauseTil !== "string" || tilDato(input.pauseTil) == null)) return "Ugyldig dato.";
   if (input.pauseFra != null && (typeof input.pauseFra !== "string" || tilDato(input.pauseFra) == null)) return "Ugyldig dato.";
@@ -120,6 +134,7 @@ export type OppgaveVisning = {
   pauset: boolean;
   pauseTil: Date | null;
   pauseFra: Date | null;
+  prosentFerdig: number;
   // Oppgavene denne venter på, sortert på ferdigdato.
   avhengerAv: Array<{ id: number; tittel: string; status: OppgaveStatus; frist: Date | null }>;
 };
@@ -164,6 +179,7 @@ export async function hentOppgaver(prisma: PrismaClient, eiendomId?: number): Pr
     pauset: rad.pauset,
     pauseTil: rad.pauseTil,
     pauseFra: rad.pauseFra,
+    prosentFerdig: rad.prosentFerdig,
     avhengerAv: rad.avhengerAv
       .map(({ avhengerAv: a }) => ({
         id: a.id,
@@ -200,6 +216,7 @@ function felter(input: OppgaveInput, forrige: { status: string; ferdigDato: Date
     frist: input.frist ? tilDato(input.frist) : null,
     status: input.status,
     ferdigDato,
+    ...(input.prosentFerdig === undefined ? {} : { prosentFerdig: input.prosentFerdig }),
     // Utelatt pause endrer ingenting. En pause som oppheves mister også datoen.
     ...(input.pauset === undefined
       ? {}
@@ -304,6 +321,18 @@ export async function settOppgaveStatus(
   await prisma.oppgave.update({ where: { id }, data: { status, ferdigDato } });
 }
 
+// Rask oppdatering av hvor mye som er gjort, uten å røre resten. En oppgave som ikke
+// er startet flyttes til «pågår» når noe er gjort. 100 % gjør den ikke ferdig av seg selv.
+export async function settOppgaveFremdrift(prisma: PrismaClient, id: number, prosentFerdig: number): Promise<void> {
+  if (!Number.isInteger(id) || id <= 0) throw new Error(OPPGAVE_FEIL);
+  if (!erGyldigProsent(prosentFerdig)) throw new Error(FREMDRIFT_FEIL);
+  const forrige = await prisma.oppgave.findUnique({ where: { id }, select: { status: true } });
+  if (!forrige) throw new Error(OPPGAVE_FEIL);
+  const status = forrige.status === "apen" && prosentFerdig > 0 ? "pagar" : forrige.status;
+  const resultat = await prisma.oppgave.updateMany({ where: { id }, data: { prosentFerdig, status } });
+  if (resultat.count === 0) throw new Error(OPPGAVE_FEIL);
+}
+
 export type OppgavePause = { pauset: boolean; pauseFra: string | null; pauseTil: string | null };
 
 // Setter eller opphever pause, uten å røre resten av oppgaven. Pausen varer fra og med
@@ -362,7 +391,7 @@ export async function slettOppgave(prisma: PrismaClient, id: number): Promise<vo
   if (resultat.count === 0) throw new Error(OPPGAVE_FEIL);
 }
 
-// Sum av estimatene for oppgaver som ikke er ferdige. `iDag` er UTC-midnatt for
+// Sum av timene som er igjen (og estimert kostnad) for oppgaver som ikke er ferdige. `iDag` er UTC-midnatt for
 // dagens dato; en frist i dag regnes ikke som forfalt.
 export function summerGjenstaaendePer(
   oppgaver: OppgaveVisning[],
@@ -371,7 +400,7 @@ export function summerGjenstaaendePer(
   const aapne = oppgaver.filter((o) => o.status !== "ferdig");
   return {
     antall: aapne.length,
-    timer: aapne.reduce((sum, o) => sum + (o.estimerteTimer ?? 0), 0),
+    timer: aapne.reduce((sum, o) => sum + (gjenstaendeTimer(o) ?? 0), 0),
     kostnad: aapne.reduce((sum, o) => sum + (o.estimertKostnad ?? 0), 0),
     forfalt: aapne.filter((o) => o.frist != null && o.frist.getTime() < iDag.getTime()).length,
   };
