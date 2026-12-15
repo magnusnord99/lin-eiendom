@@ -15,6 +15,15 @@ import {
   hentOppgaverForKalender,
   summerGjenstaaendePer,
   OPPGAVE_FEIL,
+  settOppgavePause,
+  erPaPause,
+  venterPa,
+  maGjoresForst,
+  starterForTidlig,
+  oppgaveTilstand,
+  AVHENGIGHET_SELV_FEIL,
+  AVHENGIGHET_HUS_FEIL,
+  AVHENGIGHET_RING_FEIL,
   type OppgaveInput,
 } from "./oppgave";
 
@@ -224,5 +233,160 @@ describe("settOppgaveDatoer", () => {
     await expect(settOppgaveDatoer(prisma, 999999, { start: null, frist: null })).rejects.toThrow(OPPGAVE_FEIL);
     const etter = await prisma.oppgave.findUniqueOrThrow({ where: { id } });
     expect(etter.frist?.toISOString().slice(0, 10)).toBe("2026-12-17");
+  });
+});
+
+describe("pause", () => {
+  it("er på pause uten dato, og til dagen den tas opp igjen", () => {
+    expect(erPaPause({ status: "pagar", pauset: true, pauseTil: null }, "2026-12-15")).toBe(true);
+    expect(erPaPause({ status: "pagar", pauset: true, pauseTil: "2026-12-19" }, "2026-12-18")).toBe(true);
+    expect(erPaPause({ status: "pagar", pauset: true, pauseTil: "2026-12-19" }, "2026-12-19")).toBe(false);
+    expect(erPaPause({ status: "pagar", pauset: false, pauseTil: "2026-12-19" }, "2026-12-15")).toBe(false);
+    expect(erPaPause({ status: "ferdig", pauset: true, pauseTil: null }, "2026-12-15")).toBe(false);
+  });
+
+  it("avviser ugyldig dato for når pausen er over", () => {
+    expect(validerOppgave({ ...grunn, pauset: true, pauseTil: "2026-02-31" })).toBe("Ugyldig dato.");
+    expect(validerOppgave({ ...grunn, pauset: true, pauseTil: "2026-12-19" })).toBeNull();
+  });
+
+  it("lagrer pause ved oppretting, og kan settes og oppheves uten å røre resten", async () => {
+    const { prisma, eiendom, magnus } = await oppsett();
+    const { id } = await opprettOppgave(prisma, eiendom.id, { ...grunn, ansvarligIder: [magnus.id], estimerteTimer: 3, pauset: true, pauseTil: "2026-12-19" });
+    let [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
+    expect(tilOppgaveKort(o)).toMatchObject({ pauset: true, pauseTil: "2026-12-19" });
+
+    await settOppgavePause(prisma, id, { pauset: false, pauseTil: null });
+    [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
+    expect(tilOppgaveKort(o)).toMatchObject({ pauset: false, pauseTil: null, estimerteTimer: 3, ansvarlige: [{ id: magnus.id, navn: "Magnus" }] });
+
+    await settOppgavePause(prisma, id, { pauset: true, pauseTil: null });
+    [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
+    expect(o.pauset).toBe(true);
+    await expect(settOppgavePause(prisma, 99999, { pauset: true, pauseTil: null })).rejects.toThrow(OPPGAVE_FEIL);
+  });
+
+  it("beholder pausen når en endring ikke nevner den", async () => {
+    const { prisma, eiendom } = await oppsett();
+    const { id } = await opprettOppgave(prisma, eiendom.id, { ...grunn, pauset: true, pauseTil: "2026-12-19" });
+    await oppdaterOppgave(prisma, id, { ...grunn, tittel: "Ny tittel" });
+    const [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
+    expect(tilOppgaveKort(o)).toMatchObject({ tittel: "Ny tittel", pauset: true, pauseTil: "2026-12-19" });
+  });
+});
+
+describe("avhengigheter", () => {
+  async function medKjede() {
+    const o = await oppsett();
+    const lekte = await opprettOppgave(o.prisma, o.eiendom.id, { ...grunn, tittel: "Lekte", frist: "2026-12-18" });
+    const gipse = await opprettOppgave(o.prisma, o.eiendom.id, { ...grunn, tittel: "Gipse", start: "2026-12-17", frist: "2026-12-20", avhengerAvIder: [lekte.id] });
+    const male = await opprettOppgave(o.prisma, o.eiendom.id, { ...grunn, tittel: "Male", avhengerAvIder: [gipse.id] });
+    return { ...o, lekte, gipse, male };
+  }
+  const kort = async (prisma: Parameters<typeof hentOppgaver>[0]) => (await hentOppgaver(prisma)).map(tilOppgaveKort);
+
+  it("lagrer hva en oppgave venter på, med tittel, status og ferdigdato", async () => {
+    const { prisma, lekte, gipse } = await medKjede();
+    const g = (await kort(prisma)).find((o) => o.id === gipse.id)!;
+    expect(g.avhengerAv).toEqual([{ id: lekte.id, tittel: "Lekte", status: "apen", frist: "2026-12-18" }]);
+    expect(venterPa(g).map((a) => a.tittel)).toEqual(["Lekte"]);
+
+    await settOppgaveStatus(prisma, lekte.id, "ferdig");
+    expect(venterPa((await kort(prisma)).find((o) => o.id === gipse.id)!)).toEqual([]);
+  });
+
+  it("lister alt som må gjøres først, i rekkefølgen det må gjøres", async () => {
+    const { prisma, lekte, gipse, male } = await medKjede();
+    const alle = await kort(prisma);
+    expect(maGjoresForst(alle, male.id).map((o) => o.tittel)).toEqual(["Lekte", "Gipse"]);
+    expect(maGjoresForst(alle, lekte.id)).toEqual([]);
+
+    await settOppgaveStatus(prisma, lekte.id, "ferdig");
+    expect(maGjoresForst(await kort(prisma), male.id).map((o) => o.tittel)).toEqual(["Gipse"]);
+    expect(gipse.id).toBeGreaterThan(0);
+  });
+
+  it("varsler når oppgaven er planlagt å starte før det den venter på er ferdig", async () => {
+    const { prisma, gipse, male } = await medKjede();
+    const alle = await kort(prisma);
+    expect(starterForTidlig(alle.find((o) => o.id === gipse.id)!).map((a) => a.tittel)).toEqual(["Lekte"]);
+    expect(starterForTidlig(alle.find((o) => o.id === male.id)!)).toEqual([]);
+  });
+
+  it("nekter avhengighet til seg selv, til et annet hus og i ring", async () => {
+    const { prisma, eiendom, lekte, gipse, male } = await medKjede();
+    const annet = await prisma.bolig.create({ data: { tittel: "B", adresse: "B", by: "Ålesund", type: "salg", beskrivelse: "" } });
+    const fremmed = await opprettOppgave(prisma, annet.id, { ...grunn, tittel: "Fremmed" });
+
+    await expect(oppdaterOppgave(prisma, gipse.id, { ...grunn, tittel: "Gipse", avhengerAvIder: [gipse.id] })).rejects.toThrow(AVHENGIGHET_SELV_FEIL);
+    await expect(oppdaterOppgave(prisma, gipse.id, { ...grunn, tittel: "Gipse", avhengerAvIder: [fremmed.id] })).rejects.toThrow(AVHENGIGHET_HUS_FEIL);
+    await expect(opprettOppgave(prisma, eiendom.id, { ...grunn, avhengerAvIder: [fremmed.id] })).rejects.toThrow(AVHENGIGHET_HUS_FEIL);
+    await expect(oppdaterOppgave(prisma, lekte.id, { ...grunn, tittel: "Lekte", avhengerAvIder: [male.id] })).rejects.toThrow(AVHENGIGHET_RING_FEIL);
+    // Ingenting ble endret av forsøkene.
+    expect(await prisma.oppgaveAvhengighet.count()).toBe(2);
+  });
+
+  it("bytter ut avhengighetene når de sendes med, og lar dem stå ellers", async () => {
+    const { prisma, lekte, gipse, male } = await medKjede();
+    await oppdaterOppgave(prisma, male.id, { ...grunn, tittel: "Male stua" });
+    expect((await kort(prisma)).find((o) => o.id === male.id)!.avhengerAv.map((a) => a.id)).toEqual([gipse.id]);
+
+    await oppdaterOppgave(prisma, male.id, { ...grunn, tittel: "Male stua", avhengerAvIder: [lekte.id] });
+    expect((await kort(prisma)).find((o) => o.id === male.id)!.avhengerAv.map((a) => a.id)).toEqual([lekte.id]);
+
+    await oppdaterOppgave(prisma, male.id, { ...grunn, tittel: "Male stua", avhengerAvIder: [] });
+    expect((await kort(prisma)).find((o) => o.id === male.id)!.avhengerAv).toEqual([]);
+  });
+
+  it("fjerner avhengigheten når oppgaven det ventes på slettes", async () => {
+    const { prisma, lekte, gipse } = await medKjede();
+    await slettOppgave(prisma, lekte.id);
+    expect((await kort(prisma)).find((o) => o.id === gipse.id)!.avhengerAv).toEqual([]);
+  });
+});
+
+describe("oppgaveTilstand", () => {
+  const o = { status: "apen" as const, pauset: false, pauseTil: null, avhengerAv: [] };
+  const lekte = { id: 1, tittel: "Lekte", status: "apen" as const, frist: null };
+
+  it("skiller det som kan gjøres nå fra det som venter, er på pause eller er ferdig", () => {
+    expect(oppgaveTilstand(o, "2026-12-15")).toBe("klar");
+    expect(oppgaveTilstand({ ...o, avhengerAv: [lekte] }, "2026-12-15")).toBe("venter");
+    expect(oppgaveTilstand({ ...o, avhengerAv: [{ ...lekte, status: "ferdig" }] }, "2026-12-15")).toBe("klar");
+    expect(oppgaveTilstand({ ...o, pauset: true }, "2026-12-15")).toBe("pause");
+    expect(oppgaveTilstand({ ...o, pauset: true, avhengerAv: [lekte] }, "2026-12-15")).toBe("pause");
+    expect(oppgaveTilstand({ ...o, status: "ferdig", avhengerAv: [lekte] }, "2026-12-15")).toBe("ferdig");
+  });
+});
+
+describe("pause med start", () => {
+  it("er ikke på pause før pausen starter", () => {
+    const o = { status: "apen" as const, pauset: true, pauseFra: "2026-12-17", pauseTil: "2026-12-20" };
+    expect(erPaPause(o, "2026-12-16")).toBe(false);
+    expect(erPaPause(o, "2026-12-17")).toBe(true);
+    expect(erPaPause(o, "2026-12-19")).toBe(true);
+    expect(erPaPause(o, "2026-12-20")).toBe(false);
+  });
+
+  it("avviser en pause som slutter før eller samme dag som den starter", () => {
+    expect(validerOppgave({ ...grunn, pauset: true, pauseFra: "2026-12-19", pauseTil: "2026-12-19" })).toBe("Pausen må slutte etter at den starter.");
+    expect(validerOppgave({ ...grunn, pauset: true, pauseFra: "2026-12-18", pauseTil: "2026-12-19" })).toBeNull();
+  });
+
+  it("lagrer start og slutt på pausen og gir tilbake hvordan den var", async () => {
+    const { prisma, eiendom } = await oppsett();
+    const { id } = await opprettOppgave(prisma, eiendom.id, { ...grunn, pauset: true, pauseFra: "2026-12-17", pauseTil: "2026-12-20" });
+    let [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
+    expect(tilOppgaveKort(o)).toMatchObject({ pauset: true, pauseFra: "2026-12-17", pauseTil: "2026-12-20" });
+
+    const forrige = await settOppgavePause(prisma, id, { pauset: true, pauseFra: "2026-12-18", pauseTil: null });
+    expect(forrige).toEqual({ pauset: true, pauseFra: "2026-12-17", pauseTil: "2026-12-20" });
+    [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
+    expect(tilOppgaveKort(o)).toMatchObject({ pauset: true, pauseFra: "2026-12-18", pauseTil: null });
+
+    await settOppgavePause(prisma, id, { pauset: false, pauseFra: "2026-12-18", pauseTil: "2026-12-20" });
+    [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
+    expect(tilOppgaveKort(o)).toMatchObject({ pauset: false, pauseFra: null, pauseTil: null });
+    await expect(settOppgavePause(prisma, id, { pauset: true, pauseFra: "2026-12-20", pauseTil: "2026-12-18" })).rejects.toThrow("Pausen må slutte etter at den starter.");
   });
 });

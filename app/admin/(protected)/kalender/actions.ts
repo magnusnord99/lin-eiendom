@@ -26,7 +26,7 @@ import {
   ARBEIDSHENDELSE_FEIL,
 } from "@/lib/arbeidshendelse";
 
-import { settOppgaveDatoer, validerOppgaveDatoer, OPPGAVE_FEIL } from "@/lib/oppgave";
+import { settOppgaveDatoer, settOppgavePause, validerOppgaveDatoer, OPPGAVE_BRUKERFEIL, OPPGAVE_FEIL, type OppgavePause } from "@/lib/oppgave";
 
 export type HandlingResultat<T> = { ok: true; data: T } | { ok: false; feilmelding: string };
 
@@ -227,6 +227,28 @@ export async function settOppgaveDatoerAction(input: {
   } catch (err) {
     if (err instanceof Error && err.message === OPPGAVE_FEIL) return { ok: false, feilmelding: OPPGAVE_FEIL };
     console.error("Uventet feil ved endring av oppgavedatoer:", err);
+    return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
+  }
+}
+
+// Setter, endrer eller opphever pausen på en oppgave fra kalenderen. Gir pausen slik
+// den var tilbake, så klienten kan tilby «Angre».
+export async function settPauseAction(input: { id: number } & OppgavePause): Promise<HandlingResultat<{ forrige: OppgavePause }>> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) throw new Error("Ikke autorisert.");
+
+  const pauset = input.pauset === true;
+  const pauseFra = pauset ? (input.pauseFra ?? null) : null;
+  const pauseTil = pauset ? (input.pauseTil ?? null) : null;
+  if (validerOppgaveDatoer(pauseFra, null) || validerOppgaveDatoer(pauseTil, null)) return { ok: false, feilmelding: "Ugyldig dato." };
+
+  try {
+    const forrige = await settOppgavePause(prisma, input.id, { pauset, pauseFra, pauseTil });
+    revalidatePath("/admin", "layout");
+    return { ok: true, data: { forrige } };
+  } catch (err) {
+    if (err instanceof Error && OPPGAVE_BRUKERFEIL.includes(err.message)) return { ok: false, feilmelding: err.message };
+    console.error("Uventet feil ved pause på oppgave:", err);
     return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
   }
 }

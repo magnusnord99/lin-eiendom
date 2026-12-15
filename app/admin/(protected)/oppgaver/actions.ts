@@ -9,8 +9,11 @@ import {
   oppdaterOppgave,
   settOppgaveStatus,
   slettOppgave,
+  settOppgavePause,
+  validerOppgaveDatoer,
   erGyldigOppgaveStatus,
   OPPGAVE_FEIL,
+  OPPGAVE_BRUKERFEIL,
   type OppgaveInput,
 } from "@/lib/oppgave";
 
@@ -36,6 +39,9 @@ async function validerMotDatabase(
     start: raa.start || null,
     frist: raa.frist || null,
     status: raa.status,
+    // Skjemaet sender alltid pause og avhengigheter. Utelatt betyr «la stå».
+    ...(raa.pauset === undefined ? {} : { pauset: raa.pauset, pauseTil: raa.pauseTil || null, pauseFra: raa.pauseFra || null }),
+    ...(raa.avhengerAvIder === undefined ? {} : { avhengerAvIder: raa.avhengerAvIder }),
   };
 
   const feil = validerOppgave(input);
@@ -71,6 +77,7 @@ export async function opprettOppgaveAction(eiendomId: number, raa: OppgaveInput)
     await opprettOppgave(prisma, eiendomId, validert.input);
     return { ok: true };
   } catch (err) {
+    if (err instanceof Error && OPPGAVE_BRUKERFEIL.includes(err.message)) return { ok: false, feilmelding: err.message };
     console.error("Uventet feil ved oppretting av oppgave:", err);
     return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
   }
@@ -93,7 +100,7 @@ export async function oppdaterOppgaveAction(eiendomId: number, id: number, raa: 
     await oppdaterOppgave(prisma, id, validert.input);
     return { ok: true };
   } catch (err) {
-    if (err instanceof Error && err.message === OPPGAVE_FEIL) return { ok: false, feilmelding: OPPGAVE_FEIL };
+    if (err instanceof Error && OPPGAVE_BRUKERFEIL.includes(err.message)) return { ok: false, feilmelding: err.message };
     console.error("Uventet feil ved oppdatering av oppgave:", err);
     return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
   }
@@ -111,6 +118,29 @@ export async function settOppgaveStatusAction(eiendomId: number, id: number, sta
   } catch (err) {
     if (err instanceof Error && err.message === OPPGAVE_FEIL) return { ok: false, feilmelding: OPPGAVE_FEIL };
     console.error("Uventet feil ved statusendring på oppgave:", err);
+    return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
+  }
+}
+
+// Setter en oppgave på pause (med eller uten dato for når den tas opp igjen), eller tar den av pause.
+export async function settOppgavePauseAction(
+  eiendomId: number,
+  id: number,
+  pause: { pauset: boolean; pauseTil: string | null }
+): Promise<HandlingResultat> {
+  await krevInnlogget();
+
+  const pauset = pause?.pauset === true;
+  const pauseTil = pauset && pause.pauseTil ? pause.pauseTil : null;
+  if (validerOppgaveDatoer(pauseTil, null)) return { ok: false, feilmelding: "Ugyldig dato." };
+  if (!(await tilhorerEiendom(id, eiendomId))) return { ok: false, feilmelding: OPPGAVE_FEIL };
+
+  try {
+    await settOppgavePause(prisma, id, { pauset, pauseTil });
+    return { ok: true };
+  } catch (err) {
+    if (err instanceof Error && err.message === OPPGAVE_FEIL) return { ok: false, feilmelding: OPPGAVE_FEIL };
+    console.error("Uventet feil ved pause på oppgave:", err);
     return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
   }
 }

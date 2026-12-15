@@ -135,3 +135,23 @@ export function oppgaveDatoerEtterDrag(
   if (kant === "slutt") return { start: oppgave.start ?? vist.fra, frist: ny.til };
   return { start: ny.fra, frist: oppgave.frist };
 }
+
+// Pausen på en oppgave: fra og med `pauseFra` (null = fra begynnelsen) til dagen før
+// `pauseTil` (null = uten slutt).
+export type PauseDatoer = { pauseFra: string | null; pauseTil: string | null };
+
+// Dagene pausen dekker på oppgavens stripe, eller null når den ikke er på pause der.
+export function pauseVist(o: Periode & { pauset?: boolean; pauseFra?: string | null; pauseTil?: string | null }): Periode | null {
+  if (!o.pauset) return null;
+  const fra = o.pauseFra && o.pauseFra > o.fra ? o.pauseFra : o.fra;
+  const sisteDag = o.pauseTil ? leggTilDager(o.pauseTil, -1) : o.til;
+  const til = sisteDag < o.til ? sisteDag : o.til;
+  return fra <= til ? { fra, til } : null;
+}
+
+// Ny pause etter at en kant på pausefeltet er dratt. Bare kanten som dras endres, og
+// pausen holdes innenfor oppgavens stripe.
+export function pauseEtterDrag(stripe: Periode, pause: PauseDatoer, kant: Kant, ny: Periode): PauseDatoer {
+  if (kant === "start") return { pauseFra: ny.fra < stripe.fra ? stripe.fra : ny.fra, pauseTil: pause.pauseTil };
+  return { pauseFra: pause.pauseFra, pauseTil: leggTilDager(ny.til > stripe.til ? stripe.til : ny.til, 1) };
+}

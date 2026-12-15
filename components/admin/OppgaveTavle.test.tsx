@@ -8,6 +8,7 @@ vi.mock("@/app/admin/(protected)/oppgaver/actions", () => ({
   opprettOppgaveAction: vi.fn(),
   oppdaterOppgaveAction: vi.fn(),
   settOppgaveStatusAction: vi.fn(),
+  settOppgavePauseAction: vi.fn(),
   slettOppgaveAction: vi.fn(),
 }));
 
@@ -18,6 +19,7 @@ vi.mock("@/app/admin/(protected)/kalender/actions", () => ({
   opprettArbeidshendelseAction: vi.fn(),
   slettArbeidshendelseAction: vi.fn(),
   settOppgaveDatoerAction: vi.fn(),
+  settPauseAction: vi.fn(),
   flyttTilgjengelighetKantAction: vi.fn(),
   gjenopprettTilgjengelighetAction: vi.fn(),
 }));
@@ -28,7 +30,7 @@ import { manedsRutenett } from "@/app/admin/(protected)/kalender/kalenderOppgave
 function oppgave(id: number, felter: Partial<OppgaveKort>): OppgaveKort {
   return {
     id, eiendomId: 1, eiendomTittel: "Spjelkavika", tittel: `Oppgave ${id}`, beskrivelse: null, delprosjektId: null,
-    delprosjektNavn: null, ansvarlige: [], estimerteTimer: null, estimertKostnad: null, start: null, frist: null, status: "apen", ...felter,
+    delprosjektNavn: null, ansvarlige: [], estimerteTimer: null, estimertKostnad: null, start: null, frist: null, status: "apen", pauset: false, pauseTil: null, pauseFra: null, avhengerAv: [], ...felter,
   };
 }
 
@@ -113,6 +115,62 @@ describe("OppgaveTavle", () => {
       const html = tegn({ kalender, oppgaver: iDesember, start: { visning: "kalender", hus: "2" } });
       expect(html).toContain('href="/admin/oppgaver?hus=2&amp;visning=kalender&amp;dato=2027-01-01"');
       expect(html).not.toContain('href="/admin/kalender');
+    });
+  });
+
+  describe("pause og avhengigheter", () => {
+    const lekte = oppgave(10, { tittel: "Lekte", frist: "2026-12-18" });
+    const gipse = oppgave(11, { tittel: "Gipse", start: "2026-12-17", avhengerAv: [{ id: 10, tittel: "Lekte", status: "apen", frist: "2026-12-18" }] });
+    const liste = oppgave(12, { tittel: "Listverk", status: "pagar", pauset: true, pauseTil: "2026-12-19" });
+
+    it("viser at en oppgave er på pause og til når, med knapp for å ta den opp igjen", () => {
+      const html = tegn({ oppgaver: [lekte, liste] });
+      expect(html).toContain("På pause til 19.12.2026");
+      expect(html).toContain('aria-label="Gjenoppta «Listverk»"');
+      expect(html).toContain('aria-label="Sett «Lekte» på pause"');
+      expect(tegn({ oppgaver: [{ ...liste, pauseTil: null }] })).toContain(">På pause<");
+    });
+
+    it("regner pausen som over når dagen er kommet", () => {
+      const html = tegn({ oppgaver: [liste], iDag: "2026-12-19" });
+      expect(html).not.toContain("På pause til");
+      expect(html).toContain('aria-label="Sett «Listverk» på pause"');
+    });
+
+    it("viser hva en oppgave venter på, og varsler når den starter for tidlig", () => {
+      const html = tegn({ oppgaver: [lekte, gipse] });
+      expect(html).toContain("Venter på: Lekte");
+      expect(html).toContain("Starter før «Lekte» er ferdig (18.12.2026)");
+      const ferdig = tegn({ oppgaver: [{ ...lekte, status: "ferdig" }, { ...gipse, avhengerAv: [{ id: 10, tittel: "Lekte", status: "ferdig", frist: "2026-12-18" }] }] });
+      expect(ferdig).not.toContain("data-venter-merke");
+    });
+
+    it("gir oppgaver som venter et eget merke, og ikke oppgavene de venter på", () => {
+      const html = tegn({ oppgaver: [lekte, gipse] });
+      expect(html.split("data-venter-merke").length - 1).toBe(1);
+      expect(html.indexOf("data-venter-merke")).toBeGreaterThan(html.indexOf(">Gipse<"));
+    });
+
+    it("legger det som kan gjøres nå øverst, så det som venter, så det som er på pause", () => {
+      const html = tegn({ oppgaver: [{ ...liste, status: "apen" }, gipse, lekte] });
+      const plass = (tittel: string) => html.indexOf(`>${tittel}</button>`);
+      expect(plass("Lekte")).toBeLessThan(plass("Gipse"));
+      expect(plass("Gipse")).toBeLessThan(plass("Listverk"));
+    });
+
+    it("kan vise bare det som kan gjøres nå, eller bare det som venter", () => {
+      const alle = [lekte, gipse, liste];
+      expect(tegn({ oppgaver: alle })).toContain('aria-label="Vis"');
+      const klare = tegn({ oppgaver: alle, start: { vis: "klare" } });
+      expect(klare).toContain(">Lekte</button>");
+      expect(klare).not.toContain(">Gipse</button>");
+      expect(klare).not.toContain(">Listverk</button>");
+      const venter = tegn({ oppgaver: alle, start: { vis: "venter" } });
+      expect(venter).toContain(">Gipse</button>");
+      expect(venter).not.toContain(">Lekte</button>");
+      const pause = tegn({ oppgaver: alle, start: { vis: "pause" } });
+      expect(pause).toContain(">Listverk</button>");
+      expect(pause).not.toContain(">Gipse</button>");
     });
   });
 });
