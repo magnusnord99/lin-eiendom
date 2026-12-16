@@ -57,6 +57,7 @@ model Bolig {
   oppgaver Oppgave[]
   laan Laan[]
   okonomiposter Okonomipost[]
+  samtale Samtale?
 }
 
 model Innstilling {
@@ -110,6 +111,8 @@ model AdminUser {
   postkasse          Postkasse?
   onsker             Onske[]
   onskeStemmer       OnskeStemme[]
+  samtaleDeltakelser SamtaleDeltaker[]
+  meldinger          Melding[]
 }
 
 model Delprosjekt {
@@ -290,6 +293,7 @@ model Oppgave {
   // Oppgaver som må være ferdige før denne kan starte, og oppgaver som venter på denne.
   avhengerAv      OppgaveAvhengighet[] @relation("avhengig")
   blokkerer       OppgaveAvhengighet[] @relation("forutsetning")
+  samtale         Samtale?
 }
 
 // «oppgave» kan ikke starte før «avhengerAv» er ferdig. Begge ligger på samme eiendom.
@@ -615,4 +619,54 @@ model OnskeStemme {
   bruker   AdminUser @relation(fields: [brukerId], references: [id], onDelete: Cascade)
 
   @@id([onskeId, brukerId])
+}
+
+// Chat. En samtale er enten hovedtråden på en eiendom ("prosjekt"), tråden på én
+// oppgave ("oppgave") eller en direktesamtale mellom to brukere ("direkte").
+// Akkurat ett av eiendomId, oppgaveId og direkteNokkel er satt.
+model Samtale {
+  id            Int               @id @default(autoincrement())
+  type          String
+  eiendomId     Int?              @unique
+  eiendom       Bolig?            @relation(fields: [eiendomId], references: [id], onDelete: Cascade)
+  oppgaveId     Int?              @unique
+  oppgave       Oppgave?          @relation(fields: [oppgaveId], references: [id], onDelete: Cascade)
+  // De to bruker-id-ene, lavest først, f.eks. "3-7". Hindrer to samtaler mellom samme par.
+  direkteNokkel String?           @unique
+  opprettet     DateTime          @default(now())
+  // Id og tidspunkt for nyeste melding, så lister og ulest-telling slipper å lese meldingene.
+  sisteMeldingId Int              @default(0)
+  sistAktivitet DateTime?
+  deltakere     SamtaleDeltaker[]
+  meldinger     Melding[]
+
+  @@index([type, sistAktivitet])
+}
+
+// I direktesamtaler er dette hvem som er med. I prosjekt- og oppgavetråder, som er
+// åpne for alle, opprettes raden første gang brukeren leser eller skriver, og
+// betyr at brukeren følger tråden.
+model SamtaleDeltaker {
+  samtaleId        Int
+  samtale          Samtale   @relation(fields: [samtaleId], references: [id], onDelete: Cascade)
+  brukerId         Int
+  bruker           AdminUser @relation(fields: [brukerId], references: [id], onDelete: Cascade)
+  // Nyeste melding brukeren har sett. Alt med høyere id fra andre er ulest.
+  sistLestMeldingId Int      @default(0)
+
+  @@id([samtaleId, brukerId])
+  @@index([brukerId])
+}
+
+model Melding {
+  id         Int        @id @default(autoincrement())
+  samtaleId  Int
+  samtale    Samtale    @relation(fields: [samtaleId], references: [id], onDelete: Cascade)
+  // Meldingen står igjen om brukeren slettes.
+  avsenderId Int?
+  avsender   AdminUser? @relation(fields: [avsenderId], references: [id], onDelete: SetNull)
+  tekst      String
+  opprettet  DateTime   @default(now())
+
+  @@index([samtaleId, id])
 }

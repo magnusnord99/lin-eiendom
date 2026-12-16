@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { signOut } from "next-auth/react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ExternalLink, LogOut, Menu, Settings, UserRound, X } from "lucide-react";
 import TemaKnapp from "@/components/TemaKnapp";
+import { CHAT_LEST } from "@/components/admin/chatHendelser";
 import { INNSTILLINGER_SIDER } from "@/components/admin/InnstillingerFaner";
 
 const LENKER = [
@@ -14,6 +16,7 @@ const LENKER = [
   { href: "/admin/oppgaver", navn: "Oppgaver" },
   { href: "/admin/okonomi", navn: "Økonomi" },
   { href: "/admin/kalender", navn: "Kalender" },
+  { href: "/admin/chat", navn: "Chat" },
   { href: "/admin/epost", navn: "E-post" },
   { href: "/admin/henvendelser", navn: "Henvendelser" },
 ] as const;
@@ -24,8 +27,53 @@ const mobilFarge = (aktiv: boolean) => (aktiv ? "bg-white/20 font-semibold" : "h
 const ikonKlasse = "p-2 rounded-md transition-colors";
 const ikonFarge = (aktiv: boolean) => (aktiv ? "bg-white/20 text-white" : "text-white/70 hover:text-white hover:bg-white/10");
 
-export default function AdminNavbar({ brukerNavn, ulestEpost = 0 }: { brukerNavn: string; ulestEpost?: number }) {
+// Hvor ofte merket ved «Chat» ser etter nye meldinger.
+const CHAT_OPPDATERING_MS = 30_000;
+
+// Starter på tallet fra tjeneren og holder seg oppdatert mens siden står åpen.
+function useUlestChat(start: number): number {
+  const [hentet, setHentet] = useState<{ fra: number; ulest: number } | null>(null);
+
+  useEffect(() => {
+    let avbrutt = false;
+    async function hent() {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const svar = await fetch("/api/chat/ulest", { cache: "no-store" });
+        if (!svar.ok || avbrutt) return;
+        const data: { ulest: number } = await svar.json();
+        setHentet({ fra: start, ulest: data.ulest });
+      } catch {
+        // Merket er ikke viktig nok til å vise feil. Neste runde prøver igjen.
+      }
+    }
+    const timer = setInterval(hent, CHAT_OPPDATERING_MS);
+    document.addEventListener("visibilitychange", hent);
+    window.addEventListener(CHAT_LEST, hent);
+    return () => {
+      avbrutt = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", hent);
+      window.removeEventListener(CHAT_LEST, hent);
+    };
+  }, [start]);
+
+  // Et nytt tall fra tjeneren (ved navigering) er ferskere enn det som ble hentet før.
+  return hentet && hentet.fra === start ? hentet.ulest : start;
+}
+
+export default function AdminNavbar({
+  brukerNavn,
+  ulestEpost = 0,
+  ulestChat: ulestChatStart = 0,
+}: {
+  brukerNavn: string;
+  ulestEpost?: number;
+  ulestChat?: number;
+}) {
   const pathname = usePathname();
+  const ulestChat = useUlestChat(ulestChatStart);
+  const merker: Record<string, number> = { "/admin/epost": ulestEpost, "/admin/chat": ulestChat };
   const iInnstillinger = INNSTILLINGER_SIDER.some((side) => pathname.startsWith(side.href));
   const iProfil = pathname.startsWith("/admin/profil");
   // Mobilmenyen: lukkes når man går til en annen side og med Escape.
@@ -75,9 +123,9 @@ export default function AdminNavbar({ brukerNavn, ulestEpost = 0 }: { brukerNavn
                   }`}
                 >
                   {lenke.navn}
-                  {lenke.href === "/admin/epost" && ulestEpost > 0 && (
+                  {merker[lenke.href] > 0 && (
                     <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-white text-[var(--primary)] text-xs font-semibold">
-                      {ulestEpost}
+                      {merker[lenke.href]}
                     </span>
                   )}
                 </Link>

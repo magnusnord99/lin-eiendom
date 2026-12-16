@@ -2,6 +2,7 @@
 
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { MessageSquare } from "lucide-react";
 import {
   OPPGAVE_STATUSER,
   OPPGAVE_STATUS_LABELS,
@@ -26,6 +27,7 @@ import {
   settOppgaveFremdriftAction,
   slettOppgaveAction,
 } from "@/app/admin/(protected)/oppgaver/actions";
+import OppgaveChat from "./OppgaveChat";
 import KalenderGrid, { type KalenderLenke } from "@/app/admin/(protected)/kalender/KalenderGrid";
 import { tilKalenderOppgaver } from "@/app/admin/(protected)/kalender/kalenderOppgaver";
 import type { ArbeidshendelseRad, TilgjengelighetRad } from "@/app/admin/(protected)/kalender/kalenderTyper";
@@ -208,7 +210,10 @@ export default function OppgaveTavle({
   iDag,
   start = {},
   kalender,
+  meldinger = {},
 }: {
+  // Antall chatmeldinger per oppgave-id, til merket på kortene.
+  meldinger?: Record<number, number>;
   // Med kalenderdata kan oppgavene også vises i kalender.
   kalender?: TavleKalender;
   eiendommer: TavleEiendom[];
@@ -593,6 +598,13 @@ export default function OppgaveTavle({
         {oppgave.ansvarlige.length > 0 && <span>{oppgave.ansvarlige.map((a) => a.navn).join(", ")}</span>}
         {oppgave.estimerteTimer != null && <span>{timerFormat.format(oppgave.estimerteTimer)} t</span>}
         {oppgave.estimertKostnad != null && <span>{formatHeleKr(oppgave.estimertKostnad)}</span>}
+        {meldinger[oppgave.id] > 0 && (
+          <span data-chat-merke title="Meldinger i chatten på oppgaven" className="inline-flex items-center gap-1">
+            <MessageSquare className="w-3 h-3" aria-hidden="true" />
+            {meldinger[oppgave.id]}
+            <span className="sr-only"> meldinger</span>
+          </span>
+        )}
         {erPaPause(oppgave, iDag) && (
           <span className="px-2 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300">
             {oppgave.pauseTil ? `På pause til ${formaterDato(oppgave.pauseTil)}` : "På pause"}
@@ -1152,6 +1164,8 @@ export default function OppgaveTavle({
                 <textarea id="oppgave-beskrivelse" rows={3} value={skjema.beskrivelse} onChange={(e) => setSkjema({ ...skjema, beskrivelse: e.target.value })} className={inputKlasse} placeholder="Valgfritt" />
               </div>
             </div>
+
+            {redigerId != null && <OppgaveChat oppgaveId={redigerId} />}
 
             {feil && <p role="alert" className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
             {redigerId != null && (
