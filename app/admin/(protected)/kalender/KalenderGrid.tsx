@@ -585,12 +585,6 @@ export default function KalenderGrid({
           >
             Planlegg
           </button>
-          <Link
-            href="/admin/dagsplan"
-            className="px-3 py-1.5 rounded-md border border-[var(--border)] text-sm bg-[var(--card)] hover:bg-[var(--surface)]"
-          >
-            Planlegg dag
-          </Link>
           {planlegger && (
             <div className="flex rounded-md border border-[var(--border)] overflow-hidden text-sm" role="group" aria-label="Plassering av planleggingstall">
               {(["under", "side"] as const).map((plass) => (

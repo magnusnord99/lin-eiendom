@@ -8,7 +8,7 @@ import { formaterTimer, STANDARD_DAGSTIMER, type PlanTilg } from "@/lib/kalender
 import { beregnPlanEffekt, type BeregnetRad, type PersonPlan } from "@/lib/dagsplan";
 import type { OppgaveTilstand } from "@/lib/oppgave";
 import { leggTilDager } from "@/lib/kalenderstriper";
-import { formaterDagManed } from "../kalender/kalenderTyper";
+import { formaterDagManed } from "../../kalender/kalenderTyper";
 import PlanEffektPanel from "./PlanEffektPanel";
 import { fjernAction, flyttAction, leggTilAction, settTimerAction, settValgAction, type DagsplanResultat } from "./actions";
 
@@ -152,7 +152,7 @@ export default function DagsplanTavle({
 
   const datoKnapp = "px-3 py-1.5 rounded-md border border-[var(--border)] text-sm bg-[var(--card)] hover:bg-[var(--surface)]";
   const valgtKnapp = "px-3 py-1.5 rounded-md border border-[var(--primary)] text-sm bg-[var(--primary)] text-white";
-  const lenke = (d: string) => `/admin/dagsplan?dato=${d}`;
+  const lenke = (d: string) => `/admin/oppgaver/planlegg?dato=${d}`;
   const iMorgen = leggTilDager(iDag, 1);
 
   return (
