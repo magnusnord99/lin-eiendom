@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { tellMeldingerPerOppgave } from "@/lib/chat";
 import { hentOppgaver, tilOppgaveKort } from "@/lib/oppgave";
 import OppgaveSammendrag from "@/components/admin/OppgaveSammendrag";
 import OppgaveTavle from "@/components/admin/OppgaveTavle";
@@ -32,6 +33,8 @@ export default async function AlleOppgaverPage({
     prisma.adminUser.findMany({ select: { id: true, navn: true }, orderBy: { navn: "asc" } }),
   ]);
 
+  const meldinger = await tellMeldingerPerOppgave(prisma, oppgaver.map((o) => o.id));
+
   // Frister er lagret som UTC-midnatt; "i dag" er Oslo-datoen på samme form.
   const iDagIso = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Oslo" }).format(new Date());
 
@@ -43,6 +46,7 @@ export default async function AlleOppgaverPage({
         eiendommer={eiendommer}
         brukere={brukere}
         oppgaver={oppgaver.map(tilOppgaveKort)}
+        meldinger={meldinger}
         iDag={iDagIso}
         kalender={{
           ...grunnlag,
