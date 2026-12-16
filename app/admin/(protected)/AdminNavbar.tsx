@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { signOut } from "next-auth/react";
-import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ExternalLink, LogOut, Menu, Settings, UserRound, X } from "lucide-react";
 import TemaKnapp from "@/components/TemaKnapp";
@@ -141,7 +140,7 @@ export default function AdminNavbar({
           >
             <span className="relative">
               Meny
-              {!apen && ulestEpost > 0 && <span aria-hidden="true" className="absolute -top-1 -right-2 w-2 h-2 rounded-full bg-white" />}
+              {!apen && ulestEpost + ulestChat > 0 && <span aria-hidden="true" className="absolute -top-1 -right-2 w-2 h-2 rounded-full bg-white" />}
             </span>
             {apen ? <X className="w-5 h-5" aria-hidden="true" /> : <Menu className="w-5 h-5" aria-hidden="true" />}
           </button>
@@ -193,9 +192,9 @@ export default function AdminNavbar({
                   <li key={lenke.href}>
                     <Link href={lenke.href} aria-current={aktiv ? "page" : undefined} className={`${mobilRad} ${mobilFarge(aktiv)}`}>
                       {lenke.navn}
-                      {lenke.href === "/admin/epost" && ulestEpost > 0 && (
+                      {merker[lenke.href] > 0 && (
                         <span className="px-1.5 py-0.5 rounded-full bg-white text-[var(--primary)] text-xs font-semibold">
-                          {ulestEpost}
+                          {merker[lenke.href]}
                           <span className="sr-only"> uleste</span>
                         </span>
                       )}
