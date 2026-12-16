@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { hentKalkyleStandard } from "@/lib/innstilling";
 import { hentOkonomi, nokkeltallFor, beregnLaan, beregnPrognose, forstePlussManed, harKommendePoster } from "@/lib/okonomi";
 import { formatHeleKr } from "@/lib/penger";
 import EiendomFaner from "@/components/admin/EiendomFaner";
 import PrognoseTabell, { manedLabel } from "@/components/admin/PrognoseTabell";
-import { hentForutsetninger } from "@/lib/langtidsprognose";
+import { hentForutsetninger, beregnSalg, tilPrognoseEiendom } from "@/lib/langtidsprognose";
 import { EiendomPrognoseSkjema } from "@/components/admin/PrognoseSkjema";
 import OkonomiPanel from "./OkonomiPanel";
 
@@ -27,10 +28,13 @@ export default async function OkonomiPage({ params }: { params: Promise<{ id: st
 
   // «Når alt er i gang»: de samme tallene med løpende poster som ikke har startet ennå.
   const kommende = harKommendePoster(eiendom, iDag) ? nokkeltallFor(eiendom, iDag, 0, true) : null;
-  const prognose = beregnPrognose({ laan: eiendom.laan, poster: eiendom.poster, iDag });
+  // Planlagt salg: netto etter innfridd lån kommer inn i salgsmåneden, og etter den er boligen ute.
+  const prognoseEiendom = tilPrognoseEiendom(eiendom, iDag, (await hentKalkyleStandard(prisma)).salgskostnadProsent);
+  const salg = prognoseEiendom ? beregnSalg(prognoseEiendom, standard, iDag) : null;
+  const prognose = beregnPrognose({ laan: eiendom.laan, poster: eiendom.poster, iDag, salg });
   const harPrognose = eiendom.laan.length > 0 || eiendom.poster.length > 0;
   const pluss = forstePlussManed(prognose);
-  const tjentInnAar = (kommende ?? tall).kontantstrom > 0 && tall.egenkapital > 0 ? tall.egenkapital / ((kommende ?? tall).kontantstrom * 12) : null;
+  const tjentInnAar = salg == null && (kommende ?? tall).kontantstrom > 0 && tall.egenkapital > 0 ? tall.egenkapital / ((kommende ?? tall).kontantstrom * 12) : null;
   const kommendeKort = kommende
     ? [
         { label: "Kontantstrøm per måned", verdi: kr(kommende.kontantstrom), negativ: kommende.kontantstrom < 0, hjelp: `Inntekter ${kr(kommende.inntekt)} · drift ${kr(kommende.drift)}` },
@@ -75,6 +79,20 @@ export default async function OkonomiPage({ params }: { params: Promise<{ id: st
           </div>
         ))}
       </div>
+
+      {salg && (
+        <section className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 mb-8">
+          <h2 className="font-semibold text-[var(--foreground)]">Planlagt salg {salg.dato.split("-").reverse().join(".")}</h2>
+          <p className="text-sm text-[var(--foreground)] mt-2 tabular-nums">
+            Salgssum {kr(salg.salgssum)}
+            {salg.kostnad > 0 && <> − salgskostnader {kr(salg.kostnad)}</>} − innfridd lån {kr(salg.innfridd)} = <span className="font-semibold">{kr(salg.netto)}</span> netto.
+          </p>
+          <p className="text-sm text-[var(--muted)] mt-1">
+            Tallene over viser boligen slik den løper i dag. Prognosene regner med salget: nettoen kommer inn i salgsmåneden, og etter den er det verken leie, kostnader eller lån.
+            Skatt på gevinsten er ikke trukket fra; legg den inn som engangskostnad hvis den skal med. Endre salget nederst på siden.
+          </p>
+        </section>
+      )}
 
       {kommende && (
         <section className="mb-8">
