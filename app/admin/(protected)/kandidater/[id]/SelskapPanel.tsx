@@ -141,14 +141,14 @@ function SaldoDiagram({
           <line x1={x(aktiv)} x2={x(aktiv)} y1={MARG.topp} y2={MARG.topp + INNER_H} className="stroke-[var(--muted)]" strokeWidth={1} />
         )}
         {grunnlinje && (
-          <path d={sti(uten)} fill="none" className="stroke-[var(--muted)]" strokeWidth={2} strokeDasharray="5 4" strokeLinejoin="round" />
+          <path d={sti(uten)} fill="none" className="tegn-linje stroke-[var(--muted)]" strokeWidth={2} strokeDasharray="5 4" strokeLinejoin="round" />
         )}
         {vist.map((s, i) => (
           <path
             key={s.id}
             d={sti(s.verdier)}
             fill="none"
-            className={FARGER[i].strek}
+            className={`tegn-linje ${FARGER[i].strek}`}
             strokeWidth={s.id === valgt ? 3 : 2}
             strokeLinejoin="round"
             strokeLinecap="round"

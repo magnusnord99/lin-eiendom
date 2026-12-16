@@ -74,7 +74,7 @@ export default function PlanGrafer({
           <div key={serie.brukerId} className="grid grid-cols-[6rem_minmax(0,1fr)] items-end gap-3">
             <span className="text-sm text-[var(--foreground)] truncate pb-0.5">{personNavn(serie.brukerId)}</span>
             <div className="grid gap-0.5 h-16 border-b border-[var(--border)]" style={kolonner}>
-              {serie.dager.map((dag) => (
+              {serie.dager.map((dag, i) => (
                 <div
                   key={dag.dato}
                   data-graf-dag={dag.dato}
@@ -83,8 +83,8 @@ export default function PlanGrafer({
                 >
                   {dag.planlagt > 0 && (
                     <div
-                      className={`relative w-full rounded-t ${dag.overbooket ? OVER : PLANLAGT}`}
-                      style={{ height: prosent(dag.planlagt, maks), minHeight: 2 }}
+                      className={`voks-hoyde relative w-full rounded-t ${dag.overbooket ? OVER : PLANLAGT}`}
+                      style={{ height: prosent(dag.planlagt, maks), minHeight: 2, animationDelay: `${Math.min(i * 15, 450)}ms` }}
                     >
                       {dag.overbooket && (
                         <span className="absolute -top-3.5 inset-x-0 text-center text-[10px] leading-none font-bold text-[var(--foreground)]">!</span>
@@ -94,7 +94,7 @@ export default function PlanGrafer({
                   {dag.kapasitet != null && (
                     <span
                       data-graf-kapasitet
-                      className="absolute inset-x-0 h-0.5 bg-[var(--foreground)]"
+                      className="tone-inn absolute inset-x-0 h-0.5 bg-[var(--foreground)]"
                       style={{ bottom: prosent(dag.kapasitet, maks) }}
                     />
                   )}
@@ -127,8 +127,8 @@ export default function PlanGrafer({
               <div key={p.brukerId} className="grid grid-cols-[6rem_minmax(0,1fr)_8rem] items-center gap-3">
                 <span className="text-sm text-[var(--foreground)] truncate">{personNavn(p.brukerId)}</span>
                 <div className="relative h-3 rounded-r bg-[var(--surface)]" title={`${formaterTimer(planlagt)} planlagt av ${formaterTimer(p.kapasitet)} kapasitet`}>
-                  <div className={`h-full rounded-r ${over ? OVER : PLANLAGT}`} style={{ width: prosent(planlagt, maksSum) }} />
-                  <span className="absolute -inset-y-1 w-0.5 bg-[var(--foreground)]" style={{ left: prosent(p.kapasitet, maksSum) }} />
+                  <div className={`voks-bredde h-full rounded-r ${over ? OVER : PLANLAGT}`} style={{ width: prosent(planlagt, maksSum) }} />
+                  <span className="tone-inn absolute -inset-y-1 w-0.5 bg-[var(--foreground)]" style={{ left: prosent(p.kapasitet, maksSum) }} />
                 </div>
                 <span className="text-xs text-[var(--foreground)] text-right whitespace-nowrap">
                   {over ? "! " : ""}

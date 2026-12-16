@@ -35,7 +35,7 @@ function Rader({ maneder, storst }: { maneder: PrognoseManed[]; storst: number }
               {kr(m.kontantstrom)}
               <span className="block h-1 mt-1 rounded-full bg-[var(--surface)] overflow-hidden" aria-hidden="true">
                 <span
-                  className={`block h-full ml-auto rounded-full ${m.kontantstrom < 0 ? "bg-red-500" : "bg-green-600"}`}
+                  className={`voks-bredde voks-bredde-hoyre block h-full ml-auto rounded-full ${m.kontantstrom < 0 ? "bg-red-500" : "bg-green-600"}`}
                   style={{ width: `${bredde}%` }}
                 />
               </span>

@@ -196,8 +196,8 @@ function Fremdriftslinje({ oppgaver, className = "" }: { oppgaver: OppgaveKort[]
       aria-label={`${f.ferdig} av ${f.totalt} oppgaver ferdig`}
       className={`flex h-2 rounded-full overflow-hidden bg-gray-200 dark:bg-white/10 ${className}`}
     >
-      <div className="bg-green-600" style={{ width: andel(f.ferdig) }} />
-      <div className="bg-blue-400" style={{ width: andel(f.pagar) }} />
+      <div className="voks-bredde bg-green-600" style={{ width: andel(f.ferdig) }} />
+      <div className="voks-bredde bg-blue-400" style={{ width: andel(f.pagar) }} />
     </div>
   );
 }
