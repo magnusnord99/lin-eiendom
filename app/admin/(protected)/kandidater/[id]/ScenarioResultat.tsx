@@ -2,6 +2,7 @@ import { CircleCheck, TriangleAlert } from "lucide-react";
 import { STRATEGI_LABELS, type ScenarioVisning } from "@/lib/kandidat/kandidat";
 import type { Tidslinje } from "@/lib/kandidat/tidslinje";
 import { manedLabel } from "@/components/admin/PrognoseTabell";
+import { beregnRegnestykke, type RegneLinje } from "@/lib/kalkyle";
 import { formatHeleKr } from "@/lib/penger";
 
 const kr = (verdi: number) => formatHeleKr(Math.round(verdi));
@@ -18,6 +19,59 @@ function Tall({ label, verdi, hjelp }: { label: string; verdi: string; hjelp?: s
       <dd className="text-sm font-semibold text-[var(--foreground)] tabular-nums">{verdi}</dd>
       {hjelp && <dd className="text-xs text-[var(--muted)]">{hjelp}</dd>}
     </div>
+  );
+}
+
+const rod = "text-red-600 dark:text-red-400";
+
+function Linje({ linje }: { linje: RegneLinje }) {
+  return (
+    <tr className="align-top">
+      <th scope="row" className="py-1 pr-3 text-left font-normal text-[var(--foreground)]">
+        {linje.navn}
+        {linje.hjelp && <span className="block text-xs text-[var(--muted)]">{linje.hjelp}</span>}
+      </th>
+      <td className="py-1 text-right tabular-nums whitespace-nowrap text-[var(--foreground)]">{kr(linje.belop)}</td>
+    </tr>
+  );
+}
+
+function Sum({ navn, belop, endelig }: { navn: string; belop: number; endelig?: boolean }) {
+  return (
+    <tr className={`border-t ${endelig ? "border-[var(--foreground)]" : "border-[var(--border)]"}`}>
+      <th scope="row" className="py-1.5 pr-3 text-left font-semibold text-[var(--foreground)]">{navn}</th>
+      <td className={`py-1.5 text-right tabular-nums whitespace-nowrap font-semibold ${belop < 0 ? rod : "text-[var(--foreground)]"}`}>{kr(belop)}</td>
+    </tr>
+  );
+}
+
+// Regnestykket bak hovedtallet på kortet, linje for linje. Lukket til man åpner det.
+function Regnestykke({ scenario: s }: { scenario: ScenarioVisning }) {
+  const r = beregnRegnestykke(s.input);
+  const salg = s.strategi === "salg";
+  return (
+    <details className="pt-4 border-t border-[var(--border)] text-sm">
+      <summary className="text-[var(--primary-text)] cursor-pointer hover:underline">Vis regnestykket</summary>
+      <table className="w-full mt-3">
+        <caption className="text-left text-xs text-[var(--muted)] pb-2">
+          {salg ? "Fra salgspris til fortjeneste. Kostnader står med minus." : "En vanlig måned med utleie. Kostnader står med minus."}
+        </caption>
+        <tbody>
+          {(salg ? r.salg.linjer : r.leie.linjer).map((linje) => (
+            <Linje key={linje.navn} linje={linje} />
+          ))}
+          {salg ? (
+            <>
+              <Sum navn="Fortjeneste før skatt" belop={r.salg.forSkatt} />
+              <Linje linje={r.salg.skatt} />
+              <Sum navn="Fortjeneste etter skatt" belop={r.salg.etterSkatt} endelig />
+            </>
+          ) : (
+            <Sum navn="Kontantstrøm per måned, før skatt" belop={r.leie.kontantstrom} endelig />
+          )}
+        </tbody>
+      </table>
+    </details>
   );
 }
 
@@ -95,6 +149,8 @@ export default function ScenarioResultat({ scenarier }: { scenarier: ScenarioMed
                   <Tall label="Leie under oppussingen" verdi={`${kr(s.leieUnderOppussingMnd)} /mnd`} hjelp={`I ${mnd(t.byggeMnd)}`} />
                 )}
               </dl>
+
+              <Regnestykke scenario={s} />
             </article>
           );
         })}

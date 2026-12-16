@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { beregnKalkyle, beregnStresstest, type KalkyleInput } from "./kalkyle";
+import { beregnKalkyle, beregnRegnestykke, beregnStresstest, type KalkyleInput } from "./kalkyle";
 
 const grunn: KalkyleInput = {
   kjopesum: 2_000_000, omkostninger: 50_000, fellesgjeld: 0, lopendePerAar: 24_000,
@@ -111,5 +111,48 @@ describe("boligen som verdi", () => {
     expect(k.verdi.belaaningsgrad).toBe(62.1);
     // Verdiskapingen er fortjenesten før salgskostnader og skatt.
     expect(k.salg.fortjenesteForSkatt).toBe(450_000 - 56_000);
+  });
+});
+
+describe("beregnRegnestykke", () => {
+  const sum = (linjer: Array<{ belop: number }>) => Math.round(linjer.reduce((s, l) => s + l.belop, 0) * 100) / 100;
+
+  it("salgslinjene summerer seg til fortjenesten på kortet", () => {
+    const r = beregnRegnestykke(grunn);
+    const k = beregnKalkyle(grunn);
+    expect(r.salg.linjer.map((l) => [l.navn, l.belop])).toEqual([
+      ["Salgspris", 2_600_000],
+      ["Salgskostnader", -65_000],
+      ["Kjøpesum", -2_000_000],
+      ["Omkostninger ved kjøpet", -50_000],
+      ["Oppussing", -190_000],
+      ["Renter til boligen er solgt", -17_000],
+      ["Felleskost, avgifter og forsikring", -4_000],
+    ]);
+    expect(sum(r.salg.linjer)).toBe(k.salg.fortjenesteForSkatt);
+    expect(r.salg.forSkatt).toBe(k.salg.fortjenesteForSkatt);
+    expect(r.salg.skatt.belop).toBe(-k.salg.skatt);
+    expect(r.salg.etterSkatt).toBe(k.salg.fortjeneste);
+  });
+
+  it("månedslinjene summerer seg til kontantstrømmen på kortet", () => {
+    for (const input of [grunn, { ...grunn, laan: { ...grunn.laan, type: "annuitet" as const } }]) {
+      const r = beregnRegnestykke(input);
+      expect(sum(r.leie.linjer)).toBeCloseTo(beregnKalkyle(input).leie.kontantstromMnd, 1);
+      expect(r.leie.kontantstrom).toBe(beregnKalkyle(input).leie.kontantstromMnd);
+    }
+    expect(beregnRegnestykke(grunn).leie.linjer.map((l) => l.belop)).toEqual([15_000, -750, -2_000, -750, -8_500, 0]);
+  });
+
+  it("et tap gir ingen skatt, og salgstid og leie under oppussingen er med", () => {
+    const tap = { ...grunn, verdiEtter: 2_000_000, ventetidMnd: 3, leieUnderOppussingMnd: 5_000, fellesgjeld: 300_000 };
+    const r = beregnRegnestykke(tap);
+    const k = beregnKalkyle(tap);
+    expect(k.salg.fortjeneste).toBeLessThan(0);
+    expect(r.salg.skatt).toMatchObject({ belop: 0, hjelp: "Ingen skatt når det går med tap" });
+    expect(r.salg.etterSkatt).toBe(k.salg.fortjeneste);
+    expect(sum(r.salg.linjer)).toBe(k.salg.fortjenesteForSkatt);
+    expect(r.salg.linjer.find((l) => l.navn === "Leie under oppussingen")).toMatchObject({ belop: 10_000, hjelp: "2 måneder" });
+    expect(r.salg.linjer.find((l) => l.navn === "Renter til boligen er solgt")?.hjelp).toBe("5 måneder à 8\u00a0500 kr");
   });
 });
