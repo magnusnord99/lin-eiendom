@@ -45,7 +45,7 @@ export default async function OkonomiPage({ params }: { params: Promise<{ id: st
     { label: "Netto yield", verdi: pst(tall.nettoYield), hjelp: `Brutto ${pst(tall.bruttoYield)}` },
     { label: "Avkastning på egenkapital", verdi: pst(tall.egenkapitalavkastning), hjelp: `Egenkapital ${kr(tall.egenkapital)}` },
     { label: "Restgjeld", verdi: kr(tall.restgjeld), hjelp: `Belåningsgrad ${pst(tall.belaaningsgrad)}` },
-    { label: "Totalkostnad", verdi: kr(tall.totalkostnad), hjelp: `Kjøpesum ${eiendom.kjopesum != null ? kr(eiendom.kjopesum) : "mangler"} + utgifter ${kr(eiendom.sumUtgifter)}` },
+    { label: "Totalkostnad", verdi: kr(tall.totalkostnad), hjelp: `Kjøpesum ${eiendom.kjopesum != null ? kr(eiendom.kjopesum) : "mangler"} + omkostninger ${eiendom.kjopsomkostninger != null ? kr(eiendom.kjopsomkostninger) : "mangler"} + utgifter ${kr(eiendom.sumUtgifter)}` },
   ];
 
   const linjer: Array<{ tekst: string; belop: number; sum?: boolean }> = [

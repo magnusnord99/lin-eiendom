@@ -83,6 +83,12 @@ describe("beregnNokkeltall", () => {
     });
   });
 
+  it("regner kjøpsomkostningene med i totalkostnaden, egenkapitalen og yielden", () => {
+    const tall = beregnNokkeltall({ ...grunn, kjopsomkostninger: 100_000 });
+    // 240 000 i årsleie av 2 500 000, og 192 000 etter drift.
+    expect(tall).toMatchObject({ totalkostnad: 2_500_000, egenkapital: 1_300_000, bruttoYield: 9.6, nettoYield: 7.7 });
+  });
+
   it("trekker avdrag fra kontantstrømmen, men ikke fra resultatet før avdrag", () => {
     const tall = beregnNokkeltall({ ...grunn, laan: [laan({ type: "serie" })] });
     expect(tall).toMatchObject({ avdrag: 5_000, laanekostnad: 11_000, kontantstrom: 5_000, resultatForAvdrag: 10_000 });

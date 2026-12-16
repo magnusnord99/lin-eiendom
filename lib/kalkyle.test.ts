@@ -87,8 +87,10 @@ describe("beregnKalkyle", () => {
 describe("beregnStresstest", () => {
   it("øker renten, oppussingen og senker leien", () => {
     const s = beregnStresstest(grunn);
-    expect(s.rente.baerekostnad).toBe(26_666.66);
-    expect(s.rente.leie.kontantstromMnd).toBe(166.67);
+    // Rente 6 + 3 = 9 %: 1 700 000 × 0,09 / 12 = 12 750 i renter, + 2 000 i drift, i to måneder.
+    expect(s.rente.baerekostnad).toBe(29_500);
+    // (180 000 × 0,95 − 24 000 − 9 000) / 12 − 12 750
+    expect(s.rente.leie.kontantstromMnd).toBe(-1_250);
     expect(s.oppussing.oppussing).toBe(228_000);
     expect(s.leie.leie.bruttoYield).toBe(7.2);
   });
@@ -105,7 +107,8 @@ describe("boligen som verdi", () => {
     // 2 800 000 − (2 000 000 + 50 000 + 300 000). Fellesgjelden følger boligen og holdes utenfor.
     expect(k.verdi.verdiskaping).toBe(450_000);
     expect(k.verdi.egenkapitalIBoligen).toBe(1_100_000);
-    expect(k.verdi.belaaningsgrad).toBe(60.7);
+    // Fellesgjelden er med på begge sider: (1 700 000 + 100 000) / (2 800 000 + 100 000).
+    expect(k.verdi.belaaningsgrad).toBe(62.1);
     // Verdiskapingen er fortjenesten før salgskostnader og skatt.
     expect(k.salg.fortjenesteForSkatt).toBe(450_000 - 56_000);
   });

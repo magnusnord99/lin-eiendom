@@ -219,7 +219,7 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
       return {
         id: e.id, tittel: e.tittel, adresse: e.adresse, by: e.by, type: e.type, status: e.status,
         pris: e.pris, storrelse: e.storrelse, rom: e.rom, bad: e.bad, beskrivelse: e.beskrivelse,
-        kjopsdato: iso(e.kjopsdato), prosjektStart: iso(e.prosjektStart), planlagtFerdig: iso(e.planlagtFerdig),
+        kjopsdato: iso(e.kjopsdato), salgsdato: iso(e.salgsdato), prosjektStart: iso(e.prosjektStart), planlagtFerdig: iso(e.planlagtFerdig),
         oversikt: oversikt && { ...oversikt, burnup: undefined },
       };
     }
@@ -238,10 +238,13 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
     bad: z.number().int().min(0).nullable().optional(),
     kjopesum: z.number().int().min(0).max(MAKS_BELOP).nullable().optional(),
     salgssum: z.number().int().min(0).max(MAKS_BELOP).nullable().optional(),
+    kjopsomkostninger: z.number().int().min(0).max(MAKS_BELOP).nullable().optional().describe("Dokumentavgift, tinglysing og andre omkostninger ved kjøpet"),
+    salgskostnad: z.number().int().min(0).max(MAKS_BELOP).nullable().optional().describe("Megler og andre kostnader ved salget. Tom = regnes fra standardprosenten"),
     estimertVerdiEtterOppussing: z.number().int().min(0).max(MAKS_BELOP).nullable().optional().describe("Forventet salgspris"),
     budsjettRamme: z.number().int().min(0).max(MAKS_BELOP).nullable().optional().describe("Kostnadsramme for oppussingen"),
     estimerteTimer: z.number().int().min(0).nullable().optional(),
     kjopsdato: datoSkjema.nullable().optional(),
+    salgsdato: datoSkjema.nullable().optional(),
     prosjektStart: datoSkjema.nullable().optional(),
     planlagtFerdig: datoSkjema.nullable().optional(),
   };

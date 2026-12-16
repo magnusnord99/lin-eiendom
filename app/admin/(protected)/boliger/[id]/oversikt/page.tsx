@@ -61,9 +61,7 @@ export default async function OversiktPage({ params }: { params: Promise<{ id: s
           verdi={o.estimertFortjeneste != null ? formatHeleKr(o.estimertFortjeneste) : "–"}
           hjelp={
             o.estimertFortjeneste != null
-              ? o.fortjenesteErEstimat
-                ? "Salgspris − kjøpesum − det høyeste av budsjett og utgifter"
-                : "Salgssum − kjøpesum − utgifter"
+              ? `Før skatt. Etter salgskostnader, omkostninger, ${o.fortjenesteErEstimat ? "det høyeste av budsjett og utgifter" : "utgifter"} og renter. Se Fortjeneste`
               : "Sett kjøpesum og forventet salgspris under Detaljer"
           }
         />

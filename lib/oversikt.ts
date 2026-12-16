@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@/app/generated/prisma/client";
 import { beregnDriftskonto, beregnEierandeler } from "./kapitalinnskudd";
-import { beregnArbeidstimerAndeler } from "./fortjeneste";
+import { beregnArbeidstimerAndeler, beregnProsjektresultat, hentResultatgrunnlag, type Prosjektresultat } from "./fortjeneste";
 import { hentBudsjettForEiendom } from "./budsjett";
 import { rundTilOre } from "./penger";
 
@@ -99,10 +99,12 @@ export type Prosjektoversikt = {
   // Sum av delprosjektenes (detaljerte) budsjett.
   planlagteKostnader: number;
   totalUtgifter: number;
-  // (Salgssum eller forventet salgspris) − kjøpesum − det høyeste av planlagte
-  // kostnader og faktiske utgifter. null når kjøpesum eller salgspris mangler.
+  // Fortjeneste før skatt, regnet som på fortjenestesiden: salgspris minus salgskostnader,
+  // kjøpesum, kjøpsomkostninger, oppussing og renter. null når kjøpesum eller salgspris mangler.
   estimertFortjeneste: number | null;
   fortjenesteErEstimat: boolean;
+  // Hele regnestykket bak fortjenesten, eller null når den ikke kan regnes.
+  resultat: Prosjektresultat | null;
   estimerteTimer: number | null;
   totaleTimer: number;
   driftskonto: { innbetalt: number; betaltFraDriftskonto: number; saldo: number };
@@ -144,7 +146,7 @@ export async function hentProsjektoversikt(
   });
   if (!eiendom) return null;
 
-  const [budsjett, driftskonto, eierandeler, timeandeler, utgifter, timer] = await Promise.all([
+  const [budsjett, driftskonto, eierandeler, timeandeler, utgifter, timer, grunnlag] = await Promise.all([
     hentBudsjettForEiendom(prisma, eiendomId),
     beregnDriftskonto(prisma, eiendomId),
     beregnEierandeler(prisma, eiendomId),
@@ -154,16 +156,15 @@ export async function hentProsjektoversikt(
       where: { delprosjekt: { eiendomId } },
       select: { dato: true, antallTimer: true },
     }),
+    hentResultatgrunnlag(prisma, eiendomId, naa),
   ]);
 
   const timerPerBruker = new Map(timeandeler.map((rad) => [rad.brukerId, rad]));
-  const salgspris = eiendom.salgssum ?? eiendom.estimertVerdiEtterOppussing;
   const fortjenesteErEstimat = eiendom.salgssum == null;
-  const kostnadsgrunnlag = fortjenesteErEstimat
-    ? Math.max(budsjett.totalBudsjett, budsjett.totalFaktisk)
-    : budsjett.totalFaktisk;
-  const estimertFortjeneste =
-    eiendom.kjopesum != null && salgspris != null ? rundTilOre(salgspris - eiendom.kjopesum - kostnadsgrunnlag) : null;
+  const resultat = grunnlag
+    ? beregnProsjektresultat({ ...grunnlag, totalUtgifter: budsjett.totalFaktisk, budsjettert: budsjett.totalBudsjett })
+    : null;
+  const estimertFortjeneste = resultat?.fortjeneste ?? null;
 
   // Planen i burn-up er det detaljerte budsjettet, eller kostnadsrammen når det ikke er budsjettert ennå.
   const planlagtUtgift = budsjett.totalBudsjett > 0 ? budsjett.totalBudsjett : eiendom.budsjettRamme ?? 0;
@@ -195,6 +196,7 @@ export async function hentProsjektoversikt(
     totalUtgifter: budsjett.totalFaktisk,
     estimertFortjeneste,
     fortjenesteErEstimat,
+    resultat,
     estimerteTimer: eiendom.estimerteTimer,
     totaleTimer: budsjett.totalTimer,
     driftskonto,

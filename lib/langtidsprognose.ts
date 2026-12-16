@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@/app/generated/prisma/client";
 import { helemaneder, hentOkonomi, perManed, restgjeldEtter, type EiendomOkonomi, type LaanVilkaar, type PrognosePost } from "./okonomi";
+import { hentKalkyleStandard } from "./innstilling";
 import { MAKS_BELOP, rundTilOre } from "./penger";
 
 // Langtidsprognose: kontantstrøm, boligverdi og gjeld flere år frem for boligene
@@ -65,7 +66,8 @@ export type PrognoseEiendom = {
   leievekst?: number | null;
   kostnadsvekst?: number | null;
   // Planlagt salg. Uten sum selges boligen for beregnet verdi i salgsmåneden.
-  salg?: { dato: string; sum: number | null } | null;
+  // `kostnadProsent` er megler og andre salgskostnader i prosent av salgssummen.
+  salg?: { dato: string; sum: number | null; kostnadProsent?: number } | null;
   // Kjøp frem i tid: egenkapitalen (kjøpesum + omkostninger − lån) går ut i kjøpsmåneden,
   // og ingenting teller før den. Et kjøp tilbake i tid regnes som en bolig selskapet eier.
   kjop?: { dato: string; kjopesum: number; omkostninger: number } | null;
@@ -84,7 +86,7 @@ export type PrognoseAar = {
   gebyr: number;
   // Inntekt − drift − renter − gebyr − avdrag.
   driftskontantstrom: number;
-  // Netto fra salg: salgssum − innfridd lån.
+  // Netto fra salg: salgssum − salgskostnader − innfridd lån.
   salg: number;
   // Egenkapital brukt på kjøp (negativt tall).
   kjop: number;
@@ -204,7 +206,7 @@ function simulerEiendom(e: PrognoseEiendom, f: Forutsetninger, iDag: string, ant
     rad.restgjeld = laan.reduce((sum, l) => sum + (l.vilkaar.startDato <= m.siste ? l.rest : 0), 0);
 
     if (e.salg != null && e.salg.dato <= m.siste) {
-      rad.salg = (e.salg.sum ?? rad.verdi) - rad.restgjeld;
+      rad.salg = (e.salg.sum ?? rad.verdi) * (1 - (e.salg.kostnadProsent ?? 0) / 100) - rad.restgjeld;
       rad.verdi = 0;
       rad.restgjeld = 0;
       solgt = true;
@@ -295,8 +297,8 @@ export function beregnLangtidsprognose(input: {
 
 // En bolig selskapet eier eller vurderer, slik prognosen trenger den. Boliger med
 // status «vurderes» er planlagte kjøp: de kjøpes på kjøpsdatoen (i dag hvis den mangler).
-// Solgte boliger er ikke med.
-export function tilPrognoseEiendom(e: EiendomOkonomi, iDag: string): PrognoseEiendom | null {
+// Solgte boliger er ikke med. `salgskostnadProsent` trekkes fra et planlagt salg.
+export function tilPrognoseEiendom(e: EiendomOkonomi, iDag: string, salgskostnadProsent = 0): PrognoseEiendom | null {
   if (e.status === "solgt") return null;
   const planlagt = e.status === "vurderes";
   const totalkostnad = (e.kjopesum ?? 0) + e.sumUtgifter;
@@ -312,8 +314,10 @@ export function tilPrognoseEiendom(e: EiendomOkonomi, iDag: string): PrognoseEie
     prisvekst: e.prisvekstProsent,
     leievekst: e.leievekstProsent,
     kostnadsvekst: e.kostnadsvekstProsent,
-    salg: e.planlagtSalgDato ? { dato: e.planlagtSalgDato, sum: e.planlagtSalgssum } : null,
-    kjop: planlagt ? { dato: e.kjopsdato != null && e.kjopsdato > iDag ? e.kjopsdato : iDag, kjopesum: e.kjopesum ?? 0, omkostninger: 0 } : null,
+    salg: e.planlagtSalgDato ? { dato: e.planlagtSalgDato, sum: e.planlagtSalgssum, kostnadProsent: salgskostnadProsent } : null,
+    kjop: planlagt
+      ? { dato: e.kjopsdato != null && e.kjopsdato > iDag ? e.kjopsdato : iDag, kjopesum: e.kjopesum ?? 0, omkostninger: e.kjopsomkostninger ?? 0 }
+      : null,
   };
 }
 
@@ -327,8 +331,8 @@ export async function hentPlanlagteKjop(prisma: PrismaClient): Promise<PrognoseE
 }
 
 export async function hentPrognoseEiendommer(prisma: PrismaClient, iDag: string): Promise<PrognoseEiendom[]> {
-  const [eiendommer, planlagte] = await Promise.all([hentOkonomi(prisma), hentPlanlagteKjop(prisma)]);
-  return [...eiendommer.map((e) => tilPrognoseEiendom(e, iDag)).filter((e) => e != null), ...planlagte.map((p) => ({ ...p, planlagt: true }))];
+  const [eiendommer, planlagte, standard] = await Promise.all([hentOkonomi(prisma), hentPlanlagteKjop(prisma), hentKalkyleStandard(prisma)]);
+  return [...eiendommer.map((e) => tilPrognoseEiendom(e, iDag, standard.salgskostnadProsent)).filter((e) => e != null), ...planlagte.map((p) => ({ ...p, planlagt: true }))];
 }
 
 export async function hentForutsetninger(prisma: PrismaClient): Promise<Forutsetninger> {
