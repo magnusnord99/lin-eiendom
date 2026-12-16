@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LAAN_TYPER, LAAN_TYPE_LABELS } from "@/lib/okonomi";
 import { formatHeleKr, tolkBelop } from "@/lib/penger";
+import BildeGalleri from "./BildeGalleri";
 import Link from "next/link";
 import {
   KANDIDAT_STATUSER, KANDIDAT_STATUS_LABELS, paakrevdeKostnadsfelt,
@@ -171,6 +172,15 @@ function Rad({ label, hjelp, children }: { label: string; hjelp?: string; childr
 
 const kortKlasse = "bg-[var(--card)] rounded-xl border border-[var(--border)] p-5";
 
+function Pristall({ label, verdi }: { label: string; verdi: string }) {
+  return (
+    <div className="pb-0.5">
+      <p className="text-xs text-[var(--muted)]">{label}</p>
+      <p className="text-base font-semibold tabular-nums text-[var(--foreground)]">{verdi}</p>
+    </div>
+  );
+}
+
 export default function KandidatPanel({
   kandidat, feltkilder, standard, grunnlag, bilder, scenarier, eiendomFinnes, resultat,
 }: {
@@ -232,6 +242,25 @@ export default function KandidatPanel({
                 </a>
               )}
             </p>
+            {/* Prisen kalkylen regner med, godt synlig. */}
+            <div className="flex flex-wrap items-end gap-x-8 gap-y-2 mt-4">
+              <div>
+                <p className="text-xs text-[var(--muted)]">
+                  {kandidat.kjopesum != null ? "Kjøpesum" : kandidat.prisantydning != null ? "Prisantydning" : "Pris"}
+                </p>
+                <p className="text-3xl font-bold tabular-nums text-[var(--foreground)]">
+                  {kandidat.kjopesum != null || kandidat.prisantydning != null ? kr(grunnlag.kjopesum) : "Ikke satt"}
+                </p>
+              </div>
+              {kandidat.kjopesum != null && kandidat.prisantydning != null && kandidat.kjopesum !== kandidat.prisantydning && (
+                <Pristall label="Prisantydning" verdi={kr(kandidat.prisantydning)} />
+              )}
+              {(kandidat.omkostninger ?? 0) > 0 && <Pristall label="Omkostninger" verdi={kr(kandidat.omkostninger ?? 0)} />}
+              {(kandidat.fellesgjeld ?? 0) > 0 && <Pristall label="Fellesgjeld" verdi={kr(kandidat.fellesgjeld ?? 0)} />}
+              {(kandidat.braI ?? 0) > 0 && grunnlag.kjopesum > 0 && (
+                <Pristall label="Pris per m²" verdi={kr(Math.round((grunnlag.kjopesum + (kandidat.fellesgjeld ?? 0)) / (kandidat.braI ?? 1)))} />
+              )}
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {kandidat.status === "kjopt" ? (
@@ -274,16 +303,7 @@ export default function KandidatPanel({
           </div>
         </div>
         {feil && <p className="text-sm text-red-600 dark:text-red-400 mt-2">{feil}</p>}
-        {bilder.length > 0 && (
-          <div className="flex gap-2 mt-4 overflow-x-auto pb-1">
-            {bilder.slice(0, 8).map((url) => (
-              <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="shrink-0">
-                {/* eslint-disable-next-line @next/next/no-img-element -- annonsebilder vises direkte fra FINN */}
-                <img src={url} alt="" loading="lazy" className="h-24 w-36 object-cover rounded-md border border-[var(--border)]" />
-              </a>
-            ))}
-          </div>
-        )}
+        <BildeGalleri bilder={bilder} />
       </header>
 
       {resultat}

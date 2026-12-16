@@ -79,6 +79,16 @@ export default function ScenarioResultat({ scenarier }: { scenarier: ScenarioMed
                     <Tall label="Leie per måned" verdi={kr(s.leieMnd)} hjelp={`Fra ${manedLabel(t.ferdig)}`} />
                     <Tall label="Netto yield" verdi={pst(s.kalkyle.leie.nettoYield)} hjelp="Før skatt" />
                     <Tall label="Avkastning på egenkapital" verdi={pst(s.kalkyle.leie.egenkapitalavkastning)} hjelp="Per år, før skatt" />
+                    <Tall
+                      label="Verdi etter oppussing"
+                      verdi={kr(s.verdiEtter)}
+                      hjelp={s.verdiEtterGjettet ? "Gjettet: kjøpesum + oppussing" : `Egenkapital i boligen ${kr(s.kalkyle.verdi.egenkapitalIBoligen)}`}
+                    />
+                    <Tall
+                      label="Verdiskaping"
+                      verdi={kr(s.kalkyle.verdi.verdiskaping)}
+                      hjelp={s.verdiEtterGjettet ? "Sett en verdi i oppsettet" : "Verdi minus alt dere har lagt ut"}
+                    />
                   </>
                 )}
                 {s.leieUnderOppussingMnd > 0 && t.byggeMnd > 0 && (

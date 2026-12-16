@@ -121,3 +121,14 @@ describe("leggPaaSelskapet", () => {
     expect(rader[0].hendelser).toEqual([]);
   });
 });
+
+describe("restgjeld", () => {
+  it("følger lånet ved utleie og er 0 etter et salg", () => {
+    const leie = beregnTidslinje({ kalkyle: grunn, strategi: "leie", start: "2027-01", maneder: 6 });
+    expect(leie.maneder.map((m) => m.restgjeld)).toEqual(Array(6).fill(1_700_000));
+    const salg = beregnTidslinje({ kalkyle: { ...grunn, ventetidMnd: 2 }, strategi: "salg", start: "2027-01", maneder: 8 });
+    expect(salg.maneder[4].restgjeld).toBe(1_700_000);
+    expect(salg.maneder[5].restgjeld).toBe(0);
+    expect(salg.maneder[7].restgjeld).toBe(0);
+  });
+});

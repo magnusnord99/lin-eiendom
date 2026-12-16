@@ -20,6 +20,16 @@ export type KalkyleInput = {
 export type Kalkyle = {
   oppussing: number; baerekostnad: number; totalinvestering: number; laan: number; egenkapital: number;
   leie: { bruttoYield: number | null; nettoYield: number | null; kontantstromMnd: number; egenkapitalavkastning: number | null };
+  // Boligen som verdi etter oppussingen, uansett om den leies ut eller selges.
+  verdi: {
+    etter: number;
+    // Verdien minus alt eieren har lagt ut (uten fellesgjeld). Før salgskostnader og skatt.
+    verdiskaping: number;
+    // Verdien minus lånet: egenkapitalen som står i boligen.
+    egenkapitalIBoligen: number;
+    // Lånet i prosent av verdien etter oppussingen.
+    belaaningsgrad: number | null;
+  };
   salg: { fortjenesteForSkatt: number; skatt: number; fortjeneste: number; egenkapitalavkastning: number | null; verdiPerOppussingskrone: number | null };
 };
 
@@ -67,6 +77,12 @@ export function beregnKalkyle(input: KalkyleInput): Kalkyle {
       nettoYield: prosent(aarligNetto, totalinvestering),
       kontantstromMnd: rundTilOre(aarligNetto / 12 - termin.renter - termin.avdrag),
       egenkapitalavkastning: prosent(aarligNetto - termin.renter * 12, egenkapital),
+    },
+    verdi: {
+      etter: rundTilOre(input.verdiEtter),
+      verdiskaping: rundTilOre(input.verdiEtter - (totalinvestering - input.fellesgjeld)),
+      egenkapitalIBoligen: rundTilOre(input.verdiEtter - input.laan.belop),
+      belaaningsgrad: prosent(input.laan.belop, input.verdiEtter),
     },
     salg: {
       fortjenesteForSkatt: rundTilOre(fortjenesteForSkatt),

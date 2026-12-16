@@ -25,6 +25,8 @@ export type ScenarioManed = {
   kontantstrom: number;
   // Summen av kontantstrømmen fra og med kjøpet.
   akkumulert: number;
+  // Det som står igjen av lånet ved månedens slutt. 0 etter et salg.
+  restgjeld: number;
   hendelser: string[];
 };
 
@@ -81,7 +83,7 @@ export function beregnTidslinje(input: {
   for (let i = 0; i < input.maneder; i++) {
     const rad: ScenarioManed = {
       maned: leggTilManeder(input.start, i),
-      kjop: 0, oppussing: 0, leie: 0, drift: 0, renter: 0, avdrag: 0, salg: 0, kontantstrom: 0, akkumulert: 0, hendelser: [],
+      kjop: 0, oppussing: 0, leie: 0, drift: 0, renter: 0, avdrag: 0, salg: 0, kontantstrom: 0, akkumulert: 0, restgjeld: 0, hendelser: [],
     };
     // Etter salget er boligen ute av regnskapet.
     const eid = salgMnd == null || i <= salgMnd;
@@ -119,10 +121,11 @@ export function beregnTidslinje(input: {
       rad.hendelser.push("Salg");
     }
 
+    rad.restgjeld = salgMnd != null && i >= salgMnd ? 0 : restgjeldEtter(laan, i);
     rad.kontantstrom = rad.leie + rad.salg - rad.kjop - rad.oppussing - rad.drift - rad.renter - rad.avdrag;
     akkumulert += rad.kontantstrom;
     rad.akkumulert = akkumulert;
-    for (const felt of ["kjop", "oppussing", "leie", "drift", "renter", "avdrag", "salg", "kontantstrom", "akkumulert"] as const) {
+    for (const felt of ["kjop", "oppussing", "leie", "drift", "renter", "avdrag", "salg", "kontantstrom", "akkumulert", "restgjeld"] as const) {
       rad[felt] = rundTilOre(rad[felt]);
     }
     maneder.push(rad);
