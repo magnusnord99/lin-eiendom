@@ -9,6 +9,8 @@ import { TallFelt, kjor, kr, inputKlasse } from "./KandidatPanel";
 
 export type SelskapScenario = {
   id: number; navn: string; strategi: string;
+  // Boligens verdi etter oppussingen, og om den bare er en gjetning.
+  verdiEtter: number; verdiEtterGjettet: boolean;
   // Selskapet måned for måned med dette scenariet lagt oppå.
   rader: SelskapManed[];
   // Scenariet alene, fra og med kjøpsmåneden.
@@ -188,6 +190,8 @@ export default function SelskapPanel({
   const pLavest = p.reduce((min, r) => (r.akkumulert < min.akkumulert ? r : min), p[0]);
   const pSiste = p[p.length - 1];
   const pTjentInn = p.find((r, i) => i > 0 && r.akkumulert >= 0)?.maned ?? null;
+  // Ved utleie står verdien igjen i boligen: verdien minus det som er igjen av lånet.
+  const iBoligen = valgt.strategi === "salg" ? 0 : valgt.verdiEtter - pSiste.restgjeld;
   const th = "py-2 px-3 font-medium text-right";
   const td = "py-2 px-3 text-right tabular-nums";
   const rod = "text-red-600 dark:text-red-400";
@@ -283,13 +287,24 @@ export default function SelskapPanel({
               {pTjentInn ? "Første måned prosjektet er i pluss samlet" : `Etter ${p.length} måneder er prosjektet fortsatt i minus samlet`}
             </p>
           </div>
-          <div className="rounded-lg border border-[var(--border)] p-4">
-            <p className="text-xs text-[var(--muted)]">Samlet ved slutten, {manedLabel(pSiste.maned)}</p>
-            <p className={`text-2xl font-bold tabular-nums ${pSiste.akkumulert < 0 ? rod : "text-[var(--foreground)]"}`}>{kr(pSiste.akkumulert)}</p>
-            <p className="text-xs text-[var(--muted)]">
-              {valgt.strategi === "salg" ? "Etter salg, innfridd lån og skatt" : `Siste måned: ${kr(pSiste.kontantstrom)}. Boligens verdi er ikke med`}
-            </p>
-          </div>
+          {valgt.strategi === "salg" ? (
+            <div className="rounded-lg border border-[var(--border)] p-4">
+              <p className="text-xs text-[var(--muted)]">Samlet ved slutten, {manedLabel(pSiste.maned)}</p>
+              <p className={`text-2xl font-bold tabular-nums ${pSiste.akkumulert < 0 ? rod : "text-[var(--foreground)]"}`}>{kr(pSiste.akkumulert)}</p>
+              <p className="text-xs text-[var(--muted)]">Etter salg, innfridd lån og skatt</p>
+            </div>
+          ) : (
+            <div className="rounded-lg border border-[var(--border)] p-4">
+              <p className="text-xs text-[var(--muted)]">Resultat med boligens verdi, {manedLabel(pSiste.maned)}</p>
+              <p className={`text-2xl font-bold tabular-nums ${pSiste.akkumulert + iBoligen < 0 ? rod : "text-[var(--foreground)]"} ${valgt.verdiEtterGjettet ? "italic" : ""}`}>
+                {kr(pSiste.akkumulert + iBoligen)}
+              </p>
+              <p className="text-xs text-[var(--muted)]">
+                Kontantstrøm {kr(pSiste.akkumulert)} + egenkapital i boligen {kr(iBoligen)}.{" "}
+                {valgt.verdiEtterGjettet ? "Verdien er gjettet." : "Før salgskostnader og skatt."}
+              </p>
+            </div>
+          )}
         </div>
         ) : (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-5">

@@ -20,6 +20,7 @@ describe("beregnKalkyle", () => {
     expect(beregnKalkyle(grunn)).toEqual({
       oppussing: 190_000, baerekostnad: 21_000, totalinvestering: 2_261_000, laan: 1_700_000, egenkapital: 561_000,
       leie: { bruttoYield: 8.0, nettoYield: 6.1, kontantstromMnd: 3_000, egenkapitalavkastning: 6.4 },
+      verdi: expect.objectContaining({ etter: 2_600_000, verdiskaping: 274_000 + 2_600_000 * 2.5 / 100 }),
       salg: { fortjenesteForSkatt: 274_000, skatt: 60_280, fortjeneste: 213_720, egenkapitalavkastning: 38.1, verdiPerOppussingskrone: 3.16 },
     });
   });
@@ -90,5 +91,22 @@ describe("beregnStresstest", () => {
     expect(s.rente.leie.kontantstromMnd).toBe(166.67);
     expect(s.oppussing.oppussing).toBe(228_000);
     expect(s.leie.leie.bruttoYield).toBe(7.2);
+  });
+});
+
+describe("boligen som verdi", () => {
+  it("regner verdiskaping, egenkapital i boligen og belåningsgrad", () => {
+    const k = beregnKalkyle({
+      kjopesum: 2_000_000, omkostninger: 50_000, fellesgjeld: 100_000, lopendePerAar: 0,
+      laan: { belop: 1_700_000, rente: 0, type: "avdragsfri", lopetidAar: 25 },
+      poster: [{ mengde: 1, enhetspris: 300_000 }], byggetidMnd: 0, verdiEtter: 2_800_000, leieMnd: 15_000,
+      salgskostnadProsent: 2, skattProsent: 22, ledighetProsent: 0, vedlikeholdProsent: 0,
+    });
+    // 2 800 000 − (2 000 000 + 50 000 + 300 000). Fellesgjelden følger boligen og holdes utenfor.
+    expect(k.verdi.verdiskaping).toBe(450_000);
+    expect(k.verdi.egenkapitalIBoligen).toBe(1_100_000);
+    expect(k.verdi.belaaningsgrad).toBe(60.7);
+    // Verdiskapingen er fortjenesten før salgskostnader og skatt.
+    expect(k.salg.fortjenesteForSkatt).toBe(450_000 - 56_000);
   });
 });

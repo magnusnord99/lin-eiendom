@@ -46,6 +46,15 @@ const FELLES: Nokkeltall[] = [
   { label: "Lån", verdi: (k) => kr(k.laan) },
   { label: "Egenkapitalbehov", verdi: (k) => kr(k.egenkapital), sterk: true },
 ];
+const VERDI: Nokkeltall[] = [
+  { label: "Verdiskaping", verdi: (k) => kr(k.verdi.verdiskaping), rod: (k) => k.verdi.verdiskaping, sterk: true },
+  { label: "Egenkapital i boligen", verdi: (k) => kr(k.verdi.egenkapitalIBoligen), rod: (k) => k.verdi.egenkapitalIBoligen },
+  { label: "Belåningsgrad etter oppussing", verdi: (k) => pst(k.verdi.belaaningsgrad) },
+  {
+    label: "Verdiøkning per oppussingskrone",
+    verdi: (k) => (k.salg.verdiPerOppussingskrone == null ? "–" : `${formatTall(k.salg.verdiPerOppussingskrone)} kr`),
+  },
+];
 const LEIE: Nokkeltall[] = [
   { label: "Netto yield før skatt", verdi: (k) => pst(k.leie.nettoYield), rod: (k) => k.leie.nettoYield, sterk: true },
   { label: "Brutto yield før skatt", verdi: (k) => pst(k.leie.bruttoYield) },
@@ -57,10 +66,6 @@ const SALG: Nokkeltall[] = [
   { label: "Fortjeneste før skatt", verdi: (k) => kr(k.salg.fortjenesteForSkatt), rod: (k) => k.salg.fortjenesteForSkatt },
   { label: "Skatt", verdi: (k) => kr(k.salg.skatt) },
   { label: "Avkastning på egenkapital etter skatt", verdi: (k) => pst(k.salg.egenkapitalavkastning), rod: (k) => k.salg.egenkapitalavkastning },
-  {
-    label: "Verdiøkning per oppussingskrone",
-    verdi: (k) => (k.salg.verdiPerOppussingskrone == null ? "–" : `${formatTall(k.salg.verdiPerOppussingskrone)} kr`),
-  },
 ];
 const STRESS: Array<{ label: string; velg: (s: Stresstest) => Kalkyle }> = [
   { label: "Rente +2 prosentpoeng", velg: (s) => s.rente },
@@ -407,25 +412,21 @@ export default function ScenarioTabell({
               ))}
             </tr>
             )}
-            {harSalg && (
             <tr className="border-t border-[var(--border)]">
               <th scope="row" className={`${forsteKolonne} font-normal text-[var(--foreground)]`}>
-                Salgspris
-                <span className="block text-xs text-[var(--muted)]">Tom: kjøpesum + oppussing</span>
+                Verdi etter oppussing
+                <span className="block text-xs text-[var(--muted)]">
+                  {harSalg ? "Salgsprisen når boligen selges. " : ""}Tom: kjøpesum + oppussing
+                </span>
               </th>
               {scenarier.map((s) => (
                 <td key={s.id} className={tallcelle}>
-                  {s.strategi === "salg" ? (
-                    <TallFelt aria={`Salgspris ${s.navn}`} verdi={s.verdiEtterGjettet ? null : s.verdiEtter} reserve={s.verdiEtter}
-                      etikett={s.verdiEtterGjettet ? "gjettet" : null} etikettForan bredde="w-28"
-                      lagre={(v) => lagreScenario(s.id, { verdiEtter: v })} />
-                  ) : (
-                    <span className="text-[var(--muted)]">–</span>
-                  )}
+                  <TallFelt aria={`Verdi etter oppussing ${s.navn}`} verdi={s.verdiEtterGjettet ? null : s.verdiEtter} reserve={s.verdiEtter}
+                    etikett={s.verdiEtterGjettet ? "gjettet" : null} etikettForan bredde="w-28"
+                    lagre={(v) => lagreScenario(s.id, { verdiEtter: v })} />
                 </td>
               ))}
             </tr>
-            )}
             {harSalg && (
             <tr className="border-t border-[var(--border)]">
               <th scope="row" className={`${forsteKolonne} font-normal text-[var(--foreground)]`}>
@@ -447,6 +448,8 @@ export default function ScenarioTabell({
 
             {seksjon("Investering")}
             {nokkeltallrader(FELLES, () => false)}
+            {seksjon("Verdi", "verdien etter oppussing minus det dere har lagt ut, før salgskostnader og skatt")}
+            {nokkeltallrader(VERDI, (s) => s.verdiEtterGjettet)}
             {harLeie && seksjon("Leie ut")}
             {harLeie && nokkeltallrader(LEIE, (s) => s.leieGjettet, "leie")}
             {harSalg && seksjon("Selge", harFellesgjeld ? "Fellesgjelden følger boligen ved salg og er holdt utenfor." : undefined)}
@@ -483,7 +486,7 @@ export default function ScenarioTabell({
       </div>
       <p className="text-xs text-[var(--muted)] p-5 pt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="inline-flex items-center gap-1"><Kildeetikett etikett="gjettet" /> og tall i kursiv bygger på et gjettet tall.</span>
-        <span>Skriv inn egen leie eller salgspris for å erstatte gjetningen; tøm feltet for å gå tilbake til den.</span>
+        <span>Skriv inn egen leie eller verdi for å erstatte gjetningen; tøm feltet for å gå tilbake til den.</span>
         <span>Rødt er negativt.</span>
       </p>
     </section>
