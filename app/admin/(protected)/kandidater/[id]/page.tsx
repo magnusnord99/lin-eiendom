@@ -60,6 +60,7 @@ export default async function KandidatPage({ params }: { params: Promise<{ id: s
     navn: scenario.navn,
     strategi: scenario.strategi,
     rader: leggPaaSelskapet({ forste, selskap, scenario: tidslinje.maneder, disponibelt: disponibelt ?? 0 }),
+    prosjekt: tidslinje.maneder,
   }));
 
   return (
