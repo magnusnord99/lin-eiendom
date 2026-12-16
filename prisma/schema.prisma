@@ -470,6 +470,9 @@ model Scenario {
   rekkefolge  Int            @default(0)
   // leie | salg: hva som skjer med boligen når oppussingen er ferdig.
   strategi    String         @default("leie")
+  // Kjøpes og leies ut eller selges som den er. Pakkene beholdes, men teller ikke,
+  // så kryssene står der om man ombestemmer seg.
+  utenOppussing Boolean      @default(false)
   // Brukes bare når byggetidAuto er false; ellers regnes tiden fra pakkene.
   byggetidMnd Float          @default(0)
   byggetidAuto Boolean       @default(true)

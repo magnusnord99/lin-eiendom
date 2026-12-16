@@ -1,3 +1,4 @@
+import type { Viewport } from "next";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
@@ -7,6 +8,15 @@ import { tellUlesteMeldinger } from "@/lib/chat";
 import { hentVisningsnavn } from "@/lib/profil";
 import AdminNavbar from "./AdminNavbar";
 import OnskeBoble from "@/components/admin/OnskeBoble";
+
+// Samme blåfarge som menylinjen (lys og mørk --primary), så feltet rundt klokken
+// øverst på telefonen går i ett med den.
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#1B3A5C" },
+    { media: "(prefers-color-scheme: dark)", color: "#24507F" },
+  ],
+};
 
 export default async function AdminProtectedLayout({ children }: { children: React.ReactNode }) {
   const session = await getServerSession(authOptions);
