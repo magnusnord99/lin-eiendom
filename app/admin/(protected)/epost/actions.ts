@@ -5,14 +5,15 @@ import { Resend } from "resend";
 import { prisma } from "@/lib/prisma";
 import {
   erMappe, flyttTrad, hentVedleggPaaNytt, opprettEgenPostkasse, opprettPostkasse, settUlest,
-  POSTKASSE_BRUKER_HAR, POSTKASSE_FEIL, POSTKASSE_OPPTATT, POSTKASSE_RESERVERT, POSTKASSE_UGYLDIG_ADRESSE, TRAD_FEIL,
+  POSTKASSE_BRUKER_HAR, POSTKASSE_FEIL, POSTKASSE_OPPTATT, POSTKASSE_RESERVERT, POSTKASSE_UGYLDIG_ADRESSE, TRAD_FEIL, UGYLDIG_MAPPE,
 } from "@/lib/innboks/postkasse";
-import { lagVedleggLagring } from "@/lib/innboks/resend";
+import { lagAvsender, lagVedleggLagring } from "@/lib/innboks/resend";
+import { sendNyEpost, Sendefeil, SENDING_IKKE_SATT_OPP } from "@/lib/innboks/sending";
 import { innloggetBrukerId } from "./felles";
 
 export type Resultat = { ok: true } | { ok: false; feilmelding: string };
 
-const KJENTE_FEIL = [POSTKASSE_RESERVERT, POSTKASSE_BRUKER_HAR, POSTKASSE_FEIL, POSTKASSE_OPPTATT, POSTKASSE_UGYLDIG_ADRESSE, TRAD_FEIL];
+const KJENTE_FEIL = [POSTKASSE_RESERVERT, POSTKASSE_BRUKER_HAR, POSTKASSE_FEIL, POSTKASSE_OPPTATT, POSTKASSE_UGYLDIG_ADRESSE, TRAD_FEIL, UGYLDIG_MAPPE];
 
 async function utfor(handling: (brukerId: number) => Promise<void>): Promise<Resultat> {
   const brukerId = await innloggetBrukerId();
@@ -23,6 +24,7 @@ async function utfor(handling: (brukerId: number) => Promise<void>): Promise<Res
     revalidatePath("/admin", "layout");
     return { ok: true };
   } catch (err) {
+    if (err instanceof Sendefeil) return { ok: false, feilmelding: err.message };
     if (err instanceof Error && KJENTE_FEIL.includes(err.message)) return { ok: false, feilmelding: err.message };
     console.error("Uventet feil i e-post:", err);
     return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
@@ -30,7 +32,7 @@ async function utfor(handling: (brukerId: number) => Promise<void>): Promise<Res
 }
 
 export async function flyttTradAction(tradId: number, mappe: string): Promise<Resultat> {
-  if (!erMappe(mappe)) return { ok: false, feilmelding: "Ugyldig mappe." };
+  if (!erMappe(mappe)) return { ok: false, feilmelding: UGYLDIG_MAPPE };
   return utfor((brukerId) => flyttTrad(prisma, brukerId, tradId, mappe));
 }
 
@@ -63,4 +65,34 @@ export async function hentVedleggPaaNyttAction(vedleggId: number): Promise<Resul
   });
   if (resultat.ok && !hentet) return { ok: false, feilmelding: "Vedlegget kunne ikke hentes." };
   return resultat;
+}
+
+// Starter en ny samtale. `nokkel` lages én gang per skjema, så et dobbeltklikk ikke sender to e-poster.
+export async function sendNyEpostAction(input: {
+  postkasseId: number;
+  til: string;
+  kopi: string;
+  emne: string;
+  tekst: string;
+  nokkel: string;
+}): Promise<({ ok: true } & { tradId: number }) | { ok: false; feilmelding: string }> {
+  const apiNokkel = process.env.RESEND_API_KEY;
+  if (!apiNokkel) return { ok: false, feilmelding: SENDING_IKKE_SATT_OPP };
+
+  const postkasseId = Number(input?.postkasseId);
+  const nokkel = String(input?.nokkel ?? "");
+  if (!Number.isInteger(postkasseId)) return { ok: false, feilmelding: POSTKASSE_FEIL };
+  if (!/^[a-zA-Z0-9-]{8,64}$/.test(nokkel)) return { ok: false, feilmelding: "Noe gikk galt. Last siden på nytt og prøv igjen." };
+
+  let tradId = 0;
+  const resultat = await utfor(async (brukerId) => {
+    const sendt = await sendNyEpost(
+      prisma,
+      brukerId,
+      { postkasseId, til: String(input.til ?? ""), kopi: String(input.kopi ?? ""), emne: String(input.emne ?? ""), tekst: String(input.tekst ?? ""), nokkel },
+      lagAvsender(new Resend(apiNokkel))
+    );
+    tradId = sendt.tradId;
+  });
+  return resultat.ok ? { ok: true, tradId } : resultat;
 }
