@@ -83,7 +83,7 @@ const INGEN = "ingen";
 const UVENTET = "Noe gikk galt. Prøv igjen.";
 const inputKlasse =
   "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-[var(--card)]";
-const filterKlasse = "px-3 py-2 border border-[var(--border)] rounded-md text-sm bg-[var(--card)] disabled:opacity-50";
+const filterKlasse = "min-w-0 max-w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm bg-[var(--card)] disabled:opacity-50";
 const labelKlasse = "block text-sm font-medium text-[var(--foreground)] mb-1";
 const timerFormat = new Intl.NumberFormat("nb-NO", { maximumFractionDigits: 1 });
 
@@ -857,7 +857,7 @@ export default function OppgaveTavle({
         )}
       </section>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-3">
         {!laast && (
           <select aria-label="Hus" value={hus} onChange={(e) => velg({ hus: e.target.value })} className={filterKlasse}>
             <option value={ALLE}>Alle hus</option>
@@ -895,7 +895,7 @@ export default function OppgaveTavle({
           <option value="pause">På pause</option>
         </select>
 
-        <div className="ml-auto flex items-center gap-3">
+        <div className="col-span-2 sm:ml-auto flex flex-wrap items-center justify-between gap-3">
           <div role="group" aria-label="Visning" className="inline-flex rounded-md border border-[var(--border)] bg-[var(--card)] p-0.5">
             {(kalender ? (["tavle", "liste", "kalender"] as const) : (["tavle", "liste"] as const)).map((v) => (
               <button

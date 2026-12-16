@@ -42,7 +42,7 @@ export default async function EpostPage({
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-[var(--foreground)] mb-8">E-post</h1>
+      <h1 className="text-2xl font-bold text-[var(--foreground)] mb-5 md:mb-8">E-post</h1>
       {forslag != null && <EgenPostkasse forslag={forslag} domene={domene} />}
       <div className="grid grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)] gap-6 items-start">
         <Sidemeny postkasser={postkasser} domene={domene} valgtPostkasse={valgt.id} valgtMappe={mappe} />

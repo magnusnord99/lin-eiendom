@@ -221,7 +221,7 @@ export default function SelskapPanel({
                 : `Kontantstrømmen fra boligene selskapet har i dag, med og uten dette kjøpet, ${periode(valgt.rader.length)} frem. Leie, kostnader og rente er holdt uendret.`}
             </p>
           </div>
-          <div role="radiogroup" aria-label="Hva som vises" className="inline-flex rounded-md border border-[var(--border)] overflow-hidden shrink-0">
+          <div role="radiogroup" aria-label="Hva som vises" className="inline-flex max-w-full rounded-md border border-[var(--border)] overflow-hidden">
             {([["selskap", "Hele selskapet"], ["prosjekt", "Bare dette prosjektet"]] as const).map(([verdi, navn]) => (
               <button
                 key={verdi}

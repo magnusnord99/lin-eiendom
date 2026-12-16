@@ -76,7 +76,7 @@ const STRESS: Array<{ label: string; velg: (s: Stresstest) => Kalkyle }> = [
 
 const celle = "px-3 py-2 align-top";
 const tallcelle = `${celle} text-right tabular-nums`;
-const forsteKolonne = `${celle} text-left sticky left-0 bg-[var(--card)] z-10 min-w-48`;
+const forsteKolonne = `${celle} text-left sticky left-0 bg-[var(--card)] z-10 min-w-36 md:min-w-48`;
 
 export default function ScenarioTabell({
   kandidatId, braI, harFellesgjeld, mangler, scenarier, pakker,
@@ -92,6 +92,9 @@ export default function ScenarioTabell({
   const [feil, setFeil] = useState("");
   const [kopierFra, setKopierFra] = useState("");
   const [jobber, setJobber] = useState(false);
+  // På mobil vises ett scenario om gangen, så tallene får plass ved siden av radnavnet.
+  const [mobilValgt, setMobilValgt] = useState(0);
+  const mobilKol = Math.min(mobilValgt, Math.max(0, scenarier.length - 1));
   // Rader som bare gjelder utleie eller salg, vises når minst ett scenario har den planen.
   const harLeie = scenarier.some((s) => s.strategi === "leie");
   const harSalg = scenarier.some((s) => s.strategi === "salg");
@@ -186,12 +189,12 @@ export default function ScenarioTabell({
           <h2 className="font-semibold text-[var(--foreground)]">Oppsett og kalkyle</h2>
           <p className="text-xs text-[var(--muted)]">Kryss av pakkene, anslå tiden og velg om boligen skal leies ut eller selges. Endringer lagres når du forlater feltet.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-w-full">
           <select
             aria-label="Nytt scenario"
             value={kopierFra}
             onChange={(e) => setKopierFra(e.target.value)}
-            className="px-2 py-1.5 border border-[var(--border)] rounded-md text-sm bg-[var(--card)] text-[var(--foreground)]"
+            className="min-w-0 px-2 py-1.5 border border-[var(--border)] rounded-md text-sm bg-[var(--card)] text-[var(--foreground)]"
           >
             <option value="">Tomt scenario</option>
             {scenarier.map((s) => (
@@ -202,7 +205,7 @@ export default function ScenarioTabell({
             type="button"
             disabled={jobber}
             onClick={() => void nyttScenario()}
-            className="px-3 py-1.5 bg-[var(--primary)] text-white rounded-md text-sm font-semibold hover:bg-[var(--primary-light)] transition-colors disabled:opacity-50"
+            className="shrink-0 whitespace-nowrap px-3 py-1.5 bg-[var(--primary)] text-white rounded-md text-sm font-semibold hover:bg-[var(--primary-light)] transition-colors disabled:opacity-50"
           >
             + Scenario
           </button>
@@ -215,13 +218,38 @@ export default function ScenarioTabell({
       )}
       {feil && <p className="px-5 pb-2 text-sm text-red-600 dark:text-red-400">{feil}</p>}
 
+      {scenarier.length > 1 && (
+        <div className="md:hidden px-5 pb-3">
+          <p className="text-xs text-[var(--muted)] mb-1.5">Viser ett scenario om gangen</p>
+          <div role="group" aria-label="Velg scenario" className="flex flex-wrap gap-1.5">
+            {scenarier.map((s, i) => (
+              <button
+                key={s.id}
+                type="button"
+                aria-pressed={i === mobilKol}
+                onClick={() => setMobilValgt(i)}
+                className={`px-3 py-2 rounded-md border text-sm ${
+                  i === mobilKol
+                    ? "bg-[var(--primary)] border-[var(--primary)] text-white font-semibold"
+                    : "border-[var(--border)] text-[var(--muted)]"
+                }`}
+              >
+                {s.navn}
+              </button>
+            ))}
+          </div>
+          {/* Skjuler de andre scenariokolonnene. Rader som går over hele bredden (colspan) vises alltid. */}
+          <style>{`@media (max-width: 767px) { #scenario-tabell tr > :not(:first-child):not(:nth-child(${mobilKol + 2})):not([colspan]) { display: none; } }`}</style>
+        </div>
+      )}
+
       <div className="overflow-x-auto">
-        <table className="w-full text-sm border-collapse">
+        <table id="scenario-tabell" className="w-full text-sm border-collapse">
           <thead>
             <tr>
               <th className={`${forsteKolonne} text-xs font-medium text-[var(--muted)]`}>Pakke</th>
               {scenarier.map((s) => (
-                <th key={s.id} className={`${celle} min-w-56 text-left font-normal`}>
+                <th key={s.id} className={`${celle} min-w-48 md:min-w-56 text-left font-normal`}>
                   <div className="flex items-center gap-2">
                     <input
                       key={s.navn}

@@ -131,3 +131,25 @@ body {
   --serie-2: #e76624;
   --serie-3: #00a888;
 }
+
+/* Mobil: iOS zoomer inn når et felt med skrift under 16 px får fokus. */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Rullebokser for brede tabeller: absolutt plasserte barn (f.eks. sr-only) skal
+   klippes av boksen og ikke gjøre hele siden bredere. */
+@layer base {
+  .overflow-x-auto {
+    position: relative;
+  }
+
+  /* Tall og kronebeløp i tabeller deles ikke over to linjer («64 000» / «kr»). */
+  table .tabular-nums {
+    white-space: nowrap;
+  }
+}

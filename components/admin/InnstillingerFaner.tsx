@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import FaneRad from "./FaneRad";
 
 // Alt som ligger bak tannhjulet i menyen.
 export const INNSTILLINGER_SIDER = [
@@ -14,7 +15,7 @@ export const INNSTILLINGER_SIDER = [
 export default function InnstillingerFaner() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Innstillinger" className="flex gap-1 overflow-x-auto border-b border-[var(--border)] mb-8 [scrollbar-width:none]">
+    <FaneRad label="Innstillinger" className="flex gap-1 overflow-x-auto border-b border-[var(--border)] mb-8 [scrollbar-width:none]">
       {INNSTILLINGER_SIDER.map((side) => {
         const aktiv = pathname.startsWith(side.href);
         return (
@@ -32,6 +33,6 @@ export default function InnstillingerFaner() {
           </Link>
         );
       })}
-    </nav>
+    </FaneRad>
   );
 }

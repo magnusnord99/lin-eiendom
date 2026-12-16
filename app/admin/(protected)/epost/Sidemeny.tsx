@@ -18,7 +18,7 @@ export default function Sidemeny({
   valgtMappe: Mappe | null;
 }) {
   return (
-    <aside className="space-y-5">
+    <aside className="space-y-3 md:space-y-5">
       <Link
         href={valgtPostkasse != null ? `/admin/epost/ny?postkasse=${valgtPostkasse}` : "/admin/epost/ny"}
         className="flex items-center justify-center gap-2 px-4 py-2 bg-[var(--primary)] text-white rounded-md text-sm font-semibold hover:bg-[var(--primary-light)] transition-colors"
@@ -32,7 +32,7 @@ export default function Sidemeny({
           <p className="px-3 mb-1.5 text-xs text-[var(--muted)] truncate">
             {p.adresse}@{domene}
           </p>
-          <nav className="space-y-0.5">
+          <nav aria-label={`Mapper i ${p.navn}`} className="flex flex-wrap gap-1 md:block md:space-y-0.5">
             {MAPPER.map((mappe) => {
               const Ikon = IKON[mappe];
               const aktiv = p.id === valgtPostkasse && mappe === valgtMappe;
@@ -41,14 +41,14 @@ export default function Sidemeny({
                   key={mappe}
                   href={`/admin/epost?postkasse=${p.id}&mappe=${mappe}`}
                   aria-current={aktiv ? "page" : undefined}
-                  className={`flex items-center gap-2.5 px-3 py-1.5 rounded-md text-sm transition-colors ${
+                  className={`flex items-center gap-2 md:gap-2.5 px-3 py-2 md:py-1.5 rounded-md text-sm transition-colors ${
                     aktiv
                       ? "bg-[var(--card)] border border-[var(--border)] text-[var(--primary-text)] font-semibold"
                       : "border border-transparent text-[var(--muted)] hover:text-[var(--foreground)] hover:bg-[var(--card)]"
                   }`}
                 >
                   <Ikon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span className="flex-1">{MAPPENAVN[mappe]}</span>
+                  <span className="md:flex-1">{MAPPENAVN[mappe]}</span>
                   {mappe === "innboks" && p.ulest > 0 && (
                     <span className="text-xs font-semibold text-[var(--primary-text)]">{p.ulest}</span>
                   )}
@@ -60,7 +60,7 @@ export default function Sidemeny({
       ))}
       <Link
         href="/admin/epost/postkasser"
-        className="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-sm text-[var(--muted)] hover:text-[var(--foreground)] hover:bg-[var(--card)]"
+        className="flex items-center gap-2.5 px-3 py-2 md:py-1.5 rounded-md text-sm text-[var(--muted)] hover:text-[var(--foreground)] hover:bg-[var(--card)]"
       >
         <Settings className="w-4 h-4" aria-hidden="true" />
         Postkasser og oppsett
