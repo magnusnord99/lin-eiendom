@@ -224,3 +224,130 @@ export async function hentPlanForBruker(prisma: PrismaClient, brukerId: number, 
   }
   return resultat;
 }
+
+// ---------------------------------------------------------------------------
+// Hva planen gjør med det som er igjen: grunnlaget for grafene på planleggingssiden.
+// Reglene står i klartekst på siden («Slik regnes det»), så de må endres begge steder.
+
+export type EffektOppgave = {
+  id: number;
+  eiendomId: number;
+  // Null betyr at oppgaven mangler estimat. Den er da ikke med i timene.
+  timerIgjen: number | null;
+  frist: string | null;
+  ferdig: boolean;
+};
+
+export type KurvePunkt = {
+  // Null for startpunktet (før dagen som planlegges). Ellers slutten av denne dagen.
+  dato: string | null;
+  // Timer igjen hvis hver dag blir som den planlagte.
+  plan: number;
+  // Det meste som kan være igjen uten at en frist er røket. Null når ingen oppgave har frist.
+  grense: number | null;
+};
+
+export type PlanEffekt = {
+  igjenNaa: number;
+  // Timene planen tar unna av det som er igjen. Aldri mer enn det som er igjen av en oppgave.
+  avPlanen: number;
+  igjenEtter: number;
+  oppgaverIgjen: number;
+  blirFerdige: number;
+  utenEstimat: number;
+  perEiendom: Array<{ eiendomId: number; igjenNaa: number; avPlanen: number; igjenEtter: number }>;
+  // Det jevne tempoet som trengs for å rekke alle fristene, og fristen som bestemmer det.
+  krav: { timerPerDag: number; innen: string; forfalt: number } | null;
+  // Dagen alt er gjort hvis hver dag blir som denne. Null når planen ikke tar unna noe.
+  ferdigDato: string | null;
+  // Timer som står igjen etter dagen på oppgaver som da er over fristen.
+  forfaltEtter: number;
+  // Første dag planen ligger bak fristene.
+  forsteBrudd: string | null;
+  kurve: KurvePunkt[];
+};
+
+const DAG_MS = 86_400_000;
+const somTid = (iso: string) => Date.parse(`${iso}T00:00:00.000Z`);
+const dagerFra = (fra: string, til: string) => Math.round((somTid(til) - somTid(fra)) / DAG_MS);
+const plussDager = (iso: string, dager: number) => new Date(somTid(iso) + dager * DAG_MS).toISOString().slice(0, 10);
+const MINST_DAGER = 7;
+const FLEST_DAGER = 42;
+
+// Ser bare på oppgavene som sendes inn, så samme regning kan brukes for én bolig.
+// Alle dager teller likt, helger medregnet, som ellers i kalenderen.
+export function beregnPlanEffekt(oppgaver: EffektOppgave[], personer: PersonPlan[], dato: string): PlanEffekt {
+  const planlagt = new Map<number, { timer: number; gjorFerdig: boolean }>();
+  for (const person of personer) {
+    for (const rad of person.rader) {
+      const p = planlagt.get(rad.oppgaveId) ?? { timer: 0, gjorFerdig: false };
+      p.timer += rad.timerDenneDagen ?? 0;
+      p.gjorFerdig ||= rad.gjorFerdig;
+      planlagt.set(rad.oppgaveId, p);
+    }
+  }
+
+  const effekt: PlanEffekt = { igjenNaa: 0, avPlanen: 0, igjenEtter: 0, oppgaverIgjen: 0, blirFerdige: 0, utenEstimat: 0, perEiendom: [], krav: null, ferdigDato: null, forfaltEtter: 0, forsteBrudd: null, kurve: [] };
+  const eiendommer = new Map<number, PlanEffekt["perEiendom"][number]>();
+  // Timer som må være gjort innen hver frist. Frister som er passert, gjelder dagen som planlegges.
+  const forfaller = new Map<string, number>();
+  let forfalt = 0;
+
+  for (const oppgave of oppgaver) {
+    if (oppgave.ferdig) continue;
+    effekt.oppgaverIgjen += 1;
+    const plan = planlagt.get(oppgave.id);
+    if (oppgave.timerIgjen == null) {
+      effekt.utenEstimat += 1;
+      if (plan?.gjorFerdig) effekt.blirFerdige += 1;
+      continue;
+    }
+    const tasUnna = Math.min(oppgave.timerIgjen, plan?.timer ?? 0);
+    if (plan && (plan.gjorFerdig || tasUnna >= oppgave.timerIgjen - 1e-9)) effekt.blirFerdige += 1;
+
+    effekt.igjenNaa += oppgave.timerIgjen;
+    effekt.avPlanen += tasUnna;
+    const e = eiendommer.get(oppgave.eiendomId) ?? { eiendomId: oppgave.eiendomId, igjenNaa: 0, avPlanen: 0, igjenEtter: 0 };
+    e.igjenNaa += oppgave.timerIgjen;
+    e.avPlanen += tasUnna;
+    eiendommer.set(oppgave.eiendomId, e);
+
+    if (oppgave.frist && oppgave.timerIgjen > 0) {
+      if (oppgave.frist < dato) forfalt += oppgave.timerIgjen;
+      if (oppgave.frist <= dato) effekt.forfaltEtter += oppgave.timerIgjen - tasUnna;
+      const innen = oppgave.frist < dato ? dato : oppgave.frist;
+      forfaller.set(innen, (forfaller.get(innen) ?? 0) + oppgave.timerIgjen);
+    }
+  }
+
+  effekt.igjenEtter = effekt.igjenNaa - effekt.avPlanen;
+  effekt.perEiendom = [...eiendommer.values()].map((e) => ({ ...e, igjenEtter: e.igjenNaa - e.avPlanen }));
+
+  const frister = [...forfaller].sort((a, b) => a[0].localeCompare(b[0]));
+  let sum = 0;
+  for (const [innen, timer] of frister) {
+    sum += timer;
+    const timerPerDag = sum / (dagerFra(dato, innen) + 1);
+    if (!effekt.krav || timerPerDag > effekt.krav.timerPerDag + 1e-9) effekt.krav = { timerPerDag, innen, forfalt };
+  }
+
+  const dagerTilFerdig = effekt.avPlanen > 1e-9 ? Math.ceil(effekt.igjenEtter / effekt.avPlanen - 1e-9) : null;
+  if (dagerTilFerdig != null) effekt.ferdigDato = plussDager(dato, dagerTilFerdig);
+
+  const sisteFrist = frister.length > 0 ? frister[frister.length - 1][0] : dato;
+  const antall = Math.min(FLEST_DAGER, Math.max(MINST_DAGER, dagerFra(dato, sisteFrist) + 1, (dagerTilFerdig ?? 0) + 1));
+  // Den planlagte dagen er kjent oppgave for oppgave. Dagene etter er bare et tempo.
+  if (effekt.forfaltEtter > 1e-9) effekt.forsteBrudd = dato;
+  effekt.kurve.push({ dato: null, plan: effekt.igjenNaa, grense: frister.length > 0 ? effekt.igjenNaa : null });
+  let forfaltTil = 0;
+  let neste = 0;
+  for (let k = 0; k < antall; k++) {
+    const dag = plussDager(dato, k);
+    while (neste < frister.length && frister[neste][0] <= dag) forfaltTil += frister[neste++][1];
+    const plan = Math.max(0, effekt.igjenEtter - effekt.avPlanen * k);
+    const grense = frister.length > 0 ? effekt.igjenNaa - forfaltTil : null;
+    if (grense != null && effekt.forsteBrudd == null && plan > grense + 1e-9) effekt.forsteBrudd = dag;
+    effekt.kurve.push({ dato: dag, plan, grense });
+  }
+  return effekt;
+}

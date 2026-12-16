@@ -5,10 +5,11 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, GripVertical, X } from "lucide-react";
 import { formaterTimer, STANDARD_DAGSTIMER, type PlanTilg } from "@/lib/kalenderplan";
-import type { BeregnetRad, PersonPlan } from "@/lib/dagsplan";
+import { beregnPlanEffekt, type BeregnetRad, type PersonPlan } from "@/lib/dagsplan";
 import type { OppgaveTilstand } from "@/lib/oppgave";
 import { leggTilDager } from "@/lib/kalenderstriper";
 import { formaterDagManed } from "../kalender/kalenderTyper";
+import PlanEffektPanel from "./PlanEffektPanel";
 import { fjernAction, flyttAction, leggTilAction, settTimerAction, settValgAction, type DagsplanResultat } from "./actions";
 
 export type TavleOppgave = {
@@ -37,6 +38,9 @@ const REGNEREGLER = [
   "Oppgaver uten estimat har ukjent tid når de skal gjøres ferdig, og teller som 0 i summen.",
   "Ledig hele dagen regnes som 8 timer. Ledig med klokkeslett gir timene mellom klokkeslettene.",
   "Uten markering i kalenderen er kapasiteten ukjent, og ingen blir merket som overbooket.",
+  "Grafene øverst ser på alle uferdige oppgaver med estimat, eller på boligen du har valgt i listen. Planen tar aldri unna mer enn det som er igjen av en oppgave.",
+  "«Må jobbe per dag» er det jevne tempoet som trengs for å rekke alle fristene. Oppgaver som er over fristen, regnes som om de må tas den dagen som planlegges.",
+  "Linjen «Hver dag som denne» antar at det tas unna like mange timer hver dag framover, helger medregnet.",
   "Planen endrer ikke oppgaven: status, prosent ferdig og ansvarlige er som før.",
 ];
 
@@ -139,6 +143,13 @@ export default function DagsplanTavle({
   const antallOppgaver = paOppgave.size;
   const ukjente = personer.reduce((sum, p) => sum + p.ukjente, 0);
 
+  // Grafene følger boligen som er valgt i listen, og regnes på nytt når planen endres.
+  const effekt = useMemo(
+    () => beregnPlanEffekt(eiendomFilter === "alle" ? oppgaver : oppgaver.filter((o) => o.eiendomId === eiendomFilter), personer, dato),
+    [oppgaver, personer, dato, eiendomFilter]
+  );
+  const eiendomNavn = useMemo(() => new Map(eiendommer), [eiendommer]);
+
   const datoKnapp = "px-3 py-1.5 rounded-md border border-[var(--border)] text-sm bg-[var(--card)] hover:bg-[var(--surface)]";
   const valgtKnapp = "px-3 py-1.5 rounded-md border border-[var(--primary)] text-sm bg-[var(--primary)] text-white";
   const lenke = (d: string) => `/admin/dagsplan?dato=${d}`;
@@ -183,6 +194,8 @@ export default function DagsplanTavle({
           {feil}
         </p>
       )}
+
+      <PlanEffektPanel effekt={effekt} dato={dato} omfang={eiendomFilter === "alle" ? null : (eiendomNavn.get(eiendomFilter) ?? null)} eiendomNavn={eiendomNavn} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] items-start">
         {/* Oppgavene som kan settes opp */}
