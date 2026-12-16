@@ -18,6 +18,10 @@ export type SelskapScenario = {
 };
 
 type Visning = "selskap" | "prosjekt";
+
+// Periodene brukeren kan velge, i måneder.
+const HORISONTER = [36, 60, 120] as const;
+const periode = (maneder: number) => (maneder % 12 === 0 ? `${maneder / 12} år` : `${maneder} måneder`);
 type Serie = { id: number; navn: string; verdier: number[] };
 
 // Faste farger i fast rekkefølge: fargen følger scenariet, ikke plassen i lista.
@@ -78,7 +82,7 @@ function SaldoDiagram({
   const y = (v: number) => MARG.topp + INNER_H - ((v - yMin) / (yMaks - yMin)) * INNER_H;
   const sti = (verdier: number[]) => verdier.map((v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
   // Første måned og hvert årsskifte. Et årsskifte rett etter starten ville kollidert med den.
-  const visEtikett = (i: number) => i === 0 || (i >= 4 && maneder[i].endsWith("-01"));
+  const visEtikett = (i: number) => i === 0 || (i >= Math.ceil(n / 9) && maneder[i].endsWith("-01"));
 
   function finnManed(e: React.PointerEvent<SVGSVGElement>) {
     const boks = e.currentTarget.getBoundingClientRect();
@@ -163,7 +167,7 @@ function SaldoDiagram({
 }
 
 export default function SelskapPanel({
-  kandidatId, scenarier, kjopsmaned, kjopsmanedValgt, forste, disponibelt,
+  kandidatId, scenarier: alle, kjopsmaned, kjopsmanedValgt, forste, disponibelt,
 }: {
   kandidatId: number;
   scenarier: SelskapScenario[];
@@ -173,8 +177,15 @@ export default function SelskapPanel({
   forste: string;
   disponibelt: number | null;
 }) {
-  const [valgtId, settValgtId] = useState(scenarier[0]?.id);
+  const [valgtId, settValgtId] = useState(alle[0]?.id);
   const [visning, settVisning] = useState<Visning>("selskap");
+  const [horisont, settHorisont] = useState<number>(HORISONTER[0]);
+  // Alt under regnes på den valgte perioden.
+  const scenarier = alle.map((sc) => {
+    const rader = sc.rader.slice(0, horisont);
+    const sisteManed = rader[rader.length - 1]?.maned ?? "";
+    return { ...sc, rader, prosjekt: sc.prosjekt.filter((m) => m.maned <= sisteManed) };
+  });
   const [feil, setFeil] = useState("");
   const valgt = scenarier.find((s) => s.id === valgtId) ?? scenarier[0];
   if (!valgt) return null;
@@ -206,8 +217,8 @@ export default function SelskapPanel({
             </h2>
             <p className="text-xs text-[var(--muted)] max-w-3xl">
               {prosjekt
-                ? `Bare pengene dette kjøpet tar ut og gir tilbake, ${p.length} måneder fra kjøpet. Leie er før skatt.`
-                : `Kontantstrømmen fra boligene selskapet har i dag, med og uten dette kjøpet, ${valgt.rader.length} måneder frem. Leie er før skatt.`}
+                ? `Bare pengene dette kjøpet tar ut og gir tilbake, ${periode(valgt.rader.length)} frem. Leie, kostnader og rente er holdt uendret.`
+                : `Kontantstrømmen fra boligene selskapet har i dag, med og uten dette kjøpet, ${periode(valgt.rader.length)} frem. Leie, kostnader og rente er holdt uendret.`}
             </p>
           </div>
           <div role="radiogroup" aria-label="Hva som vises" className="inline-flex rounded-md border border-[var(--border)] overflow-hidden shrink-0">
@@ -229,6 +240,25 @@ export default function SelskapPanel({
         </div>
 
         <div className="flex flex-wrap items-end gap-x-6 gap-y-3 mt-4">
+          <div>
+            <span className="block text-xs font-medium text-[var(--muted)] mb-1">Periode</span>
+            <div role="radiogroup" aria-label="Periode" className="inline-flex rounded-md border border-[var(--border)] overflow-hidden">
+              {HORISONTER.filter((h) => h === HORISONTER[0] || alle[0]?.rader.length >= h).map((h) => (
+                <button
+                  key={h}
+                  type="button"
+                  role="radio"
+                  aria-checked={horisont === h}
+                  onClick={() => settHorisont(h)}
+                  className={`px-3 py-2 text-sm font-medium transition-colors ${
+                    horisont === h ? "bg-[var(--primary)] text-white" : "bg-[var(--card)] text-[var(--muted)] hover:text-[var(--foreground)]"
+                  }`}
+                >
+                  {periode(h)}
+                </button>
+              ))}
+            </div>
+          </div>
           <label className="block">
             <span className="block text-xs font-medium text-[var(--muted)] mb-1">Kjøpet gjennomføres</span>
             <input
@@ -284,7 +314,7 @@ export default function SelskapPanel({
             <p className="text-xs text-[var(--muted)]">Pengene er tjent inn igjen</p>
             <p className="text-2xl font-bold text-[var(--foreground)]">{pTjentInn ? manedLabel(pTjentInn) : "Ikke i perioden"}</p>
             <p className="text-xs text-[var(--muted)]">
-              {pTjentInn ? "Første måned prosjektet er i pluss samlet" : `Etter ${p.length} måneder er prosjektet fortsatt i minus samlet`}
+              {pTjentInn ? "Første måned prosjektet er i pluss samlet" : "Ved slutten av perioden er prosjektet fortsatt i minus samlet"}
             </p>
           </div>
           {valgt.strategi === "salg" ? (
