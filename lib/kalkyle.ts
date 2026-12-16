@@ -27,7 +27,7 @@ export type Kalkyle = {
     verdiskaping: number;
     // Verdien minus lånet: egenkapitalen som står i boligen.
     egenkapitalIBoligen: number;
-    // Lånet i prosent av verdien etter oppussingen.
+    // Lån og andel fellesgjeld i prosent av verdien etter oppussingen med fellesgjeld.
     belaaningsgrad: number | null;
   };
   salg: { fortjenesteForSkatt: number; skatt: number; fortjeneste: number; egenkapitalavkastning: number | null; verdiPerOppussingskrone: number | null };
@@ -82,7 +82,7 @@ export function beregnKalkyle(input: KalkyleInput): Kalkyle {
       etter: rundTilOre(input.verdiEtter),
       verdiskaping: rundTilOre(input.verdiEtter - (totalinvestering - input.fellesgjeld)),
       egenkapitalIBoligen: rundTilOre(input.verdiEtter - input.laan.belop),
-      belaaningsgrad: prosent(input.laan.belop, input.verdiEtter),
+      belaaningsgrad: prosent(input.laan.belop + input.fellesgjeld, input.verdiEtter + input.fellesgjeld),
     },
     salg: {
       fortjenesteForSkatt: rundTilOre(fortjenesteForSkatt),
@@ -96,10 +96,13 @@ export function beregnKalkyle(input: KalkyleInput): Kalkyle {
 
 export type Stresstest = { rente: Kalkyle; oppussing: Kalkyle; leie: Kalkyle };
 
-// Rente +2 prosentpoeng, oppussing +20 %, leie −10 %.
+// Renteøkningen i prosentpoeng en låntaker skal tåle etter utlånsforskriften.
+export const STRESSTEST_RENTE = 3;
+
+// Rente +3 prosentpoeng, oppussing +20 %, leie −10 %.
 export function beregnStresstest(input: KalkyleInput): Stresstest {
   return {
-    rente: beregnKalkyle({ ...input, laan: { ...input.laan, rente: input.laan.rente + 2 } }),
+    rente: beregnKalkyle({ ...input, laan: { ...input.laan, rente: input.laan.rente + STRESSTEST_RENTE } }),
     oppussing: beregnKalkyle({ ...input, poster: input.poster.map((p) => ({ ...p, enhetspris: p.enhetspris * 1.2 })) }),
     leie: beregnKalkyle({ ...input, leieMnd: input.leieMnd * 0.9 }),
   };

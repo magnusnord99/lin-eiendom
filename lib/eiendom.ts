@@ -33,7 +33,7 @@ export const SKRIVBARE_BOLIG_SKALARFELTER = [
   "tittel", "adresse", "by", "pris", "type", "storrelse", "rom", "bad",
   "beskrivelse", "bilder", "lat", "lng", "aktiv", "status",
   "kjopesum", "kjopsdato", "finansiering", "estimertVerdiNa", "estimertVerdiEtterOppussing",
-  "salgssum", "budsjettRamme", "estimerteTimer", "prosjektStart", "planlagtFerdig",
+  "salgssum", "kjopsomkostninger", "salgskostnad", "salgsdato", "budsjettRamme", "estimerteTimer", "prosjektStart", "planlagtFerdig",
 ] as const;
 
 export function plukkSkrivbareBoligFelter(input: Record<string, unknown>): Record<string, unknown> {
@@ -47,13 +47,15 @@ export function plukkSkrivbareBoligFelter(input: Record<string, unknown>): Recor
 const PENGEFELT_FEILMELDINGER: Record<string, string> = {
   kjopesum: "Ugyldig kjøpesum.",
   salgssum: "Ugyldig salgssum.",
+  kjopsomkostninger: "Ugyldige kjøpsomkostninger.",
+  salgskostnad: "Ugyldig salgskostnad.",
   estimertVerdiEtterOppussing: "Ugyldig forventet salgspris.",
   budsjettRamme: "Ugyldig kostnadsramme.",
   estimerteTimer: "Ugyldig antall estimerte timer.",
 };
 
-const HELTALLSFELT = ["kjopesum", "salgssum", "estimertVerdiEtterOppussing", "budsjettRamme", "estimerteTimer"] as const;
-const DATOFELT = ["kjopsdato", "prosjektStart", "planlagtFerdig"] as const;
+const HELTALLSFELT = ["kjopesum", "salgssum", "kjopsomkostninger", "salgskostnad", "estimertVerdiEtterOppussing", "budsjettRamme", "estimerteTimer"] as const;
+const DATOFELT = ["kjopsdato", "salgsdato", "prosjektStart", "planlagtFerdig"] as const;
 
 // Gjør om datofeltene fra skjemaets "åååå-mm-dd" til Date (UTC-midnatt, som alle
 // andre datoer i systemet). Endrer `data` på stedet. Returnerer en feilmelding

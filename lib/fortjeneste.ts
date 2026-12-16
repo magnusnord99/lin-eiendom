@@ -1,27 +1,164 @@
 import type { PrismaClient } from "@/app/generated/prisma/client";
 import { beregnEierandeler } from "./kapitalinnskudd";
 import { beregnTotalUtgifter } from "./utgift";
-import { hentInnstilling } from "./innstilling";
+import { hentInnstilling, hentKalkyleStandard } from "./innstilling";
+import { LAAN_TYPER, laanekostnadTil, type LaanType, type LaanVilkaar } from "./okonomi";
 import { rundTilOre } from "./penger";
+
+// ---------- Prosjektresultat ----------
+
+// Resultatet av å kjøpe, pusse opp og selge en bolig, slik en prosjektkalkyle
+// vanligvis settes opp: salgssum minus salgskostnader, kjøpesum, kjøpsomkostninger,
+// oppussing og finanskostnader i eiertiden. Selskapsskatten regnes av overskuddet.
+export type ProsjektresultatInput = {
+  kjopesum: number;
+  kjopsomkostninger: number | null;
+  // Faktisk salgssum, eller null når boligen ikke er solgt.
+  salgssum: number | null;
+  forventetSalgspris: number | null;
+  // Faktiske salgskostnader, eller null når de skal regnes fra standardprosenten.
+  salgskostnad: number | null;
+  salgskostnadProsent: number;
+  skattProsent: number;
+  totalUtgifter: number;
+  budsjettert: number;
+  laan: LaanVilkaar[];
+  // Renter og gebyrer regnes til og med denne datoen (åååå-mm-dd).
+  renterTil: string;
+};
+
+export type Prosjektresultat = {
+  // true når boligen ikke er solgt og tallene bygger på forventet salgspris.
+  estimert: boolean;
+  kjopesum: number;
+  kjopsomkostninger: number;
+  // false når feltet står tomt på eiendommen; da teller det som 0.
+  kjopsomkostningerSatt: boolean;
+  // Faktisk salgssum, eller forventet salgspris når `estimert` er true.
+  salgssum: number;
+  salgskostnad: number;
+  // true når salgskostnaden er regnet fra standardprosenten.
+  salgskostnadEstimert: boolean;
+  // Faktisk påløpte utgifter.
+  totalUtgifter: number;
+  // Sum av delprosjektenes budsjett.
+  budsjettert: number;
+  // Kostnaden som trekkes fra: faktiske utgifter ved salg; ved estimat det
+  // høyeste av budsjett og faktiske utgifter (resten av budsjettet antas brukt).
+  kostnadsgrunnlag: number;
+  // Renter og termingebyr på lånene frem til `renterTil`.
+  finanskostnad: number;
+  renterTil: string;
+  // Før skatt.
+  fortjeneste: number;
+  skattProsent: number;
+  skatt: number;
+  fortjenesteEtterSkatt: number;
+};
+
+// Null når salgssum og forventet salgspris begge mangler.
+export function beregnProsjektresultat(input: ProsjektresultatInput): Prosjektresultat | null {
+  const estimert = input.salgssum == null;
+  const salgssum = input.salgssum ?? input.forventetSalgspris;
+  if (salgssum == null) return null;
+
+  const salgskostnadEstimert = input.salgskostnad == null;
+  const salgskostnad = input.salgskostnad ?? (salgssum * input.salgskostnadProsent) / 100;
+  const kjopsomkostninger = input.kjopsomkostninger ?? 0;
+  const kostnadsgrunnlag = estimert ? Math.max(input.totalUtgifter, input.budsjettert) : input.totalUtgifter;
+  const finanskostnad = input.laan.reduce((sum, l) => {
+    const kostnad = laanekostnadTil(l, input.renterTil);
+    return sum + kostnad.renter + kostnad.gebyr;
+  }, 0);
+
+  const fortjeneste = rundTilOre(salgssum - salgskostnad - input.kjopesum - kjopsomkostninger - kostnadsgrunnlag - finanskostnad);
+  const skatt = fortjeneste > 0 ? rundTilOre((fortjeneste * input.skattProsent) / 100) : 0;
+
+  return {
+    estimert,
+    kjopesum: input.kjopesum,
+    kjopsomkostninger,
+    kjopsomkostningerSatt: input.kjopsomkostninger != null,
+    salgssum,
+    salgskostnad: rundTilOre(salgskostnad),
+    salgskostnadEstimert,
+    totalUtgifter: input.totalUtgifter,
+    budsjettert: input.budsjettert,
+    kostnadsgrunnlag,
+    finanskostnad: rundTilOre(finanskostnad),
+    renterTil: input.renterTil,
+    fortjeneste,
+    skattProsent: input.skattProsent,
+    skatt,
+    fortjenesteEtterSkatt: rundTilOre(fortjeneste - skatt),
+  };
+}
+
+const iso = (dato: Date) => dato.toISOString().slice(0, 10);
+const osloDato = (naa: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Oslo" }).format(naa);
+
+// Datoen rentene regnes til: salgsdatoen for en solgt bolig, ellers planlagt salg
+// eller planlagt ferdig når den ligger frem i tid, og aldri tidligere enn i dag.
+export function renterTilDato(
+  bolig: { salgssum: number | null; salgsdato: string | null; planlagtSalgDato: string | null; planlagtFerdig: string | null },
+  iDag: string
+): string {
+  if (bolig.salgsdato != null) return bolig.salgsdato;
+  if (bolig.salgssum != null) return iDag;
+  const planlagt = bolig.planlagtSalgDato ?? bolig.planlagtFerdig;
+  return planlagt != null && planlagt > iDag ? planlagt : iDag;
+}
+
+// Det prosjektresultatet trenger fra eiendommen, lånene og innstillingene. Utgifter og
+// budsjett legger kalleren til. Null når eiendommen ikke finnes eller mangler kjøpesum.
+export async function hentResultatgrunnlag(
+  prisma: PrismaClient,
+  eiendomId: number,
+  naa: Date = new Date()
+): Promise<Omit<ProsjektresultatInput, "totalUtgifter" | "budsjettert"> | null> {
+  const [bolig, standard] = await Promise.all([
+    prisma.bolig.findUnique({
+      where: { id: eiendomId },
+      select: {
+        kjopesum: true, kjopsomkostninger: true, salgssum: true, salgskostnad: true, salgsdato: true,
+        estimertVerdiEtterOppussing: true, planlagtSalgDato: true, planlagtFerdig: true,
+        laan: { orderBy: { id: "asc" } },
+      },
+    }),
+    hentKalkyleStandard(prisma),
+  ]);
+  if (!bolig || bolig.kjopesum == null) return null;
+
+  return {
+    kjopesum: bolig.kjopesum,
+    kjopsomkostninger: bolig.kjopsomkostninger,
+    salgssum: bolig.salgssum,
+    forventetSalgspris: bolig.estimertVerdiEtterOppussing,
+    salgskostnad: bolig.salgskostnad,
+    salgskostnadProsent: standard.salgskostnadProsent,
+    skattProsent: standard.skattProsent,
+    laan: bolig.laan.map((l) => ({
+      belop: l.belop, rente: l.rente,
+      type: ((LAAN_TYPER as readonly string[]).includes(l.type) ? l.type : "annuitet") as LaanType,
+      lopetidAar: l.lopetidAar, startDato: iso(l.startDato), termingebyr: l.termingebyr,
+    })),
+    renterTil: renterTilDato(
+      {
+        salgssum: bolig.salgssum,
+        salgsdato: bolig.salgsdato ? iso(bolig.salgsdato) : null,
+        planlagtSalgDato: bolig.planlagtSalgDato ? iso(bolig.planlagtSalgDato) : null,
+        planlagtFerdig: bolig.planlagtFerdig ? iso(bolig.planlagtFerdig) : null,
+      },
+      osloDato(naa)
+    ),
+  };
+}
 
 export type FortjenesteResultat =
   | { beregnet: false; grunn: string }
-  | {
+  | (Prosjektresultat & {
       beregnet: true;
-      // true når eiendommen ikke er solgt ennå og beregningen bygger på forventet
-      // salgspris (Bolig.estimertVerdiEtterOppussing) i stedet for faktisk salgssum.
-      estimert: boolean;
-      kjopesum: number;
-      // Faktisk salgssum, eller forventet salgspris når `estimert` er true.
-      salgssum: number;
-      // Faktisk påløpte utgifter.
-      totalUtgifter: number;
-      // Sum av delprosjektenes budsjett.
-      budsjettert: number;
-      // Kostnaden som trekkes fra: faktiske utgifter ved salg; ved estimat det
-      // høyeste av budsjett og faktiske utgifter (resten av budsjettet antas brukt).
-      kostnadsgrunnlag: number;
-      fortjeneste: number;
+      // Fordelingen under gjelder fortjenesten før skatt.
       likedelProsent: number;
       arbeidstimerAndelProsent: number;
       kapitalAndelProsent: number;
@@ -37,7 +174,7 @@ export type FortjenesteResultat =
         kapitaldel: number;
         totalt: number;
       }>;
-    };
+    });
 
 export async function beregnArbeidstimerAndeler(
   prisma: PrismaClient,
@@ -70,31 +207,20 @@ export async function beregnArbeidstimerAndeler(
   return resultat.sort((a, b) => b.timer - a.timer || a.brukerNavn.localeCompare(b.brukerNavn));
 }
 
+const MANGLER_GRUNNLAG =
+  "Kjøpesum og salgssum må være satt for å beregne fortjenestefordeling. Før salget kan du sette forventet salgspris for å få et estimat.";
+
 export async function beregnFortjenestefordeling(
   prisma: PrismaClient,
-  eiendomId: number
+  eiendomId: number,
+  naa: Date = new Date()
 ): Promise<FortjenesteResultat> {
-  const bolig = await prisma.bolig.findUnique({
-    where: { id: eiendomId },
-    select: { kjopesum: true, salgssum: true, estimertVerdiEtterOppussing: true },
-  });
-
-  if (!bolig) {
+  if (!(await prisma.bolig.findUnique({ where: { id: eiendomId }, select: { id: true } }))) {
     return { beregnet: false, grunn: "Fant ikke eiendommen." };
   }
 
-  const estimert = bolig.salgssum == null;
-  const salgssum = bolig.salgssum ?? bolig.estimertVerdiEtterOppussing;
-
-  if (bolig.kjopesum == null || salgssum == null) {
-    return {
-      beregnet: false,
-      grunn:
-        "Kjøpesum og salgssum må være satt for å beregne fortjenestefordeling. Før salget kan du sette forventet salgspris for å få et estimat.",
-    };
-  }
-
-  const { kjopesum } = bolig;
+  const grunnlag = await hentResultatgrunnlag(prisma, eiendomId, naa);
+  if (!grunnlag) return { beregnet: false, grunn: MANGLER_GRUNNLAG };
 
   const [totalUtgifter, budsjettAggregat, kapitalandeler, arbeidstimerAndeler, innstilling] = await Promise.all([
     beregnTotalUtgifter(prisma, eiendomId),
@@ -104,12 +230,12 @@ export async function beregnFortjenestefordeling(
     hentInnstilling(prisma),
   ]);
 
-  const budsjettert = budsjettAggregat._sum.budsjett ?? 0;
-  const kostnadsgrunnlag = estimert ? Math.max(totalUtgifter, budsjettert) : totalUtgifter;
+  const resultat = beregnProsjektresultat({ ...grunnlag, totalUtgifter, budsjettert: budsjettAggregat._sum.budsjett ?? 0 });
+  if (!resultat) return { beregnet: false, grunn: MANGLER_GRUNNLAG };
 
   const { arbeidstimerAndelProsent, kapitalAndelProsent } = innstilling;
   const likedelProsent = 100 - arbeidstimerAndelProsent - kapitalAndelProsent;
-  const fortjeneste = rundTilOre(salgssum - kjopesum - kostnadsgrunnlag);
+  const { fortjeneste } = resultat;
 
   const totalKapital = kapitalandeler.reduce((sum, e) => sum + e.belop, 0);
   const totalTimer = arbeidstimerAndeler.reduce((sum, e) => sum + e.timer, 0);
@@ -143,14 +269,8 @@ export async function beregnFortjenestefordeling(
   });
 
   return {
+    ...resultat,
     beregnet: true,
-    estimert,
-    kjopesum,
-    salgssum,
-    totalUtgifter,
-    budsjettert,
-    kostnadsgrunnlag,
-    fortjeneste,
     likedelProsent,
     arbeidstimerAndelProsent,
     kapitalAndelProsent,

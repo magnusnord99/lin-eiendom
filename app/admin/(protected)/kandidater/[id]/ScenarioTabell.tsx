@@ -69,7 +69,7 @@ const SALG: Nokkeltall[] = [
   { label: "Avkastning på egenkapital etter skatt", verdi: (k) => pst(k.salg.egenkapitalavkastning), rod: (k) => k.salg.egenkapitalavkastning },
 ];
 const STRESS: Array<{ label: string; velg: (s: Stresstest) => Kalkyle }> = [
-  { label: "Rente +2 prosentpoeng", velg: (s) => s.rente },
+  { label: "Rente +3 prosentpoeng", velg: (s) => s.rente },
   { label: "Oppussing +20 %", velg: (s) => s.oppussing },
   { label: "Leie −10 %", velg: (s) => s.leie },
 ];

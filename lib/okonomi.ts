@@ -173,6 +173,18 @@ export function terminEtter(laan: LaanVilkaar, k: number, renteTillegg = 0): Laa
   };
 }
 
+// Renter og gebyrer på terminene som har forfalt til og med `til` (åååå-mm-dd),
+// etter avtalte vilkår. Brukes til å regne hva lånet har kostet i eiertiden.
+export function laanekostnadTil(laan: LaanVilkaar, til: string): { renter: number; gebyr: number } {
+  const n = laan.lopetidAar * 12;
+  const forfalt = Math.max(0, helemaneder(laan.startDato, til));
+  // Avdragsfrie lån betaler renter også etter løpetiden; andre lån er ferdige etter n terminer.
+  const antall = laan.type === "avdragsfri" ? forfalt : Math.min(forfalt, n);
+  let renter = 0;
+  for (let k = 0; k < antall; k++) renter += restgjeldEtter(laan, Math.min(k, n)) * (laan.rente / 100 / 12);
+  return { renter: rundTilOre(renter), gebyr: antall * laan.termingebyr };
+}
+
 // ---------- Nøkkeltall ----------
 
 // Månedsbeløpet for en løpende post. Engangsposter teller ikke per måned.
@@ -207,7 +219,7 @@ export type Nokkeltall = {
   // Totalt.
   restgjeld: number;
   laanebelop: number;
-  // Kjøpesum + registrerte utgifter.
+  // Kjøpesum + kjøpsomkostninger + registrerte utgifter.
   totalkostnad: number;
   // Egne penger bundet: totalkostnad − opprinnelig lånebeløp (aldri under 0).
   egenkapital: number;
@@ -222,11 +234,13 @@ export type Nokkeltall = {
 
 const prosent = (teller: number, nevner: number): number | null => (nevner > 0 ? Math.round((teller / nevner) * 1000) / 10 : null);
 
-// Yield regnes av totalkostnaden (kjøpesum + det som er brukt på eiendommen):
+// Yield regnes av totalkostnaden (kjøpesum, kjøpsomkostninger og det som er brukt på eiendommen):
 // brutto = årlig inntekt / totalkostnad, netto = (årlig inntekt − årlig drift) / totalkostnad.
 // Egenkapitalavkastning = årlig resultat før avdrag / egenkapital.
 export function beregnNokkeltall(input: {
   kjopesum: number | null;
+  // Dokumentavgift, tinglysing og andre omkostninger ved kjøpet.
+  kjopsomkostninger?: number | null;
   sumUtgifter: number;
   estimertVerdiNa: number | null;
   laan: LaanVilkaar[];
@@ -247,7 +261,7 @@ export function beregnNokkeltall(input: {
   const gebyr = sum("gebyr");
   const restgjeld = sum("restgjeld");
   const laanebelop = input.laan.reduce((s, l) => s + l.belop, 0);
-  const totalkostnad = (input.kjopesum ?? 0) + input.sumUtgifter;
+  const totalkostnad = (input.kjopesum ?? 0) + (input.kjopsomkostninger ?? 0) + input.sumUtgifter;
   const egenkapital = Math.max(0, totalkostnad - laanebelop);
   const verdi = input.estimertVerdiNa ?? totalkostnad;
   const resultatForAvdrag = inntekt - drift - renter - gebyr;
@@ -409,6 +423,7 @@ export type EiendomOkonomi = {
   type: string;
   status: string;
   kjopesum: number | null;
+  kjopsomkostninger: number | null;
   estimertVerdiNa: number | null;
   estimertVerdiEtterOppussing: number | null;
   // åååå-mm-dd
@@ -433,7 +448,7 @@ export async function hentOkonomi(prisma: PrismaClient, eiendomId?: number): Pro
     prisma.bolig.findMany({
       where: eiendomId != null ? { id: eiendomId } : undefined,
       select: {
-        id: true, tittel: true, type: true, status: true, kjopesum: true, estimertVerdiNa: true,
+        id: true, tittel: true, type: true, status: true, kjopesum: true, kjopsomkostninger: true, estimertVerdiNa: true,
         estimertVerdiEtterOppussing: true, kjopsdato: true, planlagtFerdig: true,
         prisvekstProsent: true, leievekstProsent: true, kostnadsvekstProsent: true, planlagtSalgDato: true, planlagtSalgssum: true,
         laan: { orderBy: { id: "asc" } },
@@ -451,6 +466,7 @@ export async function hentOkonomi(prisma: PrismaClient, eiendomId?: number): Pro
     type: e.type,
     status: e.status,
     kjopesum: e.kjopesum,
+    kjopsomkostninger: e.kjopsomkostninger,
     estimertVerdiNa: e.estimertVerdiNa,
     estimertVerdiEtterOppussing: e.estimertVerdiEtterOppussing,
     kjopsdato: e.kjopsdato ? iso(e.kjopsdato) : null,
@@ -479,7 +495,7 @@ export async function hentOkonomi(prisma: PrismaClient, eiendomId?: number): Pro
 }
 
 export const nokkeltallFor = (e: EiendomOkonomi, iDag: string, renteTillegg = 0, medKommende = false) =>
-  beregnNokkeltall({ kjopesum: e.kjopesum, sumUtgifter: e.sumUtgifter, estimertVerdiNa: e.estimertVerdiNa, laan: e.laan, poster: e.poster, iDag, renteTillegg, medKommende });
+  beregnNokkeltall({ kjopesum: e.kjopesum, kjopsomkostninger: e.kjopsomkostninger, sumUtgifter: e.sumUtgifter, estimertVerdiNa: e.estimertVerdiNa, laan: e.laan, poster: e.poster, iDag, renteTillegg, medKommende });
 
 // Finnes det løpende poster som ikke har startet ennå?
 export const harKommendePoster = (e: EiendomOkonomi, iDag: string) => e.poster.some((p) => !erAktiv(p, iDag) && erAktivEllerKommende(p, iDag));
