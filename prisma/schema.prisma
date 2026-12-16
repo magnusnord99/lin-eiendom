@@ -113,6 +113,7 @@ model AdminUser {
   onskeStemmer       OnskeStemme[]
   samtaleDeltakelser SamtaleDeltaker[]
   meldinger          Melding[]
+  planlagtArbeid     PlanlagtArbeid[]
 }
 
 model Delprosjekt {
@@ -291,6 +292,7 @@ model Oppgave {
   prosentFerdig   Int                @default(0)
   ansvarlige      OppgaveAnsvarlig[]
   // Oppgaver som må være ferdige før denne kan starte, og oppgaver som venter på denne.
+  planlagtArbeid  PlanlagtArbeid[]
   avhengerAv      OppgaveAvhengighet[] @relation("avhengig")
   blokkerer       OppgaveAvhengighet[] @relation("forutsetning")
   samtale         Samtale?
@@ -672,4 +674,23 @@ model Melding {
   opprettet  DateTime   @default(now())
 
   @@index([samtaleId, id])
+}
+
+// Dagsplanen: hvem som skal jobbe på hvilken oppgave en bestemt dag.
+model PlanlagtArbeid {
+  id         Int       @id @default(autoincrement())
+  dato       DateTime
+  oppgaveId  Int
+  oppgave    Oppgave   @relation(fields: [oppgaveId], references: [id], onDelete: Cascade)
+  brukerId   Int
+  bruker     AdminUser @relation(fields: [brukerId], references: [id], onDelete: Cascade)
+  // true: oppgaven skal gjøres ferdig denne dagen. Timene er da det som er igjen
+  // av oppgaven, delt likt på dem som er satt opp. false: jobbe videre uten å bli
+  // ferdig; da gjelder `timer`.
+  gjorFerdig Boolean   @default(true)
+  timer      Float?
+  opprettet  DateTime  @default(now())
+
+  @@unique([dato, oppgaveId, brukerId])
+  @@index([dato])
 }

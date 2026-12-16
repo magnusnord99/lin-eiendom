@@ -7,6 +7,10 @@ import {
 } from "@/lib/dashboard";
 import { hentKommendeArbeidshendelser } from "@/lib/arbeidshendelse";
 import Link from "next/link";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { hentPlanForBruker } from "@/lib/dagsplan";
+import { formaterTimer } from "@/lib/kalenderplan";
 import TellOpp from "@/components/admin/TellOpp";
 
 export const dynamic = "force-dynamic";
@@ -38,6 +42,18 @@ export default async function AdminDashboard() {
     hentTotalUtgifterDenneManeden(prisma),
   ]);
 
+  // Det den innloggede er satt opp på i dag og i morgen (fra «Planlegg dag»).
+  const session = await getServerSession(authOptions);
+  const iDagDato = dagensDatoOsloSomUtcMidnatt();
+  const iMorgenDato = new Date(iDagDato.getTime() + 86_400_000);
+  const minPlan = session?.user?.id ? await hentPlanForBruker(prisma, Number(session.user.id), iDagDato, iMorgenDato).catch(() => []) : [];
+  const planDager = [
+    { navn: "I dag", dato: iDagDato.toISOString().slice(0, 10) },
+    { navn: "I morgen", dato: iMorgenDato.toISOString().slice(0, 10) },
+  ]
+    .map((dag) => ({ ...dag, rader: minPlan.filter((rad) => rad.dato === dag.dato) }))
+    .filter((dag) => dag.rader.length > 0);
+
   const eiendomOversikt = await hentEiendomOversikt(prisma);
   const kommendeArbeidshendelser = await hentKommendeArbeidshendelser(
     prisma,
@@ -60,6 +76,12 @@ export default async function AdminDashboard() {
             className="bg-[var(--primary)] text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-[var(--primary-light)] transition-colors"
           >
             Før timer
+          </Link>
+          <Link
+            href="/admin/dagsplan"
+            className="border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] px-4 py-2 rounded-md text-sm font-medium hover:bg-[var(--surface)] transition-colors"
+          >
+            Planlegg dag
           </Link>
           <Link
             href="/admin/boliger/ny"
@@ -86,6 +108,49 @@ export default async function AdminDashboard() {
           </div>
         ))}
       </div>
+
+      {/* Planen din */}
+      {planDager.length > 0 && (
+        <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] mb-8">
+          <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border)]">
+            <h2 className="font-semibold text-[var(--foreground)]">Planen din</h2>
+            <Link href={`/admin/dagsplan?dato=${planDager[0].dato}`} className="text-[var(--primary-text)] text-sm hover:underline">
+              Åpne dagsplanen
+            </Link>
+          </div>
+          <div className="divide-y divide-[var(--border)]">
+            {planDager.map((dag) => {
+              const sum = dag.rader.reduce((s, rad) => s + (rad.timerDenneDagen ?? 0), 0);
+              return (
+                <div key={dag.dato} className="px-6 py-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)] mb-2">
+                    {dag.navn} · {formaterTimer(sum)}
+                  </p>
+                  <ul className="space-y-2">
+                    {dag.rader.map((rad) => (
+                      <li key={rad.id} className="flex items-baseline justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className={`text-sm font-medium text-[var(--foreground)] ${rad.ferdig ? "line-through opacity-70" : ""}`}>{rad.tittel}</p>
+                          <p className="text-xs text-[var(--muted)]">
+                            <Link href={`/admin/boliger/${rad.eiendomId}/oppgaver`} className="text-[var(--primary-text)] hover:underline">
+                              {rad.eiendomTittel}
+                            </Link>
+                            {rad.sammenMed.length > 0 && ` · sammen med ${rad.sammenMed.join(", ")}`}
+                          </p>
+                        </div>
+                        <p className="text-sm text-[var(--foreground)] text-right whitespace-nowrap tabular-nums">
+                          {rad.ferdig ? "Ferdig" : rad.gjorFerdig ? "Gjør ferdig" : "Jobb videre"}
+                          {!rad.ferdig && <span className="text-[var(--muted)]"> · {rad.timerDenneDagen == null ? "? t" : formaterTimer(rad.timerDenneDagen)}</span>}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Siste boliger */}
       <div className="bg-[var(--card)] rounded-xl border border-[var(--border)]">
