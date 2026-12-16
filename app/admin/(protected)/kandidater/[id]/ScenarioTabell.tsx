@@ -86,6 +86,9 @@ export default function ScenarioTabell({
   const [feil, setFeil] = useState("");
   const [kopierFra, setKopierFra] = useState("");
   const [jobber, setJobber] = useState(false);
+  // Rader som bare gjelder utleie eller salg, vises når minst ett scenario har den planen.
+  const harLeie = scenarier.some((s) => s.strategi === "leie");
+  const harSalg = scenarier.some((s) => s.strategi === "salg");
 
   const foreldrelose = foreldreloseRader(scenarier, new Set(pakker.map((p) => p.id)));
   const kanSlette = scenarier.length > 1;
@@ -385,6 +388,7 @@ export default function ScenarioTabell({
                 </td>
               ))}
             </tr>
+            {harLeie && (
             <tr className="border-t border-[var(--border)]">
               <th scope="row" className={`${forsteKolonne} font-normal text-[var(--foreground)]`}>
                 Leie per mnd
@@ -402,6 +406,8 @@ export default function ScenarioTabell({
                 </td>
               ))}
             </tr>
+            )}
+            {harSalg && (
             <tr className="border-t border-[var(--border)]">
               <th scope="row" className={`${forsteKolonne} font-normal text-[var(--foreground)]`}>
                 Salgspris
@@ -419,6 +425,8 @@ export default function ScenarioTabell({
                 </td>
               ))}
             </tr>
+            )}
+            {harSalg && (
             <tr className="border-t border-[var(--border)]">
               <th scope="row" className={`${forsteKolonne} font-normal text-[var(--foreground)]`}>
                 Salgstid
@@ -435,14 +443,20 @@ export default function ScenarioTabell({
                 </td>
               ))}
             </tr>
+            )}
 
             {seksjon("Investering")}
             {nokkeltallrader(FELLES, () => false)}
-            {seksjon("Leie ut")}
-            {nokkeltallrader(LEIE, (s) => s.leieGjettet, "leie")}
-            {seksjon("Selge", harFellesgjeld ? "Fellesgjelden følger boligen ved salg og er holdt utenfor." : undefined)}
-            {nokkeltallrader(SALG, (s) => s.verdiEtterGjettet, "salg")}
-            {seksjon("Stresstest", "kontantstrøm per mnd før skatt ved utleie, fortjeneste etter skatt ved salg")}
+            {harLeie && seksjon("Leie ut")}
+            {harLeie && nokkeltallrader(LEIE, (s) => s.leieGjettet, "leie")}
+            {harSalg && seksjon("Selge", harFellesgjeld ? "Fellesgjelden følger boligen ved salg og er holdt utenfor." : undefined)}
+            {harSalg && nokkeltallrader(SALG, (s) => s.verdiEtterGjettet, "salg")}
+            {seksjon(
+              "Stresstest",
+              harLeie && harSalg
+                ? "kontantstrøm per mnd før skatt ved utleie, fortjeneste etter skatt ved salg"
+                : harSalg ? "fortjeneste etter skatt" : "kontantstrøm per mnd før skatt",
+            )}
             {STRESS.map((st) => (
                 <tr key={st.label} className="border-t border-[var(--border)]">
                   <th scope="row" className={`${forsteKolonne} font-normal text-[var(--foreground)]`}>{st.label}</th>
