@@ -32,6 +32,10 @@ export const LAANTYPE_FEIL = "Ugyldig lånetype.";
 export const HELTALL_FEIL = "Areal, rom og byggeår må være hele tall fra 0 og oppover.";
 export const SCENARIONAVN_FEIL = "Navnet må være mellom 1 og 100 tegn.";
 export const BYGGETID_FEIL = "Byggetiden må være fra 0 til 120 måneder.";
+// En kostnad brukeren selv har navngitt lagres som en post uten pakke, med denne enheten.
+export const EGEN_ENHET = "egen";
+export const EGEN_NAVN_FEIL = "Navnet på kostnaden må være mellom 1 og 100 tegn.";
+export const EGEN_FINNES_FEIL = "Det finnes allerede en kostnad med dette navnet.";
 export const STRATEGI_FEIL = "Ugyldig valg. Velg leie ut eller selge.";
 export const UKER_FEIL = "Tiden må være fra 0 til 520 uker.";
 export const KJOPSMANED_FEIL = "Ugyldig måned.";
@@ -61,6 +65,7 @@ export const KANDIDAT_MELDINGER: readonly string[] = [
   KANDIDAT_FEIL, SCENARIO_FEIL, STATUS_FEIL, KJOPT_STATUS_FEIL, SISTE_SCENARIO_FEIL, ADRESSE_FEIL, TEKST_FEIL, KOORDINAT_FEIL,
   BELOP_FEIL, PROSENT_FEIL, LOPETID_FEIL, LAANTYPE_FEIL, HELTALL_FEIL, SCENARIONAVN_FEIL, BYGGETID_FEIL,
   MENGDE_FEIL, ENHETSPRIS_FEIL, PAKKE_FEIL, STRATEGI_FEIL, UKER_FEIL, KJOPSMANED_FEIL,
+  EGEN_NAVN_FEIL, EGEN_FINNES_FEIL,
 ];
 
 export type KandidatFakta = {
@@ -449,6 +454,68 @@ export async function settScenarioPost(
     where: { scenarioId_pakkeId: { scenarioId, pakkeId } },
     update: { ...felter, ...(verdi.uker !== undefined && { uker: verdi.uker }) },
     create: { scenarioId, pakkeId, ...felter, uker: verdi.uker !== undefined ? verdi.uker : pakke.standardUker },
+  });
+}
+
+// ---------- Egne kostnader ----------
+
+
+function validerEgenPost(navn: unknown, verdi: { belop: number; uker?: number | null }): string {
+  const renset = typeof navn === "string" ? navn.trim() : "";
+  if (renset.length < 1 || renset.length > 100) throw new Error(EGEN_NAVN_FEIL);
+  if (!erBelop(verdi.belop)) throw new Error(ENHETSPRIS_FEIL);
+  if (verdi.uker != null && (!erTall(verdi.uker) || verdi.uker < 0 || verdi.uker > 520)) throw new Error(UKER_FEIL);
+  return renset;
+}
+
+// Setter, endrer eller fjerner (null) en egen kostnad i ett scenario. Navnet er nøkkelen.
+export async function settEgenPost(
+  prisma: PrismaClient,
+  scenarioId: number,
+  navn: string,
+  verdi: { belop: number; uker?: number | null } | null
+): Promise<void> {
+  const where = { scenarioId, pakkeId: null, enhet: EGEN_ENHET, navn: typeof navn === "string" ? navn.trim() : "" };
+  if (verdi === null) {
+    await prisma.scenarioPost.deleteMany({ where });
+    return;
+  }
+  const renset = validerEgenPost(navn, verdi);
+  const scenario = await prisma.scenario.findUnique({ where: { id: scenarioId }, select: { id: true } });
+  if (!scenario) throw new Error(SCENARIO_FEIL);
+
+  const finnes = await prisma.scenarioPost.findFirst({ where, select: { id: true } });
+  if (finnes) {
+    await prisma.scenarioPost.update({
+      where: { id: finnes.id },
+      data: { enhetspris: verdi.belop, ...(verdi.uker !== undefined && { uker: verdi.uker }) },
+    });
+  } else {
+    await prisma.scenarioPost.create({
+      data: { scenarioId, pakkeId: null, navn: renset, enhet: EGEN_ENHET, mengde: 1, enhetspris: verdi.belop, uker: verdi.uker ?? null },
+    });
+  }
+}
+
+// Legger en ny egen kostnad inn i alle scenariene til kandidaten.
+export async function leggTilEgenPost(
+  prisma: PrismaClient,
+  kandidatId: number,
+  navn: string,
+  verdi: { belop: number; uker?: number | null }
+): Promise<void> {
+  const renset = validerEgenPost(navn, verdi);
+  const scenarier = await prisma.scenario.findMany({
+    where: { kandidatId },
+    select: { id: true, poster: { where: { pakkeId: null, enhet: EGEN_ENHET, navn: renset }, select: { id: true } } },
+  });
+  if (scenarier.length === 0) throw new Error(KANDIDAT_FEIL);
+  const mangler = scenarier.filter((s) => s.poster.length === 0);
+  if (mangler.length === 0) throw new Error(EGEN_FINNES_FEIL);
+  await prisma.scenarioPost.createMany({
+    data: mangler.map((s) => ({
+      scenarioId: s.id, pakkeId: null, navn: renset, enhet: EGEN_ENHET, mengde: 1, enhetspris: verdi.belop, uker: verdi.uker ?? null,
+    })),
   });
 }
 

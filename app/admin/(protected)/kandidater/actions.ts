@@ -9,7 +9,7 @@ import { tolkFinnHtml } from "@/lib/kandidat/kilder/finnHtml";
 import { tolkFinnTekst } from "@/lib/kandidat/kilder/finnTekst";
 import {
   opprettKandidat, oppdaterKandidat, oppdaterFraUtkast, settKandidatStatus, slettKandidat,
-  opprettScenario, oppdaterScenario, slettScenario, settScenarioPost, slettScenarioPost, settPlanlagtKjop,
+  opprettScenario, oppdaterScenario, slettScenario, settScenarioPost, slettScenarioPost, settPlanlagtKjop, settEgenPost, leggTilEgenPost,
   KANDIDAT_MELDINGER, ADRESSE_FEIL, TEKST_FEIL, KANDIDAT_FEIL,
   type KandidatUtkast, type KandidatEndring, type KandidatStatus, type ScenarioEndring,
 } from "@/lib/kandidat/kandidat";
@@ -189,6 +189,27 @@ export async function settScenarioPostAction(
   await krevInnlogget();
   const renset = verdi ? { mengde: verdi.mengde, enhetspris: verdi.enhetspris, uker: verdi.uker } : null;
   return utfor("lagring av kryss", () => tom(settScenarioPost(prisma, scenarioId, pakkeId, renset)));
+}
+
+// En egen kostnad i ett scenario. Null fjerner den.
+export async function settEgenPostAction(
+  scenarioId: number,
+  navn: string,
+  verdi: { belop: number; uker?: number | null } | null
+): Promise<HandlingResultat> {
+  await krevInnlogget();
+  const renset = verdi ? { belop: verdi.belop, uker: verdi.uker } : null;
+  return utfor("lagring av egen kostnad", () => tom(settEgenPost(prisma, scenarioId, navn, renset)));
+}
+
+// Ny egen kostnad i alle scenariene til kandidaten.
+export async function leggTilEgenPostAction(
+  kandidatId: number,
+  navn: string,
+  verdi: { belop: number; uker: number | null }
+): Promise<HandlingResultat> {
+  await krevInnlogget();
+  return utfor("ny egen kostnad", () => tom(leggTilEgenPost(prisma, kandidatId, navn, { belop: verdi.belop, uker: verdi.uker })));
 }
 
 // For poster der pakken er slettet fra katalogen og derfor ikke kan nås via pakkeId.

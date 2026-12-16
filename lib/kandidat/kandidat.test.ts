@@ -11,6 +11,7 @@ import {
   LOPETID_FEIL, LAANTYPE_FEIL, HELTALL_FEIL, SCENARIONAVN_FEIL, BYGGETID_FEIL, MENGDE_FEIL, ENHETSPRIS_FEIL,
   type KandidatRad, type ScenarioRad, type KandidatUtkast,
 } from "./kandidat";
+import { settEgenPost, leggTilEgenPost, EGEN_NAVN_FEIL, EGEN_FINNES_FEIL } from "./kandidat";
 import { byggetidFor, byggetidFraPoster, settPlanlagtKjop, STRATEGI_FEIL, UKER_FEIL, KJOPSMANED_FEIL } from "./kandidat";
 
 const standard: KalkyleStandard = {
@@ -531,4 +532,40 @@ describe("hentKandidatliste", () => {
     // Uten tall har B ingen netto yield; da velges første scenario.
     expect(forkastede[0].beste?.navn).toBe("Oppussing");
   });
+});
+
+describe("egne kostnader", () => {
+  it("legges i alle scenarier, teller i kalkylen og tiden, og kan endres og fjernes per scenario", async () => {
+    const prisma = await createTestDb();
+    const { id } = await opprettKandidat(prisma, { utkast: { finnkode: null, fakta: { adresse: "Testveien 1", prisantydning: 2_000_000 }, mangler: [] }, kilde: "manuell", brukerId: null });
+    const forste = (await hentKandidat(prisma, id))!.scenarier[0].id;
+    const andre = (await opprettScenario(prisma, id, "Annet")).id;
+
+    await leggTilEgenPost(prisma, id, "  Container ", { belop: 25_000, uker: 1 });
+    let scenarier = (await hentKandidat(prisma, id))!.scenarier;
+    for (const s of scenarier) {
+      expect(s.poster).toMatchObject([{ pakkeId: null, navn: "Container", enhet: "egen", mengde: 1, enhetspris: 25_000, uker: 1 }]);
+      expect(s.kalkyle.oppussing).toBe(25_000);
+      expect(s.byggetidFraPakker).toBe(0.2);
+    }
+    await expect(leggTilEgenPost(prisma, id, "Container", { belop: 1 })).rejects.toThrow(EGEN_FINNES_FEIL);
+    await expect(leggTilEgenPost(prisma, id, " ", { belop: 1 })).rejects.toThrow(EGEN_NAVN_FEIL);
+    await expect(leggTilEgenPost(prisma, id, "Rigg", { belop: 1.5 })).rejects.toThrow(ENHETSPRIS_FEIL);
+
+    // Endret beløp i ett scenario rører ikke tiden eller det andre scenariet.
+    await settEgenPost(prisma, forste, "Container", { belop: 40_000 });
+    await settEgenPost(prisma, andre, "Container", null);
+    scenarier = (await hentKandidat(prisma, id))!.scenarier;
+    expect(scenarier.find((s) => s.id === forste)!.poster).toMatchObject([{ enhetspris: 40_000, uker: 1 }]);
+    expect(scenarier.find((s) => s.id === andre)!.poster).toEqual([]);
+
+    // Krysset på igjen, og en ny kostnad legges bare der den mangler.
+    await settEgenPost(prisma, andre, "Container", { belop: 40_000, uker: 1 });
+    await settEgenPost(prisma, forste, "Rigg", { belop: 5_000 });
+    await leggTilEgenPost(prisma, id, "Rigg", { belop: 9_000 });
+    scenarier = (await hentKandidat(prisma, id))!.scenarier;
+    expect(scenarier.find((s) => s.id === forste)!.kalkyle.oppussing).toBe(45_000);
+    expect(scenarier.find((s) => s.id === andre)!.kalkyle.oppussing).toBe(49_000);
+    await expect(settEgenPost(prisma, 9999, "Rigg", { belop: 1 })).rejects.toThrow(SCENARIO_FEIL);
+  }, 60_000);
 });

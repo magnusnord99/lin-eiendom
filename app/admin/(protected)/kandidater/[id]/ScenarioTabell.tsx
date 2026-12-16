@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { forslagMengde, PAKKE_ENHET_LABELS, type PakkeEnhet, type PakkeRad } from "@/lib/oppussingspakke";
 import type { Kalkyle, Stresstest } from "@/lib/kalkyle";
-import { STRATEGIER, STRATEGI_LABELS, type ScenarioVisning, type Strategi } from "@/lib/kandidat/kandidat";
+import { EGEN_ENHET, STRATEGIER, STRATEGI_LABELS, type ScenarioVisning, type Strategi } from "@/lib/kandidat/kandidat";
 import {
-  opprettScenarioAction, oppdaterScenarioAction, slettScenarioAction, settScenarioPostAction, slettScenarioPostAction,
+  opprettScenarioAction, oppdaterScenarioAction, slettScenarioAction, settScenarioPostAction, slettScenarioPostAction, settEgenPostAction, leggTilEgenPostAction,
 } from "../actions";
 import { TallFelt, Kildeetikett, kjor, kr, formatTall, inputKlasse } from "./KandidatPanel";
 
@@ -24,6 +24,7 @@ function foreldreloseRader(scenarier: ScenarioVisning[], aktive: Set<number>): F
   for (const s of scenarier) {
     for (const p of s.poster) {
       if (p.pakkeId != null && aktive.has(p.pakkeId)) continue;
+      if (p.pakkeId == null && p.enhet === EGEN_ENHET) continue;
       const nokkel = p.pakkeId != null ? `pakke-${p.pakkeId}` : `navn-${p.navn}-${p.enhet}`;
       if (rader.has(nokkel)) continue;
       rader.set(nokkel, {
@@ -96,12 +97,33 @@ export default function ScenarioTabell({
   const harSalg = scenarier.some((s) => s.strategi === "salg");
 
   const foreldrelose = foreldreloseRader(scenarier, new Set(pakker.map((p) => p.id)));
+  // Egne kostnader: én rad per navn, i den rekkefølgen de ble lagt inn.
+  const egne = [...new Set(scenarier.flatMap((s) => s.poster.filter((p) => p.pakkeId == null && p.enhet === EGEN_ENHET).map((p) => p.navn)))];
+  const egenPost = (s: ScenarioVisning, navn: string) => s.poster.find((p) => p.pakkeId == null && p.enhet === EGEN_ENHET && p.navn === navn);
+  const [nyNavn, setNyNavn] = useState("");
+  const [nyBelop, setNyBelop] = useState("");
+  const [nyUker, setNyUker] = useState("");
+
+  async function leggTilEgen(e: React.FormEvent) {
+    e.preventDefault();
+    const belop = Number(nyBelop.replace(/\s/g, ""));
+    const uker = nyUker.trim() === "" ? null : Number(nyUker.replace(",", "."));
+    if (!nyNavn.trim() || !Number.isInteger(belop) || belop < 0) return setFeil("Skriv et navn og et beløp i hele kroner.");
+    if (uker != null && !(uker >= 0)) return setFeil("Tiden må være et tall.");
+    if (await utfor(() => leggTilEgenPostAction(kandidatId, nyNavn, { belop, uker }))) {
+      setNyNavn("");
+      setNyBelop("");
+      setNyUker("");
+    }
+  }
   const kanSlette = scenarier.length > 1;
 
   async function utfor(handling: Parameters<typeof kjor>[0]) {
     setJobber(true);
-    setFeil((await kjor(handling)) ?? "");
+    const feilmelding = (await kjor(handling)) ?? "";
+    setFeil(feilmelding);
     setJobber(false);
+    return feilmelding === "";
   }
 
   function krysset(scenario: ScenarioVisning, pakke: PakkeRad, paa: boolean) {
@@ -332,6 +354,70 @@ export default function ScenarioTabell({
                 })}
               </tr>
             ))}
+
+            {egne.map((navn) => (
+              <tr key={`egen-${navn}`} className="border-t border-[var(--border)]">
+                <th scope="row" className={`${forsteKolonne} font-normal`}>
+                  <span className="text-[var(--foreground)] break-words">{navn}</span>
+                  <span className="block text-xs text-[var(--muted)]">egen kostnad</span>
+                </th>
+                {scenarier.map((s) => {
+                  const post = egenPost(s, navn);
+                  // Et nytt kryss henter beløp og tid fra et scenario som har kostnaden.
+                  const mal = scenarier.map((sc) => egenPost(sc, navn)).find(Boolean);
+                  return (
+                    <td key={s.id} className={celle}>
+                      <div className="flex items-start gap-2">
+                        <input
+                          type="checkbox"
+                          aria-label={`${navn} i ${s.navn}`}
+                          checked={post != null}
+                          disabled={jobber}
+                          onChange={() =>
+                            void utfor(() =>
+                              settEgenPostAction(s.id, navn, post ? null : { belop: mal?.enhetspris ?? 0, uker: mal?.uker ?? null })
+                            )
+                          }
+                          className="mt-2 h-4 w-4 accent-[var(--primary)]"
+                        />
+                        {post && (
+                          <div className="flex flex-col items-end gap-1">
+                            <TallFelt aria={`Beløp ${navn} i ${s.navn}`} verdi={post.enhetspris} etikett={null} enhet="kr" bredde="w-28"
+                              lagre={(v) => kjor(() => settEgenPostAction(s.id, navn, { belop: v ?? 0 }))} />
+                            <TallFelt aria={`Tid ${navn} i ${s.navn}`} verdi={post.uker} etikett={null} desimaler enhet="uker" bredde="w-16"
+                              lagre={(uker) => kjor(() => settEgenPostAction(s.id, navn, { belop: post.enhetspris, uker }))} />
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+            <tr className="border-t border-[var(--border)]">
+              <td colSpan={scenarier.length + 1} className={celle}>
+                <form onSubmit={leggTilEgen} className="flex flex-wrap items-end gap-2">
+                  <label className="block">
+                    <span className="block text-xs text-[var(--muted)] mb-1">Egen kostnad</span>
+                    <input type="text" value={nyNavn} maxLength={100} placeholder="F.eks. rigg og container" onChange={(e) => setNyNavn(e.target.value)}
+                      className={`${inputKlasse} w-56 text-left`} />
+                  </label>
+                  <label className="block">
+                    <span className="block text-xs text-[var(--muted)] mb-1">Beløp (kr)</span>
+                    <input type="text" inputMode="numeric" value={nyBelop} onChange={(e) => setNyBelop(e.target.value)} className={`${inputKlasse} w-28`} />
+                  </label>
+                  <label className="block">
+                    <span className="block text-xs text-[var(--muted)] mb-1">Tid (uker)</span>
+                    <input type="text" inputMode="decimal" value={nyUker} placeholder="–" onChange={(e) => setNyUker(e.target.value)} className={`${inputKlasse} w-20`} />
+                  </label>
+                  <button type="submit" disabled={jobber || !nyNavn.trim() || !nyBelop.trim()}
+                    className="px-3 py-2 rounded-md text-sm font-medium border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface)] disabled:opacity-50">
+                    + Legg til
+                  </button>
+                  {scenarier.length > 1 && <span className="text-xs text-[var(--muted)] pb-2">Legges inn i alle scenariene. Fjern krysset der den ikke gjelder.</span>}
+                </form>
+              </td>
+            </tr>
 
             <tr className="border-t border-[var(--border)]">
               <th scope="row" className={`${forsteKolonne} font-semibold text-[var(--foreground)]`}>Oppussing</th>

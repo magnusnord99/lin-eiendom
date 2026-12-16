@@ -11,8 +11,10 @@ import ScenarioTabell from "./ScenarioTabell";
 import ScenarioResultat from "./ScenarioResultat";
 import SelskapPanel from "./SelskapPanel";
 
-// Hvor langt frem selskapets økonomi vises.
-const MANEDER = 36;
+// Hvor langt frem økonomien regnes. Panelet lar brukeren velge en kortere periode.
+const MANEDER = 120;
+// Perioden resultatkortene oppsummerer.
+const KORT_MANEDER = 36;
 
 export const dynamic = "force-dynamic";
 
@@ -40,12 +42,15 @@ export default async function KandidatPage({ params }: { params: Promise<{ id: s
   const kjopsmaned = onsket < forste ? forste : onsket;
   const forskyvning = manederMellom(forste, kjopsmaned);
 
-  const medTidslinje = scenarier.map((scenario) => ({
-    scenario,
-    tidslinje: beregnTidslinje({
-      kalkyle: scenario.input, strategi: scenario.strategi, start: kjopsmaned, maneder: Math.max(1, MANEDER - forskyvning),
-    }),
-  }));
+  const tidslinjer = (maneder: number) =>
+    scenarier.map((scenario) => ({
+      scenario,
+      tidslinje: beregnTidslinje({
+        kalkyle: scenario.input, strategi: scenario.strategi, start: kjopsmaned, maneder: Math.max(1, maneder - forskyvning),
+      }),
+    }));
+  const medTidslinje = tidslinjer(MANEDER);
+  const kortTidslinje = tidslinjer(KORT_MANEDER);
 
   // Selskapet uten kjøpet: samme prognose som på Økonomi-siden, bare lenger.
   const selskapPrognose = summerPrognoser(
@@ -72,7 +77,7 @@ export default async function KandidatPage({ params }: { params: Promise<{ id: s
       </Link>
 
       <KandidatPanel kandidat={kandidat} feltkilder={feltkilder} standard={standard} grunnlag={grunnlag} bilder={lesBilder(kandidat)} scenarier={scenarier} eiendomFinnes={eiendomFinnes}
-        resultat={<ScenarioResultat scenarier={medTidslinje} />} />
+        resultat={<ScenarioResultat scenarier={kortTidslinje} />} />
 
       <ScenarioTabell kandidatId={kandidat.id} braI={kandidat.braI} harFellesgjeld={(kandidat.fellesgjeld ?? 0) > 0}
         mangler={manglendeKostnadsfelt(kandidat).map((felt) => KOSTNADSFELT_NAVN[felt])} scenarier={scenarier} pakker={pakker} />
