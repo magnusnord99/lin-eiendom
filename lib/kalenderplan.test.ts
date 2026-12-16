@@ -56,7 +56,7 @@ describe("byggDagPlaner", () => {
       dagerMellom("2026-12-14", "2026-12-20"), "2026-12-14");
     const man = planer.get("2026-12-14")!;
     expect(man.timer).toBeCloseTo(12);
-    expect(man.personer.find((p) => p.brukerId === 1)).toMatchObject({ planlagt: 10, kapasitet: 8, overbooket: true });
+    expect(man.personer.find((p) => p.brukerId === 1)).toMatchObject({ planlagt: 10, kapasitet: 8, overbooket: true, oppgaver: [{ id: 1, tittel: "Male", timer: 10 }] });
     expect(man.personer.find((p) => p.brukerId === 2)).toMatchObject({ planlagt: 2, kapasitet: null, overbooket: false });
     expect(man.overbooket).toBe(true);
     expect(planer.get("2026-12-16")!.overbooket).toBe(false);
@@ -136,10 +136,10 @@ describe("byggPersonSerier", () => {
     expect(serier.map((s) => s.brukerId)).toEqual([1, 2]);
     const magnus = serier[0].dager;
     expect(magnus).toHaveLength(7);
-    expect(magnus[0]).toEqual({ dato: "2026-12-14", planlagt: 10, kapasitet: 8, overbooket: true });
-    expect(magnus[1]).toEqual({ dato: "2026-12-15", planlagt: 10, kapasitet: null, overbooket: false });
-    expect(magnus[5]).toEqual({ dato: "2026-12-19", planlagt: 0, kapasitet: 4, overbooket: false });
-    expect(serier[1].dager[1]).toEqual({ dato: "2026-12-15", planlagt: 0, kapasitet: 8, overbooket: false });
+    expect(magnus[0]).toEqual({ dato: "2026-12-14", planlagt: 10, kapasitet: 8, overbooket: true, oppgaver: [{ id: 1, tittel: "Male", timer: 10 }] });
+    expect(magnus[1]).toEqual({ dato: "2026-12-15", planlagt: 10, kapasitet: null, overbooket: false, oppgaver: [{ id: 1, tittel: "Male", timer: 10 }] });
+    expect(magnus[5]).toEqual({ dato: "2026-12-19", planlagt: 0, kapasitet: 4, overbooket: false, oppgaver: [] });
+    expect(serier[1].dager[1]).toEqual({ dato: "2026-12-15", planlagt: 0, kapasitet: 8, overbooket: false, oppgaver: [] });
   });
 
   it("legger ikke tildelte timer sist, og utelater den serien når den er tom", () => {

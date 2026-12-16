@@ -216,6 +216,10 @@ body {
   }
   .voks-hoyde-ned { transform-origin: center top; }
 
+  .tone-inn-raskt {
+    animation: toneInn 0.12s ease backwards;
+  }
+
   /* Punkter, etiketter og merker som hører til en linje eller søyle. */
   .tone-inn {
     animation: toneInn 0.4s ease 0.9s backwards;

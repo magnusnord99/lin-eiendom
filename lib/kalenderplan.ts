@@ -238,7 +238,14 @@ export function formaterTimer(timer: number): string {
 
 export type PersonSerie = {
   brukerId: number;
-  dager: Array<{ dato: string; planlagt: number; kapasitet: number | null; overbooket: boolean }>;
+  dager: Array<{
+    dato: string;
+    planlagt: number;
+    kapasitet: number | null;
+    overbooket: boolean;
+    // Oppgavene timene kommer fra, størst først.
+    oppgaver: Array<{ id: number; tittel: string; timer: number }>;
+  }>;
 };
 
 // Til grafene: for hver person som har timer eller markering i perioden, planlagte
@@ -259,7 +266,8 @@ export function byggPersonSerier(oppgaver: PlanOppgave[], tilg: PlanTilg[], dato
       dager: datoer.map((dato) => {
         const person = planer.get(dato)?.personer.find((p) => p.brukerId === brukerId);
         const kapasitet = brukerId === IKKE_TILDELT ? null : kapasitetTimer(oppslag.get(tilgNokkel(brukerId, dato)));
-        return { dato, planlagt: person?.planlagt ?? 0, kapasitet, overbooket: person?.overbooket ?? false };
+        const oppgaver = [...(person?.oppgaver ?? [])].sort((a, b) => b.timer - a.timer || a.id - b.id);
+        return { dato, planlagt: person?.planlagt ?? 0, kapasitet, overbooket: person?.overbooket ?? false, oppgaver };
       }),
     }));
 }
