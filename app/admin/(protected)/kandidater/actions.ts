@@ -152,6 +152,7 @@ export async function oppdaterScenarioAction(id: number, endring: ScenarioEndrin
   const renset: ScenarioEndring = {
     navn: endring.navn, strategi: endring.strategi, byggetidMnd: endring.byggetidMnd, salgstidMnd: endring.salgstidMnd,
     verdiEtter: endring.verdiEtter, leieMnd: endring.leieMnd, leieUnderOppussingMnd: endring.leieUnderOppussingMnd,
+    utenOppussing: endring.utenOppussing,
   };
   return utfor("oppdatering av scenario", () => tom(oppdaterScenario(prisma, id, renset)));
 }

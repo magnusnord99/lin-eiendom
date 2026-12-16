@@ -40,7 +40,7 @@ export default function ScenarioResultat({ scenarier }: { scenarier: ScenarioMed
               <header className="flex items-start justify-between gap-3">
                 <h3 className="font-semibold text-[var(--foreground)] break-words min-w-0">{s.navn}</h3>
                 <span className="shrink-0 text-xs font-semibold px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--primary-text)]">
-                  {STRATEGI_LABELS[s.strategi]}
+                  {STRATEGI_LABELS[s.strategi]}{s.utenOppussing ? " som den er" : ""}
                 </span>
               </header>
 
@@ -63,11 +63,15 @@ export default function ScenarioResultat({ scenarier }: { scenarier: ScenarioMed
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3 pt-4 border-t border-[var(--border)]">
                 <Tall label="Egenkapitalbehov" verdi={kr(s.kalkyle.egenkapital)} />
                 <Tall label="Binder på det meste" verdi={kr(-t.bundet)} hjelp={manedLabel(t.bundetManed)} />
-                <Tall
-                  label="Oppussing"
-                  verdi={kr(s.kalkyle.oppussing)}
-                  hjelp={t.byggeMnd > 0 ? `${mnd(t.byggeMnd)}, ferdig ${manedLabel(t.ferdig)}` : "Ingen oppussingstid satt"}
-                />
+                {s.utenOppussing ? (
+                  <Tall label="Oppussing" verdi="Ingen" hjelp={salg ? "Selges som den er" : "Leies ut fra overtakelsen"} />
+                ) : (
+                  <Tall
+                    label="Oppussing"
+                    verdi={kr(s.kalkyle.oppussing)}
+                    hjelp={t.byggeMnd > 0 ? `${mnd(t.byggeMnd)}, ferdig ${manedLabel(t.ferdig)}` : "Ingen oppussingstid satt"}
+                  />
+                )}
                 {salg ? (
                   <>
                     <Tall label="Pengene tilbake" verdi={t.solgt ? manedLabel(t.solgt) : "–"} hjelp={`Salgspris ${kr(s.verdiEtter)}`} />
@@ -80,9 +84,9 @@ export default function ScenarioResultat({ scenarier }: { scenarier: ScenarioMed
                     <Tall label="Netto yield" verdi={pst(s.kalkyle.leie.nettoYield)} hjelp="Før skatt" />
                     <Tall label="Avkastning på egenkapital" verdi={pst(s.kalkyle.leie.egenkapitalavkastning)} hjelp="Per år, før skatt" />
                     <Tall
-                      label="Verdi etter oppussing"
+                      label={s.utenOppussing ? "Verdi" : "Verdi etter oppussing"}
                       verdi={kr(s.verdiEtter)}
-                      hjelp={s.verdiEtterGjettet ? "Gjettet: kjøpesum + oppussing" : `Egenkapital i boligen ${kr(s.kalkyle.verdi.egenkapitalIBoligen)}`}
+                      hjelp={s.verdiEtterGjettet ? (s.utenOppussing ? "Gjettet: lik kjøpesummen" : "Gjettet: kjøpesum + oppussing") : `Egenkapital i boligen ${kr(s.kalkyle.verdi.egenkapitalIBoligen)}`}
                     />
                     <Tall
                       label="Verdiskaping"
