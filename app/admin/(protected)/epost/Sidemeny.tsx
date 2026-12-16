@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { Archive, Inbox, OctagonAlert, Settings, Trash2 } from "lucide-react";
+import { Archive, Inbox, OctagonAlert, Send, Settings, SquarePen, Trash2 } from "lucide-react";
 import { MAPPENAVN, MAPPER, type Mappe } from "@/lib/innboks/postkasse";
 
-const IKON = { innboks: Inbox, arkiv: Archive, spam: OctagonAlert, papirkurv: Trash2 } as const;
+const IKON = { innboks: Inbox, sendt: Send, arkiv: Archive, spam: OctagonAlert, papirkurv: Trash2 } as const;
 
 export type MenyPostkasse = { id: number; adresse: string; navn: string; personlig: boolean; ulest: number };
 
@@ -19,6 +19,13 @@ export default function Sidemeny({
 }) {
   return (
     <aside className="space-y-5">
+      <Link
+        href={valgtPostkasse != null ? `/admin/epost/ny?postkasse=${valgtPostkasse}` : "/admin/epost/ny"}
+        className="flex items-center justify-center gap-2 px-4 py-2 bg-[var(--primary)] text-white rounded-md text-sm font-semibold hover:bg-[var(--primary-light)] transition-colors"
+      >
+        <SquarePen className="w-4 h-4" aria-hidden="true" />
+        Ny e-post
+      </Link>
       {postkasser.map((p) => (
         <div key={p.id}>
           <p className="px-3 text-sm font-semibold text-[var(--foreground)] truncate">{p.navn}</p>

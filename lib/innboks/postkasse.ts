@@ -2,9 +2,11 @@ import type { PrismaClient } from "@/app/generated/prisma/client";
 import { lokalDel, POSTKASSE_ADRESSE_MONSTER } from "./adresse";
 import { FELLES_ADRESSE, type LagreVedlegg } from "./mottak";
 
-export const MAPPER = ["innboks", "arkiv", "spam", "papirkurv"] as const;
+export const MAPPER = ["innboks", "sendt", "arkiv", "spam", "papirkurv"] as const;
 export type Mappe = (typeof MAPPER)[number];
-export const MAPPENAVN: Record<Mappe, string> = { innboks: "Innboks", arkiv: "Arkiv", spam: "Spam", papirkurv: "Papirkurv" };
+export const MAPPENAVN: Record<Mappe, string> = { innboks: "Innboks", sendt: "Sendt", arkiv: "Arkiv", spam: "Spam", papirkurv: "Papirkurv" };
+// «Sendt» er der samtaler vi selv har startet ligger til noen svarer; ingenting flyttes dit for hånd.
+export const UGYLDIG_MAPPE = "Ugyldig mappe.";
 export const TRADER_PER_SIDE = 50;
 
 export const POSTKASSE_FEIL = "Fant ikke postkassen.";
@@ -19,7 +21,7 @@ export function erMappe(verdi: unknown): verdi is Mappe {
 }
 
 // En bruker ser sin egen postkasse og alle felles postkasser.
-function tilgangsfilter(brukerId: number) {
+export function tilgangsfilter(brukerId: number) {
   return { OR: [{ brukerId }, { brukerId: null }] };
 }
 
@@ -72,6 +74,7 @@ export async function hentTrad(prisma: PrismaClient, brukerId: number, tradId: n
 }
 
 export async function flyttTrad(prisma: PrismaClient, brukerId: number, tradId: number, mappe: Mappe): Promise<void> {
+  if (mappe === "sendt") throw new Error(UGYLDIG_MAPPE);
   const resultat = await prisma.epostTrad.updateMany({
     where: { id: tradId, postkasse: tilgangsfilter(brukerId) },
     data: { mappe },

@@ -2,6 +2,7 @@ import { put } from "@vercel/blob";
 import type { Resend } from "resend";
 import { finnHeader } from "./tekst";
 import type { InnkommendeEpost, LagreVedlegg } from "./mottak";
+import { Sendefeil, type Avsender } from "./sending";
 
 // Større vedlegg enn dette lagres ikke; de står igjen som «ikke lagret».
 export const MAKS_VEDLEGG_BYTES = 40_000_000;
@@ -71,5 +72,35 @@ export function lagVedleggLagring(resend: Resend): LagreVedlegg {
       allowOverwrite: true,
     });
     return resultat.pathname;
+  };
+}
+
+// Sender gjennom Resend. Avsenderdomenet må være bekreftet der.
+export function lagAvsender(resend: Resend): Avsender {
+  return {
+    async send(epost) {
+      const { data, error } = await resend.emails.send(
+        {
+          from: epost.fra,
+          to: epost.til,
+          ...(epost.kopi.length > 0 ? { cc: epost.kopi } : {}),
+          subject: epost.emne,
+          text: epost.tekst,
+        },
+        { idempotencyKey: epost.idempotensNokkel }
+      );
+      if (error || !data?.id) {
+        console.error("Sending av e-post feilet:", error);
+        throw new Sendefeil(`E-posten ble ikke sendt. Svar fra e-posttjenesten: ${error?.message ?? "ukjent feil"}`);
+      }
+      return { id: data.id };
+    },
+    async hentMessageId(id) {
+      const { data, error } = await resend.emails.get(id);
+      if (error || !data) throw new Error(error?.message ?? "tomt svar");
+      // Feltet finnes i svaret fra tjenesten, men ikke i typene til biblioteket.
+      const messageId = (data as { message_id?: unknown }).message_id;
+      return typeof messageId === "string" && messageId.trim() ? messageId : null;
+    },
   };
 }

@@ -54,10 +54,13 @@ export default async function PostkasserPage() {
       </div>
 
       <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 mt-6">
-        <h2 className="font-semibold text-[var(--foreground)] mb-2">Oppsett av mottak</h2>
+        <h2 className="font-semibold text-[var(--foreground)] mb-2">Oppsett av mottak og sending</h2>
         <p className="text-sm text-[var(--muted)] mb-5">
           Appen tar imot e-post for {domener.join(", ")} gjennom Resend. Webhooken i Resend skal peke hit og lytte på
           hendelsen <code>email.received</code>:
+        </p>
+        <p className="text-sm text-[var(--muted)] mb-5">
+          E-post sendes fra {domener[0]}. Domenet må være bekreftet for sending i Resend, ellers avvises e-posten.
         </p>
         <p className="text-sm font-mono break-all px-3 py-2 rounded-md bg-[var(--surface)] border border-[var(--border)] text-[var(--foreground)] mb-5">
           {webhook}

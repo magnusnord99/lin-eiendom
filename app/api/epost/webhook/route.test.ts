@@ -4,7 +4,8 @@ import { Webhook } from "svix";
 const { mottaMock, hentMock } = vi.hoisted(() => ({ mottaMock: vi.fn(), hentMock: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 vi.mock("@/lib/innboks/mottak", () => ({ mottaEpost: mottaMock }));
-vi.mock("@/lib/innboks/resend", () => ({ hentInnkommendeEpost: hentMock, lagVedleggLagring: () => vi.fn() }));
+vi.mock("@/lib/innboks/resend", () => ({ hentInnkommendeEpost: hentMock, lagVedleggLagring: () => vi.fn(), lagAvsender: () => ({ hentMessageId: vi.fn() }) }));
+vi.mock("@/lib/innboks/sending", () => ({ fyllInnMessageIder: vi.fn().mockResolvedValue(0) }));
 
 import { POST } from "./route";
 

@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { prisma } from "@/lib/prisma";
 import { mottaEpost } from "@/lib/innboks/mottak";
-import { hentInnkommendeEpost, lagVedleggLagring } from "@/lib/innboks/resend";
+import { hentInnkommendeEpost, lagAvsender, lagVedleggLagring } from "@/lib/innboks/resend";
+import { fyllInnMessageIder } from "@/lib/innboks/sending";
 
 // Nedlasting og lagring av store vedlegg kan ta tid.
 export const maxDuration = 300;
@@ -40,6 +41,12 @@ export async function POST(req: Request) {
 
   try {
     const epost = await hentInnkommendeEpost(resend, hendelse.data);
+    // Et svar kobles til samtalen via Message-ID-en til e-posten vi sendte.
+    if (epost.inReplyTo || epost.referanser) {
+      await fyllInnMessageIder(prisma, lagAvsender(resend).hentMessageId).catch((err) =>
+        console.error("Kunne ikke hente Message-ID for sendte e-poster:", err)
+      );
+    }
     const { lagret } = await mottaEpost(prisma, epost, lagVedleggLagring(resend));
     return NextResponse.json({ ok: true, lagret });
   } catch (err) {
