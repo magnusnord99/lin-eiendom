@@ -2,7 +2,7 @@ import type { Prisma, PrismaClient } from "@/app/generated/prisma/client";
 import { beregnKalkyle } from "../kalkyle";
 import { hentKalkyleStandard } from "../innstilling";
 import { synkroniserDelprosjektBudsjett, UKATEGORISERT } from "../budsjett";
-import { KANDIDAT_FEIL, SCENARIO_FEIL, tilKalkyleInput } from "./kandidat";
+import { gjeldendePoster, KANDIDAT_FEIL, SCENARIO_FEIL, tilKalkyleInput } from "./kandidat";
 
 export const ALLEREDE_EIENDOM_FEIL = "Kandidaten er allerede gjort om til eiendom.";
 export const MANGLER_KJOPESUM_FEIL = "Kandidaten må ha en kjøpesum før den kan gjøres om.";
@@ -105,7 +105,7 @@ export async function gjorOmTilEiendom(
         await tx.okonomipost.create({ data: { eiendomId: bolig.id, ...post } });
       }
 
-      for (const post of scenario.poster) {
+      for (const post of gjeldendePoster(scenario)) {
         const delprosjekt = await tx.delprosjekt.create({
           data: { eiendomId: bolig.id, navn: post.navn, status: "planlagt" },
         });

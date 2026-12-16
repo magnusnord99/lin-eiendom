@@ -12,7 +12,7 @@ import {
   type KandidatRad, type ScenarioRad, type KandidatUtkast,
 } from "./kandidat";
 import { settEgenPost, leggTilEgenPost, EGEN_NAVN_FEIL, EGEN_FINNES_FEIL } from "./kandidat";
-import { byggetidFor, byggetidFraPoster, settPlanlagtKjop, STRATEGI_FEIL, UKER_FEIL, KJOPSMANED_FEIL } from "./kandidat";
+import { byggetidFor, byggetidFraPoster, settPlanlagtKjop, STRATEGI_FEIL, UKER_FEIL, KJOPSMANED_FEIL, OPPUSSINGSVALG_FEIL } from "./kandidat";
 
 const standard: KalkyleStandard = {
   rente: 5.5, belaaningsgrad: 85, lopetidAar: 25, salgskostnadProsent: 2.5,
@@ -258,7 +258,7 @@ function lagKandidat(felt: Partial<KandidatRad>): KandidatRad {
 
 function lagScenario(felt: Partial<ScenarioRad>): ScenarioRad {
   return {
-    id: 1, kandidatId: 1, navn: "Oppussing", rekkefolge: 0, strategi: "leie", byggetidMnd: 0, byggetidAuto: false,
+    id: 1, kandidatId: 1, navn: "Oppussing", rekkefolge: 0, strategi: "leie", utenOppussing: false, byggetidMnd: 0, byggetidAuto: false,
     leieUnderOppussingMnd: null, salgstidMnd: 2, verdiEtter: null, leieMnd: null, poster: [], ...felt,
   };
 }
@@ -270,6 +270,46 @@ describe("oppussingstid og plan", () => {
     expect(byggetidFraPoster([])).toBe(0);
     expect(byggetidFor({ byggetidAuto: true, byggetidMnd: 9, poster })).toBe(1.6);
     expect(byggetidFor({ byggetidAuto: false, byggetidMnd: 9, poster })).toBe(9);
+  });
+
+  it("uten oppussing teller verken pakker, oppussingstid eller leie under oppussingen", () => {
+    const kandidat = lagKandidat({ prisantydning: 2_000_000 });
+    const post = { id: 1, scenarioId: 1, pakkeId: null, navn: "Bad", enhet: "stk", mengde: 1, enhetspris: 250_000, uker: 6 };
+    const scenario = lagScenario({ byggetidMnd: 4, leieUnderOppussingMnd: 7_000, poster: [post] });
+
+    const med = tilKalkyleInput(kandidat, scenario, standard).input;
+    expect(med).toMatchObject({ byggetidMnd: 4, leieUnderOppussingMnd: 7_000, verdiEtter: 2_250_000 });
+    expect(med.poster).toHaveLength(1);
+
+    const uten = tilKalkyleInput(kandidat, { ...scenario, utenOppussing: true }, standard).input;
+    expect(uten).toMatchObject({ byggetidMnd: 0, leieUnderOppussingMnd: 0, verdiEtter: 2_000_000 });
+    expect(uten.poster).toEqual([]);
+    expect(byggetidFor({ utenOppussing: true, byggetidAuto: true, byggetidMnd: 9, poster: [{ uker: 4 }] })).toBe(0);
+  });
+
+  it("valget lagres, følger med i en kopi og beholder kryssene", async () => {
+    const prisma = await createTestDb();
+    const { id } = await opprettKandidat(prisma, { utkast: { finnkode: null, fakta: { adresse: "Testveien 1" }, mangler: [] }, kilde: "manuell", brukerId: null });
+    const pakke = await prisma.oppussingspakke.create({ data: { navn: "Testbad", enhet: "stk", enhetspris: 200_000, standardUker: 4 } });
+    const scenarioId = (await hentKandidat(prisma, id))!.scenarier[0].id;
+    await settScenarioPost(prisma, scenarioId, pakke.id, { mengde: 1, enhetspris: 200_000 });
+
+    await oppdaterScenario(prisma, scenarioId, { utenOppussing: true });
+    let s = (await hentKandidat(prisma, id))!.scenarier[0];
+    expect(s).toMatchObject({ utenOppussing: true, byggetidMnd: 0 });
+    expect(s.kalkyle.oppussing).toBe(0);
+    expect(s.poster).toHaveLength(1);
+
+    const kopi = await opprettScenario(prisma, id, "Kopi", scenarioId);
+    expect((await hentKandidat(prisma, id))!.scenarier.find((x) => x.id === kopi.id)!.utenOppussing).toBe(true);
+
+    // Slått på igjen teller de samme kryssene som før.
+    await oppdaterScenario(prisma, scenarioId, { utenOppussing: false });
+    s = (await hentKandidat(prisma, id))!.scenarier[0];
+    expect(s.kalkyle.oppussing).toBe(200_000);
+    expect(s.byggetidMnd).toBe(0.9);
+
+    await expect(oppdaterScenario(prisma, scenarioId, { utenOppussing: "ja" as never })).rejects.toThrow(OPPUSSINGSVALG_FEIL);
   });
 
   it("tar salgstiden med i kalkylen bare når boligen skal selges", () => {

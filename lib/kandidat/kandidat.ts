@@ -31,6 +31,7 @@ export const LOPETID_FEIL = "Løpetiden må være et helt antall år fra 1 til 5
 export const LAANTYPE_FEIL = "Ugyldig lånetype.";
 export const HELTALL_FEIL = "Areal, rom og byggeår må være hele tall fra 0 og oppover.";
 export const SCENARIONAVN_FEIL = "Navnet må være mellom 1 og 100 tegn.";
+export const OPPUSSINGSVALG_FEIL = "Velg om boligen skal pusses opp eller ikke.";
 export const BYGGETID_FEIL = "Byggetiden må være fra 0 til 120 måneder.";
 // En kostnad brukeren selv har navngitt lagres som en post uten pakke, med denne enheten.
 export const EGEN_ENHET = "egen";
@@ -53,8 +54,15 @@ export function byggetidFraPoster(poster: Array<{ uker: number | null }>): numbe
   return Math.round((uker / UKER_PER_MND) * 10) / 10;
 }
 
-// Tiden kalkylen bruker: den overstyrte, eller summen av postene.
-export function byggetidFor(scenario: { byggetidAuto: boolean; byggetidMnd: number; poster: Array<{ uker: number | null }> }): number {
+// Postene som teller i kalkylen. Et scenario uten oppussing beholder kryssene sine,
+// men ingen av dem regnes med.
+export function gjeldendePoster<T>(scenario: { utenOppussing?: boolean; poster: T[] }): T[] {
+  return scenario.utenOppussing ? [] : scenario.poster;
+}
+
+// Tiden kalkylen bruker: den overstyrte, eller summen av postene. Uten oppussing er den 0.
+export function byggetidFor(scenario: { utenOppussing?: boolean; byggetidAuto: boolean; byggetidMnd: number; poster: Array<{ uker: number | null }> }): number {
+  if (scenario.utenOppussing) return 0;
   return scenario.byggetidAuto ? byggetidFraPoster(scenario.poster) : scenario.byggetidMnd;
 }
 export const MENGDE_FEIL = "Mengden må være større enn 0.";
@@ -64,7 +72,7 @@ export const ENHETSPRIS_FEIL = "Enhetsprisen må være hele kroner, fra 0 og opp
 export const KANDIDAT_MELDINGER: readonly string[] = [
   KANDIDAT_FEIL, SCENARIO_FEIL, STATUS_FEIL, KJOPT_STATUS_FEIL, SISTE_SCENARIO_FEIL, ADRESSE_FEIL, TEKST_FEIL, KOORDINAT_FEIL,
   BELOP_FEIL, PROSENT_FEIL, LOPETID_FEIL, LAANTYPE_FEIL, HELTALL_FEIL, SCENARIONAVN_FEIL, BYGGETID_FEIL,
-  MENGDE_FEIL, ENHETSPRIS_FEIL, PAKKE_FEIL, STRATEGI_FEIL, UKER_FEIL, KJOPSMANED_FEIL,
+  MENGDE_FEIL, ENHETSPRIS_FEIL, PAKKE_FEIL, STRATEGI_FEIL, UKER_FEIL, KJOPSMANED_FEIL, OPPUSSINGSVALG_FEIL,
   EGEN_NAVN_FEIL, EGEN_FINNES_FEIL,
 ];
 
@@ -352,6 +360,7 @@ export async function opprettScenario(
       rekkefolge: (maks._max.rekkefolge ?? -1) + 1,
       ...(kilde && {
         strategi: kilde.strategi,
+        utenOppussing: kilde.utenOppussing,
         byggetidMnd: kilde.byggetidMnd,
         byggetidAuto: kilde.byggetidAuto,
         leieUnderOppussingMnd: kilde.leieUnderOppussingMnd,
@@ -378,8 +387,12 @@ export async function oppdaterScenario(
   // Navngitte felt, aldri spre endringen inn i Prisma-kallet.
   const data: {
     navn?: string; strategi?: Strategi; byggetidMnd?: number; byggetidAuto?: boolean; salgstidMnd?: number;
-    verdiEtter?: number | null; leieMnd?: number | null; leieUnderOppussingMnd?: number | null;
+    verdiEtter?: number | null; leieMnd?: number | null; leieUnderOppussingMnd?: number | null; utenOppussing?: boolean;
   } = {};
+  if (endring.utenOppussing !== undefined) {
+    if (typeof endring.utenOppussing !== "boolean") throw new Error(OPPUSSINGSVALG_FEIL);
+    data.utenOppussing = endring.utenOppussing;
+  }
   if (endring.navn !== undefined) data.navn = validerScenarionavn(endring.navn);
   if (endring.strategi !== undefined) {
     if (!(STRATEGIER as readonly unknown[]).includes(endring.strategi)) throw new Error(STRATEGI_FEIL);
@@ -416,6 +429,7 @@ export async function oppdaterScenario(
 export type ScenarioEndring = {
   navn?: string; strategi?: Strategi; byggetidMnd?: number | null; salgstidMnd?: number;
   verdiEtter?: number | null; leieMnd?: number | null; leieUnderOppussingMnd?: number | null;
+  utenOppussing?: boolean;
 };
 
 export async function slettScenario(prisma: PrismaClient, id: number): Promise<void> {
@@ -529,6 +543,8 @@ export async function slettScenarioPost(prisma: PrismaClient, postId: number): P
 
 export type ScenarioVisning = {
   id: number; navn: string; strategi: Strategi;
+  // Kjøpes og brukes som den er: pakkene vises ikke og teller ikke.
+  utenOppussing: boolean;
   // Tiden kalkylen bruker, og om den er regnet fra pakkene eller skrevet inn.
   byggetidMnd: number; byggetidAuto: boolean; byggetidFraPakker: number;
   salgstidMnd: number; leieUnderOppussingMnd: number;
@@ -600,7 +616,7 @@ export function tilKalkyleInput(
   const laanType: LaanType = (LAAN_TYPER as readonly string[]).includes(kandidat.laanType)
     ? (kandidat.laanType as LaanType)
     : "annuitet";
-  const poster = scenario.poster.map((p) => ({ mengde: p.mengde, enhetspris: p.enhetspris }));
+  const poster = gjeldendePoster(scenario).map((p) => ({ mengde: p.mengde, enhetspris: p.enhetspris }));
   const oppussing = poster.reduce((sum, p) => sum + p.mengde * p.enhetspris, 0);
 
   const leieGjettet = scenario.leieMnd == null;
@@ -620,7 +636,7 @@ export function tilKalkyleInput(
       },
       poster,
       byggetidMnd: byggetidFor(scenario),
-      leieUnderOppussingMnd: scenario.leieUnderOppussingMnd ?? 0,
+      leieUnderOppussingMnd: scenario.utenOppussing ? 0 : scenario.leieUnderOppussingMnd ?? 0,
       // Ved salg koster boligen renter og drift også mens den ligger ute.
       ventetidMnd: somStrategi(scenario.strategi) === "salg" ? scenario.salgstidMnd : 0,
       verdiEtter: scenario.verdiEtter ?? Math.round(kjopesum + oppussing),
@@ -641,6 +657,7 @@ function tilVisning(kandidat: KandidatRad, scenario: ScenarioRad, standard: Kalk
     id: scenario.id,
     navn: scenario.navn,
     strategi: somStrategi(scenario.strategi),
+    utenOppussing: scenario.utenOppussing,
     byggetidMnd: input.byggetidMnd,
     byggetidAuto: scenario.byggetidAuto,
     byggetidFraPakker: byggetidFraPoster(scenario.poster),

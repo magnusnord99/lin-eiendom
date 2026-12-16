@@ -102,8 +102,14 @@ export default function GjorOmDialog({
               <li>Eiendom med kjøpesum {formatHeleKr(kjopesum)}</li>
               <li>{valgt.kalkyle.laan > 0 ? `Boliglån på ${formatHeleKr(valgt.kalkyle.laan)}` : "Ingen lån"}</li>
               <li>
-                {valgt.poster.length} {valgt.poster.length === 1 ? "delprosjekt" : "delprosjekter"} med budsjett
-                {" "}(ramme {formatHeleKr(Math.round(valgt.kalkyle.oppussing))})
+                {valgt.utenOppussing || valgt.poster.length === 0 ? (
+                  "Ingen delprosjekter: scenariet er uten oppussing"
+                ) : (
+                  <>
+                    {valgt.poster.length} {valgt.poster.length === 1 ? "delprosjekt" : "delprosjekter"} med budsjett
+                    {" "}(ramme {formatHeleKr(Math.round(valgt.kalkyle.oppussing))})
+                  </>
+                )}
               </li>
               <li>Faste kostnader{type === "leie" && !valgt.leieGjettet ? " og leieinntekt" : ""} i økonomien</li>
             </ul>

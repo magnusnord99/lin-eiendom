@@ -281,6 +281,32 @@ export default function ScenarioTabell({
             </tr>
           </thead>
           <tbody>
+            <tr className="border-t border-[var(--border)]">
+              <th scope="row" className={`${forsteKolonne} font-normal text-[var(--foreground)]`}>
+                Oppussing
+                <span className="block text-xs text-[var(--muted)]">Velg «Ingen» når boligen leies ut eller selges som den er</span>
+              </th>
+              {scenarier.map((s) => (
+                <td key={s.id} className={celle}>
+                  <div role="group" aria-label={`Oppussing i ${s.navn}`} className="inline-flex rounded-md border border-[var(--border)] overflow-hidden">
+                    {([false, true] as const).map((uten) => (
+                      <button
+                        key={String(uten)}
+                        type="button"
+                        aria-pressed={s.utenOppussing === uten}
+                        disabled={jobber}
+                        onClick={() => s.utenOppussing !== uten && void utfor(() => oppdaterScenarioAction(s.id, { utenOppussing: uten }))}
+                        className={`px-3 py-1.5 text-sm disabled:opacity-50 ${
+                          s.utenOppussing === uten ? "bg-[var(--primary)] text-white font-semibold" : "text-[var(--muted)] hover:text-[var(--foreground)]"
+                        }`}
+                      >
+                        {uten ? "Ingen" : "Pusse opp"}
+                      </button>
+                    ))}
+                  </div>
+                </td>
+              ))}
+            </tr>
             {pakker.map((pakke) => (
               <tr key={pakke.id} className="border-t border-[var(--border)]">
                 <th scope="row" className={`${forsteKolonne} font-normal`}>
@@ -290,6 +316,7 @@ export default function ScenarioTabell({
                   </span>
                 </th>
                 {scenarier.map((s) => {
+                  if (s.utenOppussing) return <td key={s.id} className={`${celle} text-[var(--muted)]`}>–</td>;
                   const post = s.poster.find((p) => p.pakkeId === pakke.id);
                   return (
                     <td key={s.id} className={celle}>
@@ -358,6 +385,7 @@ export default function ScenarioTabell({
                   <span className="block text-xs text-[var(--muted)]">{enhetLabel(rad.enhet)} · ikke lenger i katalogen</span>
                 </th>
                 {scenarier.map((s) => {
+                  if (s.utenOppussing) return <td key={s.id} className={`${celle} text-[var(--muted)]`}>–</td>;
                   const post = rad.finnes(s);
                   return (
                     <td key={s.id} className={celle}>
@@ -390,6 +418,7 @@ export default function ScenarioTabell({
                   <span className="block text-xs text-[var(--muted)]">egen kostnad</span>
                 </th>
                 {scenarier.map((s) => {
+                  if (s.utenOppussing) return <td key={s.id} className={`${celle} text-[var(--muted)]`}>–</td>;
                   const post = egenPost(s, navn);
                   // Et nytt kryss henter beløp og tid fra et scenario som har kostnaden.
                   const mal = scenarier.map((sc) => egenPost(sc, navn)).find(Boolean);
@@ -450,7 +479,7 @@ export default function ScenarioTabell({
             <tr className="border-t border-[var(--border)]">
               <th scope="row" className={`${forsteKolonne} font-semibold text-[var(--foreground)]`}>Oppussing</th>
               {scenarier.map((s) => (
-                <td key={s.id} className={`${tallcelle} font-semibold text-[var(--foreground)]`}>{kr(s.kalkyle.oppussing)}</td>
+                <td key={s.id} className={`${tallcelle} font-semibold text-[var(--foreground)]`}>{s.utenOppussing ? "Ingen" : kr(s.kalkyle.oppussing)}</td>
               ))}
             </tr>
             <tr className="border-t border-[var(--border)]">
@@ -460,9 +489,10 @@ export default function ScenarioTabell({
               </th>
               {scenarier.map((s) => (
                 <td key={s.id} className={tallcelle}>
+                  {s.utenOppussing ? <span className="text-[var(--muted)]">–</span> :
                   <TallFelt aria={`Oppussingstid ${s.navn}`} verdi={s.byggetidAuto ? null : s.byggetidMnd} reserve={s.byggetidFraPakker}
                     etikett={null} desimaler enhet="mnd" bredde="w-16"
-                    lagre={(v) => lagreScenario(s.id, { byggetidMnd: v })} />
+                    lagre={(v) => lagreScenario(s.id, { byggetidMnd: v })} />}
                 </td>
               ))}
             </tr>
@@ -473,9 +503,10 @@ export default function ScenarioTabell({
               </th>
               {scenarier.map((s) => (
                 <td key={s.id} className={tallcelle}>
+                  {s.utenOppussing ? <span className="text-[var(--muted)]">–</span> :
                   <TallFelt aria={`Leie under oppussingen ${s.navn}`} verdi={s.leieUnderOppussingMnd > 0 ? s.leieUnderOppussingMnd : null}
                     etikett={null} bredde="w-28"
-                    lagre={(v) => lagreScenario(s.id, { leieUnderOppussingMnd: v })} />
+                    lagre={(v) => lagreScenario(s.id, { leieUnderOppussingMnd: v })} />}
                 </td>
               ))}
             </tr>

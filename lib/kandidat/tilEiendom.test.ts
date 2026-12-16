@@ -72,6 +72,18 @@ describe("gjorOmTilEiendom", () => {
     expect(kandidat).toMatchObject({ status: "kjopt", eiendomId });
   });
 
+  it("scenario uten oppussing gir ingen delprosjekter og ramme 0, men leie fra første dag", async () => {
+    const prisma = await createTestDb();
+    const { id, scenarioId } = await nyKandidat(prisma);
+    await prisma.scenario.update({ where: { id: scenarioId }, data: { utenOppussing: true } });
+    const { eiendomId } = await gjorOmTilEiendom(prisma, id, { scenarioId, type: "leie" }, IDAG);
+
+    expect(await prisma.delprosjekt.count({ where: { eiendomId } })).toBe(0);
+    expect((await prisma.bolig.findUniqueOrThrow({ where: { id: eiendomId } })).budsjettRamme).toBe(0);
+    const leie = await prisma.okonomipost.findFirst({ where: { eiendomId, type: "inntekt" } });
+    expect(leie).toMatchObject({ navn: "Leie", belop: 15_000 });
+  });
+
   it("salg gir ingen leieinntekt", async () => {
     const prisma = await createTestDb();
     const { id, scenarioId } = await nyKandidat(prisma);
