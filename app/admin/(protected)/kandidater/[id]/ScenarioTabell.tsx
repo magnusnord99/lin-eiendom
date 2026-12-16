@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { forslagMengde, PAKKE_ENHET_LABELS, type PakkeEnhet, type PakkeRad } from "@/lib/oppussingspakke";
 import type { Kalkyle, Stresstest } from "@/lib/kalkyle";
-import type { ScenarioVisning } from "@/lib/kandidat/kandidat";
+import { STRATEGIER, STRATEGI_LABELS, type ScenarioVisning, type Strategi } from "@/lib/kandidat/kandidat";
 import {
   opprettScenarioAction, oppdaterScenarioAction, slettScenarioAction, settScenarioPostAction, slettScenarioPostAction,
 } from "../actions";
@@ -42,7 +42,7 @@ type Nokkeltall = { label: string; verdi: (k: Kalkyle) => string; rod?: (k: Kalk
 
 const FELLES: Nokkeltall[] = [
   { label: "Totalinvestering", verdi: (k) => kr(k.totalinvestering), sterk: true },
-  { label: "herav bærekostnad i byggetiden", verdi: (k) => kr(k.baerekostnad) },
+  { label: "herav renter og drift til boligen gir inntekt, minus leie underveis", verdi: (k) => kr(k.baerekostnad) },
   { label: "Lån", verdi: (k) => kr(k.laan) },
   { label: "Egenkapitalbehov", verdi: (k) => kr(k.egenkapital), sterk: true },
 ];
@@ -128,18 +128,23 @@ export default function ScenarioTabell({
     );
   }
 
-  function nokkeltallrader(rader: Nokkeltall[], gjettet: (s: ScenarioVisning) => boolean) {
+  // Med `bare` vises tallene kun for scenarier med den strategien; de andre får en strek.
+  function nokkeltallrader(rader: Nokkeltall[], gjettet: (s: ScenarioVisning) => boolean, bare?: Strategi) {
     return rader.map((r) => (
       <tr key={r.label} className="border-t border-[var(--border)]">
         <th scope="row" className={`${forsteKolonne} font-normal ${r.sterk ? "text-[var(--foreground)]" : "text-[var(--muted)]"}`}>{r.label}</th>
-        {scenarier.map((s) => (
-          <td
-            key={s.id}
-            className={`${tallcelle} ${r.sterk ? "font-semibold" : ""} ${gjettet(s) ? "italic" : ""} ${rodHvisNegativ(r.rod?.(s.kalkyle) ?? null) || "text-[var(--foreground)]"}`}
-          >
-            {r.verdi(s.kalkyle)}
-          </td>
-        ))}
+        {scenarier.map((s) =>
+          bare != null && s.strategi !== bare ? (
+            <td key={s.id} className={`${tallcelle} text-[var(--muted)]`}>–</td>
+          ) : (
+            <td
+              key={s.id}
+              className={`${tallcelle} ${r.sterk ? "font-semibold" : ""} ${gjettet(s) ? "italic" : ""} ${rodHvisNegativ(r.rod?.(s.kalkyle) ?? null) || "text-[var(--foreground)]"}`}
+            >
+              {r.verdi(s.kalkyle)}
+            </td>
+          )
+        )}
       </tr>
     ));
   }
@@ -148,8 +153,8 @@ export default function ScenarioTabell({
     <section className="bg-[var(--card)] rounded-xl border border-[var(--border)]">
       <div className="flex flex-wrap items-center justify-between gap-3 p-5 pb-3">
         <div>
-          <h2 className="font-semibold text-[var(--foreground)]">Oppussing og kalkyle</h2>
-          <p className="text-xs text-[var(--muted)]">Kryss av pakkene for hvert scenario. Endringer lagres når du forlater feltet.</p>
+          <h2 className="font-semibold text-[var(--foreground)]">Oppsett og kalkyle</h2>
+          <p className="text-xs text-[var(--muted)]">Kryss av pakkene, anslå tiden og velg om boligen skal leies ut eller selges. Endringer lagres når du forlater feltet.</p>
         </div>
         <div className="flex items-center gap-2">
           <select
@@ -268,6 +273,17 @@ export default function ScenarioTabell({
                               />
                             </div>
                             <span className="text-xs text-[var(--muted)] tabular-nums">= {kr(post.mengde * post.enhetspris)}</span>
+                            <TallFelt
+                              aria={`Tid ${pakke.navn}`}
+                              verdi={post.uker}
+                              etikett={null}
+                              desimaler
+                              enhet="uker"
+                              bredde="w-16"
+                              lagre={(uker) =>
+                                kjor(() => settScenarioPostAction(s.id, pakke.id, { mengde: post.mengde, enhetspris: post.enhetspris, uker }))
+                              }
+                            />
                           </div>
                         )}
                       </div>
@@ -310,15 +326,6 @@ export default function ScenarioTabell({
             ))}
 
             <tr className="border-t border-[var(--border)]">
-              <th scope="row" className={`${forsteKolonne} font-normal text-[var(--foreground)]`}>Byggetid</th>
-              {scenarier.map((s) => (
-                <td key={s.id} className={tallcelle}>
-                  <TallFelt aria={`Byggetid ${s.navn}`} verdi={s.byggetidMnd} etikett={null} desimaler enhet="mnd" bredde="w-16"
-                    lagre={(v) => lagreScenario(s.id, { byggetidMnd: v ?? 0 })} />
-                </td>
-              ))}
-            </tr>
-            <tr className="border-t border-[var(--border)]">
               <th scope="row" className={`${forsteKolonne} font-semibold text-[var(--foreground)]`}>Oppussing</th>
               {scenarier.map((s) => (
                 <td key={s.id} className={`${tallcelle} font-semibold text-[var(--foreground)]`}>{kr(s.kalkyle.oppussing)}</td>
@@ -326,14 +333,55 @@ export default function ScenarioTabell({
             </tr>
             <tr className="border-t border-[var(--border)]">
               <th scope="row" className={`${forsteKolonne} font-normal text-[var(--foreground)]`}>
-                Verdi etter oppussing
-                <span className="block text-xs text-[var(--muted)]">Tom: kjøpesum + oppussing</span>
+                Oppussingstid
+                <span className="block text-xs text-[var(--muted)]">Tom: summen av tidene over</span>
               </th>
               {scenarier.map((s) => (
                 <td key={s.id} className={tallcelle}>
-                  <TallFelt aria={`Verdi etter ${s.navn}`} verdi={s.verdiEtterGjettet ? null : s.verdiEtter} reserve={s.verdiEtter}
-                    etikett={s.verdiEtterGjettet ? "gjettet" : null} etikettForan bredde="w-28"
-                    lagre={(v) => lagreScenario(s.id, { verdiEtter: v })} />
+                  <TallFelt aria={`Oppussingstid ${s.navn}`} verdi={s.byggetidAuto ? null : s.byggetidMnd} reserve={s.byggetidFraPakker}
+                    etikett={null} desimaler enhet="mnd" bredde="w-16"
+                    lagre={(v) => lagreScenario(s.id, { byggetidMnd: v })} />
+                </td>
+              ))}
+            </tr>
+            <tr className="border-t border-[var(--border)]">
+              <th scope="row" className={`${forsteKolonne} font-normal text-[var(--foreground)]`}>
+                Leie under oppussingen
+                <span className="block text-xs text-[var(--muted)]">Per måned mens arbeidet pågår. Tom: ingen</span>
+              </th>
+              {scenarier.map((s) => (
+                <td key={s.id} className={tallcelle}>
+                  <TallFelt aria={`Leie under oppussingen ${s.navn}`} verdi={s.leieUnderOppussingMnd > 0 ? s.leieUnderOppussingMnd : null}
+                    etikett={null} bredde="w-28"
+                    lagre={(v) => lagreScenario(s.id, { leieUnderOppussingMnd: v })} />
+                </td>
+              ))}
+            </tr>
+
+            {seksjon("Etter oppussingen", "leie eller salgssum kommer først inn når oppussingen er ferdig")}
+            <tr className="border-t border-[var(--border)]">
+              <th scope="row" className={`${forsteKolonne} font-normal text-[var(--foreground)]`}>Plan</th>
+              {scenarier.map((s) => (
+                <td key={s.id} className={tallcelle}>
+                  <div role="radiogroup" aria-label={`Plan for ${s.navn}`} className="inline-flex rounded-md border border-[var(--border)] overflow-hidden">
+                    {STRATEGIER.map((strategi) => (
+                      <button
+                        key={strategi}
+                        type="button"
+                        role="radio"
+                        aria-checked={s.strategi === strategi}
+                        disabled={jobber}
+                        onClick={() => s.strategi !== strategi && void utfor(() => oppdaterScenarioAction(s.id, { strategi }))}
+                        className={`px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 ${
+                          s.strategi === strategi
+                            ? "bg-[var(--primary)] text-white"
+                            : "bg-[var(--card)] text-[var(--muted)] hover:text-[var(--foreground)]"
+                        }`}
+                      >
+                        {STRATEGI_LABELS[strategi]}
+                      </button>
+                    ))}
+                  </div>
                 </td>
               ))}
             </tr>
@@ -344,9 +392,46 @@ export default function ScenarioTabell({
               </th>
               {scenarier.map((s) => (
                 <td key={s.id} className={tallcelle}>
-                  <TallFelt aria={`Leie per måned ${s.navn}`} verdi={s.leieGjettet ? null : s.leieMnd} reserve={s.leieMnd}
-                    etikett={s.leieGjettet ? "gjettet" : null} etikettForan bredde="w-28"
-                    lagre={(v) => lagreScenario(s.id, { leieMnd: v })} />
+                  {s.strategi === "leie" ? (
+                    <TallFelt aria={`Leie per måned ${s.navn}`} verdi={s.leieGjettet ? null : s.leieMnd} reserve={s.leieMnd}
+                      etikett={s.leieGjettet ? "gjettet" : null} etikettForan bredde="w-28"
+                      lagre={(v) => lagreScenario(s.id, { leieMnd: v })} />
+                  ) : (
+                    <span className="text-[var(--muted)]">–</span>
+                  )}
+                </td>
+              ))}
+            </tr>
+            <tr className="border-t border-[var(--border)]">
+              <th scope="row" className={`${forsteKolonne} font-normal text-[var(--foreground)]`}>
+                Salgspris
+                <span className="block text-xs text-[var(--muted)]">Tom: kjøpesum + oppussing</span>
+              </th>
+              {scenarier.map((s) => (
+                <td key={s.id} className={tallcelle}>
+                  {s.strategi === "salg" ? (
+                    <TallFelt aria={`Salgspris ${s.navn}`} verdi={s.verdiEtterGjettet ? null : s.verdiEtter} reserve={s.verdiEtter}
+                      etikett={s.verdiEtterGjettet ? "gjettet" : null} etikettForan bredde="w-28"
+                      lagre={(v) => lagreScenario(s.id, { verdiEtter: v })} />
+                  ) : (
+                    <span className="text-[var(--muted)]">–</span>
+                  )}
+                </td>
+              ))}
+            </tr>
+            <tr className="border-t border-[var(--border)]">
+              <th scope="row" className={`${forsteKolonne} font-normal text-[var(--foreground)]`}>
+                Salgstid
+                <span className="block text-xs text-[var(--muted)]">Fra ferdig oppusset til pengene er på konto</span>
+              </th>
+              {scenarier.map((s) => (
+                <td key={s.id} className={tallcelle}>
+                  {s.strategi === "salg" ? (
+                    <TallFelt aria={`Salgstid ${s.navn}`} verdi={s.salgstidMnd} etikett={null} desimaler enhet="mnd" bredde="w-16"
+                      lagre={(v) => lagreScenario(s.id, { salgstidMnd: v ?? 0 })} />
+                  ) : (
+                    <span className="text-[var(--muted)]">–</span>
+                  )}
                 </td>
               ))}
             </tr>
@@ -354,10 +439,10 @@ export default function ScenarioTabell({
             {seksjon("Investering")}
             {nokkeltallrader(FELLES, () => false)}
             {seksjon("Leie ut")}
-            {nokkeltallrader(LEIE, (s) => s.leieGjettet)}
+            {nokkeltallrader(LEIE, (s) => s.leieGjettet, "leie")}
             {seksjon("Selge", harFellesgjeld ? "Fellesgjelden følger boligen ved salg og er holdt utenfor." : undefined)}
-            {nokkeltallrader(SALG, (s) => s.verdiEtterGjettet)}
-            {seksjon("Stresstest", "kontantstrøm per mnd før skatt ved utleie og fortjeneste etter skatt ved salg")}
+            {nokkeltallrader(SALG, (s) => s.verdiEtterGjettet, "salg")}
+            {seksjon("Stresstest", "kontantstrøm per mnd før skatt ved utleie, fortjeneste etter skatt ved salg")}
             {STRESS.map((st) => (
                 <tr key={st.label} className="border-t border-[var(--border)]">
                   <th scope="row" className={`${forsteKolonne} font-normal text-[var(--foreground)]`}>{st.label}</th>
@@ -365,12 +450,15 @@ export default function ScenarioTabell({
                     const k = st.velg(s.stresstest);
                     return (
                       <td key={s.id} className={tallcelle}>
-                        <span className={`block ${s.leieGjettet ? "italic" : ""} ${rodHvisNegativ(k.leie.kontantstromMnd) || "text-[var(--foreground)]"}`}>
-                          {kr(k.leie.kontantstromMnd)} /mnd
-                        </span>
-                        <span className={`block text-xs ${s.verdiEtterGjettet ? "italic" : ""} ${rodHvisNegativ(k.salg.fortjeneste) || "text-[var(--muted)]"}`}>
-                          salg {kr(k.salg.fortjeneste)}
-                        </span>
+                        {s.strategi === "leie" ? (
+                          <span className={`block ${s.leieGjettet ? "italic" : ""} ${rodHvisNegativ(k.leie.kontantstromMnd) || "text-[var(--foreground)]"}`}>
+                            {kr(k.leie.kontantstromMnd)} /mnd
+                          </span>
+                        ) : (
+                          <span className={`block ${s.verdiEtterGjettet ? "italic" : ""} ${rodHvisNegativ(k.salg.fortjeneste) || "text-[var(--foreground)]"}`}>
+                            {kr(k.salg.fortjeneste)}
+                          </span>
+                        )}
                       </td>
                     );
                   })}
@@ -381,7 +469,7 @@ export default function ScenarioTabell({
       </div>
       <p className="text-xs text-[var(--muted)] p-5 pt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="inline-flex items-center gap-1"><Kildeetikett etikett="gjettet" /> og tall i kursiv bygger på et gjettet tall.</span>
-        <span>Skriv inn egen leie og verdi for å erstatte gjetningen; tøm feltet for å gå tilbake til den.</span>
+        <span>Skriv inn egen leie eller salgspris for å erstatte gjetningen; tøm feltet for å gå tilbake til den.</span>
         <span>Rødt er negativt.</span>
       </p>
     </section>

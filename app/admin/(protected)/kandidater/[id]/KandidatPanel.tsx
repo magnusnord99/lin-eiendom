@@ -172,8 +172,10 @@ function Rad({ label, hjelp, children }: { label: string; hjelp?: string; childr
 const kortKlasse = "bg-[var(--card)] rounded-xl border border-[var(--border)] p-5";
 
 export default function KandidatPanel({
-  kandidat, feltkilder, standard, grunnlag, bilder, scenarier, eiendomFinnes,
+  kandidat, feltkilder, standard, grunnlag, bilder, scenarier, eiendomFinnes, resultat,
 }: {
+  // Resultatkortene, vist rett under overskriften.
+  resultat?: React.ReactNode;
   scenarier: ScenarioVisning[];
   // Kjøpesum, løpende kostnader og lån regnet på serveren på samme måte som kalkylen.
   grunnlag: KandidatGrunnlag;
@@ -283,6 +285,8 @@ export default function KandidatPanel({
           </div>
         )}
       </header>
+
+      {resultat}
 
       <details className={kortKlasse} open={faktaAapen}>
         <summary className="font-semibold text-[var(--foreground)] cursor-pointer">Fakta om boligen</summary>

@@ -66,6 +66,7 @@ export async function lagrePakkeAction(id: number | null, raa: PakkeInput): Prom
     enhetspris: raa.enhetspris,
     standardMengde: raa.standardMengde,
     mengdeFraAreal: raa.mengdeFraAreal,
+    standardUker: raa.standardUker ?? null,
     aktiv: raa.aktiv,
   };
   const feil = validerPakke(input);

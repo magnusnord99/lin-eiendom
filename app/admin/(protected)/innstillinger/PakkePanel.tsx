@@ -12,10 +12,11 @@ type Utkast = {
   enhetspris: string;
   standardMengde: string;
   mengdeFraAreal: boolean;
+  standardUker: string;
   aktiv: boolean;
 };
 
-const TOM: Utkast = { id: null, navn: "", enhet: "m2", enhetspris: "", standardMengde: "", mengdeFraAreal: false, aktiv: true };
+const TOM: Utkast = { id: null, navn: "", enhet: "m2", enhetspris: "", standardMengde: "", mengdeFraAreal: false, standardUker: "", aktiv: true };
 
 const kr = (n: number) => `${n.toLocaleString("nb-NO")} kr`;
 
@@ -37,6 +38,7 @@ export default function PakkePanel({ pakker }: { pakker: PakkeRad[] }) {
       enhetspris: String(p.enhetspris),
       standardMengde: p.standardMengde == null ? "" : String(p.standardMengde),
       mengdeFraAreal: p.mengdeFraAreal,
+      standardUker: p.standardUker == null ? "" : String(p.standardUker),
       aktiv: p.aktiv,
     });
   }
@@ -71,6 +73,7 @@ export default function PakkePanel({ pakker }: { pakker: PakkeRad[] }) {
           enhetspris: Number(utkast.enhetspris),
           standardMengde: erFast || utkast.mengdeFraAreal || utkast.standardMengde.trim() === "" ? null : Number(utkast.standardMengde),
           mengdeFraAreal: !erFast && utkast.mengdeFraAreal,
+          standardUker: utkast.standardUker.trim() === "" ? null : Number(utkast.standardUker),
           aktiv: utkast.aktiv,
         }),
       true
@@ -92,6 +95,7 @@ export default function PakkePanel({ pakker }: { pakker: PakkeRad[] }) {
               <th className="py-2 pr-4 font-medium">Enhet</th>
               <th className="py-2 pr-4 font-medium text-right">Enhetspris</th>
               <th className="py-2 pr-4 font-medium">Mengde</th>
+              <th className="py-2 pr-4 font-medium text-right">Tid</th>
               <th className="py-2 pr-4 font-medium">Aktiv</th>
               <th className="py-2" />
             </tr>
@@ -105,6 +109,7 @@ export default function PakkePanel({ pakker }: { pakker: PakkeRad[] }) {
                 <td className="py-2 pr-4">
                   {p.enhet === "fast" ? "1" : p.mengdeFraAreal ? "fra boligens areal" : p.standardMengde ?? "1"}
                 </td>
+                <td className="py-2 pr-4 text-right">{p.standardUker == null ? "–" : `${p.standardUker.toLocaleString("nb-NO")} uker`}</td>
                 <td className="py-2 pr-4">{p.aktiv ? "Ja" : "Nei"}</td>
                 <td className="py-2 text-right whitespace-nowrap">
                   <button type="button" disabled={laster} onClick={() => rediger(p)} className="text-[var(--primary)] hover:underline mr-3 disabled:opacity-50">
@@ -160,6 +165,11 @@ export default function PakkePanel({ pakker }: { pakker: PakkeRad[] }) {
                 />
               </div>
             )}
+            <div>
+              <label className={labelKlasse}>Standardtid (uker)</label>
+              <input type="number" min="0" step="any" placeholder="ikke anslått" value={utkast.standardUker}
+                onChange={(e) => setUtkast({ ...utkast, standardUker: e.target.value })} className={inputKlasse} />
+            </div>
           </div>
           <div className="flex flex-wrap gap-6 text-sm text-[var(--foreground)]">
             {utkast.enhet !== "fast" && (

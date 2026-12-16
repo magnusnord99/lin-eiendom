@@ -143,7 +143,7 @@ export function beregnLaan(laan: LaanVilkaar, iDag: string, renteTillegg = 0): L
 }
 
 // Neste termin og restgjeld når `k` terminer er betalt.
-function terminEtter(laan: LaanVilkaar, k: number, renteTillegg = 0): LaanStatus {
+export function terminEtter(laan: LaanVilkaar, k: number, renteTillegg = 0): LaanStatus {
   const n = laan.lopetidAar * 12;
   const medRente = { ...laan, rente: Math.max(0, laan.rente + renteTillegg) };
   // Restgjelden følger de avtalte vilkårene; tillegget gjelder bare neste termin.

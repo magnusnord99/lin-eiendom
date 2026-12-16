@@ -72,6 +72,8 @@ model Innstilling {
   kalkyleLedighetProsent     Float @default(5)
   kalkyleVedlikeholdProsent  Float @default(5)
   kalkyleLeiePerM2           Int   @default(200)
+  // Penger selskapet har tilgjengelig nå. Startpunkt for saldoen når et kjøp vurderes.
+  disponibeltBelop           Int?
 }
 
 // Logoen på nettsiden, lastet opp fra admin. Uten rad brukes public/logo-standard.png.
@@ -441,6 +443,8 @@ model Kandidat {
   feltkilder       String     @default("{}") // JSON { [felt]: "finn" | "bruker" }
   opprettetAvId    Int?
   eiendomId        Int?       @unique
+  // Måneden kjøpet er tenkt gjennomført. Null = neste måned.
+  planlagtKjop     DateTime?
   opprettet        DateTime   @default(now())
   oppdatert        DateTime   @updatedAt
   scenarier        Scenario[]
@@ -452,7 +456,15 @@ model Scenario {
   kandidat    Kandidat       @relation(fields: [kandidatId], references: [id], onDelete: Cascade)
   navn        String
   rekkefolge  Int            @default(0)
+  // leie | salg: hva som skjer med boligen når oppussingen er ferdig.
+  strategi    String         @default("leie")
+  // Brukes bare når byggetidAuto er false; ellers regnes tiden fra pakkene.
   byggetidMnd Float          @default(0)
+  byggetidAuto Boolean       @default(true)
+  // Leieinntekt mens oppussingen pågår. Null = ingen.
+  leieUnderOppussingMnd Int?
+  // Måneder fra oppussingen er ferdig til salgssummen er på konto.
+  salgstidMnd Float          @default(2)
   verdiEtter  Int? // null = gjettet
   leieMnd     Int? // null = gjettet
   poster      ScenarioPost[]
@@ -468,6 +480,8 @@ model ScenarioPost {
   enhet      String
   mengde     Float
   enhetspris Int
+  // Anslått arbeidstid for posten.
+  uker       Float?
 
   @@unique([scenarioId, pakkeId])
 }
@@ -479,6 +493,8 @@ model Oppussingspakke {
   enhetspris     Int
   standardMengde Float? // brukes når mengdeFraAreal er false
   mengdeFraAreal Boolean        @default(false) // true = boligens BRA-i
+  // Standard arbeidstid for pakken, foreslått når den krysses av.
+  standardUker   Float?
   rekkefolge     Int            @default(0)
   aktiv          Boolean        @default(true)
   poster         ScenarioPost[]

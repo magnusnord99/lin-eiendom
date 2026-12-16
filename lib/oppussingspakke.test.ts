@@ -99,3 +99,22 @@ describe("forslagMengde", () => {
   it("standardMengde brukes ellers", () => expect(forslagMengde({ enhet: "m2", standardMengde: 10, mengdeFraAreal: false }, 74)).toBe(10));
   it("uten standardMengde gir 1", () => expect(forslagMengde({ enhet: "stk", standardMengde: null, mengdeFraAreal: false }, 74)).toBe(1));
 });
+
+describe("standardtid", () => {
+  it("startsettet har en anslått tid, og tiden kan endres og fjernes", async () => {
+    const prisma = await createTestDb();
+    const pakker = await hentPakker(prisma);
+    expect(pakker.map((p) => p.standardUker)).toEqual([3, 4, 2, 2, 3, 1, 2, 1]);
+
+    await lagrePakke(prisma, pakker[0].id, { ...gyldig, navn: "Kjøkken", standardUker: 5.5 });
+    expect((await hentPakker(prisma))[0].standardUker).toBe(5.5);
+    await lagrePakke(prisma, pakker[0].id, { ...gyldig, navn: "Kjøkken", standardUker: null });
+    expect((await hentPakker(prisma))[0].standardUker).toBeNull();
+  });
+
+  it("avviser en tid utenfor 0 til 520 uker", () => {
+    expect(validerPakke({ ...gyldig, standardUker: -1 })).toMatch(/uker/);
+    expect(validerPakke({ ...gyldig, standardUker: 521 })).toMatch(/uker/);
+    expect(validerPakke({ ...gyldig, standardUker: 0 })).toBeNull();
+  });
+});

@@ -118,3 +118,20 @@ export async function oppdaterKalkyleStandard(prisma: PrismaClient, input: Kalky
     create: { id: 1, arbeidstimerAndelProsent: 10, kapitalAndelProsent: 10, ...felter },
   });
 }
+
+export const DISPONIBELT_FEIL = "Beløpet må være hele kroner.";
+
+// Penger selskapet har tilgjengelig nå, eller null når det ikke er oppgitt.
+export async function hentDisponibelt(prisma: PrismaClient): Promise<number | null> {
+  const rad = await prisma.innstilling.findUnique({ where: { id: 1 }, select: { disponibeltBelop: true } });
+  return rad?.disponibeltBelop ?? null;
+}
+
+export async function oppdaterDisponibelt(prisma: PrismaClient, belop: number | null): Promise<void> {
+  if (belop !== null && (!Number.isInteger(belop) || Math.abs(belop) > 1_000_000_000)) throw new Error(DISPONIBELT_FEIL);
+  await prisma.innstilling.upsert({
+    where: { id: 1 },
+    update: { disponibeltBelop: belop },
+    create: { id: 1, arbeidstimerAndelProsent: 10, kapitalAndelProsent: 10, disponibeltBelop: belop },
+  });
+}
