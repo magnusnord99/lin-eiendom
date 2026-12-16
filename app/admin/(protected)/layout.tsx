@@ -3,6 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { tellUlest } from "@/lib/innboks/postkasse";
+import { hentVisningsnavn } from "@/lib/profil";
 import AdminNavbar from "./AdminNavbar";
 
 export default async function AdminProtectedLayout({ children }: { children: React.ReactNode }) {
@@ -13,11 +14,16 @@ export default async function AdminProtectedLayout({ children }: { children: Rea
   }
 
   // Merket i menyen skal aldri kunne ta ned resten av admin.
-  const ulestEpost = await tellUlest(prisma, parseInt(session.user.id, 10)).catch(() => 0);
+  const brukerId = parseInt(session.user.id, 10);
+  const [ulestEpost, navn] = await Promise.all([
+    tellUlest(prisma, brukerId).catch(() => 0),
+    // Navnet i sesjonen er fra innloggingen; databasen har det brukeren sist lagret.
+    hentVisningsnavn(prisma, brukerId).catch(() => null),
+  ]);
 
   return (
     <div className="min-h-screen bg-[var(--surface)]">
-      <AdminNavbar brukerNavn={session.user?.name ?? "Ukjent bruker"} ulestEpost={ulestEpost} />
+      <AdminNavbar brukerNavn={navn ?? session.user?.name ?? "Ukjent bruker"} ulestEpost={ulestEpost} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {children}
       </div>
