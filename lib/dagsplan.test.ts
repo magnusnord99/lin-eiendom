@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { createTestDb } from "../tests/helpers/testDb";
 import {
   beregnDagsplan,
+  beregnPlanEffekt,
   foreslaTimer,
   hentDagsplan,
   leggTilIDagsplan,
@@ -13,6 +14,7 @@ import {
   DAGSPLAN_TIMER_FEIL,
   DAGSPLAN_OPPGAVE_FEIL,
   type PlanRad,
+  type EffektOppgave,
 } from "./dagsplan";
 
 const rad = (f: Partial<PlanRad>): PlanRad => ({ id: 1, oppgaveId: 1, brukerId: 1, gjorFerdig: true, timer: null, ...f });
@@ -139,5 +141,55 @@ describe("dagsplan mot databasen", () => {
     expect(plan).toHaveLength(1);
     expect(plan[0]).toMatchObject({ dato: "2026-12-17", tittel: "Male", eiendomId: bolig.id, eiendomTittel: "KJV12", gjorFerdig: true, timerDenneDagen: 6, sammenMed: ["Oskar"] });
     expect(await hentPlanForBruker(prisma, magnus.id, new Date("2026-12-18T00:00:00.000Z"), new Date("2026-12-18T00:00:00.000Z"))).toEqual([]);
+  });
+});
+
+describe("beregnPlanEffekt", () => {
+  const o = (f: Partial<EffektOppgave>): EffektOppgave => ({ id: 1, eiendomId: 1, timerIgjen: 10, frist: null, ferdig: false, ...f });
+  const plan = (rader: PlanRad[], oppgaver: EffektOppgave[]) =>
+    beregnDagsplan(rader, new Map(oppgaver.map((x) => [x.id, { estimerteTimer: x.timerIgjen, prosentFerdig: 0, ferdig: x.ferdig }])), [], [1, 2]);
+  const DAG = "2026-12-17";
+
+  it("uten plan er alt igjen, og ingen dato for ferdig", () => {
+    const oppgaver = [o({ id: 1 }), o({ id: 2, eiendomId: 2, timerIgjen: 4 })];
+    const e = beregnPlanEffekt(oppgaver, plan([], oppgaver), DAG);
+    expect(e).toMatchObject({ igjenNaa: 14, avPlanen: 0, igjenEtter: 14, oppgaverIgjen: 2, blirFerdige: 0, ferdigDato: null, krav: null });
+    expect(e.kurve).toHaveLength(8);
+    expect(e.kurve.every((p) => p.plan === 14 && p.grense === null)).toBe(true);
+  });
+
+  it("trekker fra det planen tar unna, per bolig, og aldri mer enn det som er igjen", () => {
+    const oppgaver = [o({ id: 1 }), o({ id: 2, eiendomId: 2, timerIgjen: 4 }), o({ id: 3, timerIgjen: null })];
+    const rader = [rad({ id: 1, oppgaveId: 1, gjorFerdig: false, timer: 3 }), rad({ id: 2, oppgaveId: 2, brukerId: 2, gjorFerdig: false, timer: 6 }), rad({ id: 3, oppgaveId: 3 })];
+    const e = beregnPlanEffekt(oppgaver, plan(rader, oppgaver), DAG);
+    expect(e).toMatchObject({ igjenNaa: 14, avPlanen: 7, igjenEtter: 7, oppgaverIgjen: 3, utenEstimat: 1, blirFerdige: 2 });
+    expect(e.perEiendom).toEqual([
+      { eiendomId: 1, igjenNaa: 10, avPlanen: 3, igjenEtter: 7 },
+      { eiendomId: 2, igjenNaa: 4, avPlanen: 4, igjenEtter: 0 },
+    ]);
+    // 7 t igjen etter dagen og 7 t per dag: ferdig dagen etter.
+    expect(e.ferdigDato).toBe("2026-12-18");
+    expect(e.kurve.slice(0, 3).map((p) => p.plan)).toEqual([14, 7, 0]);
+  });
+
+  it("finner tempoet som trengs for fristene, og dagen planen ligger bak", () => {
+    const oppgaver = [o({ id: 1, timerIgjen: 6, frist: "2026-12-10" }), o({ id: 2, timerIgjen: 6, frist: "2026-12-19" })];
+    const uten = beregnPlanEffekt(oppgaver, plan([], oppgaver), DAG);
+    // 6 t er over fristen og må tas første dag; 12 t på tre dager gir bare 4 t per dag.
+    expect(uten.krav).toEqual({ timerPerDag: 6, innen: DAG, forfalt: 6 });
+    expect(uten.forsteBrudd).toBe(DAG);
+    expect(uten.kurve.slice(0, 4).map((p) => p.grense)).toEqual([12, 6, 6, 0]);
+
+    const med = beregnPlanEffekt(oppgaver, plan([rad({ oppgaveId: 1 })], oppgaver), DAG);
+    expect(med).toMatchObject({ avPlanen: 6, igjenEtter: 6, forfaltEtter: 0, forsteBrudd: null, ferdigDato: "2026-12-18" });
+
+    // Like mange timer, men på feil oppgave: den som er over fristen står igjen.
+    const feil = beregnPlanEffekt(oppgaver, plan([rad({ oppgaveId: 2 })], oppgaver), DAG);
+    expect(feil).toMatchObject({ avPlanen: 6, forfaltEtter: 6, forsteBrudd: DAG });
+  });
+
+  it("ferdige oppgaver teller ikke", () => {
+    const oppgaver = [o({ id: 1, ferdig: true })];
+    expect(beregnPlanEffekt(oppgaver, plan([rad({})], oppgaver), DAG)).toMatchObject({ igjenNaa: 0, oppgaverIgjen: 0, blirFerdige: 0 });
   });
 });
