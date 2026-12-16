@@ -24,6 +24,7 @@ import {
   settTilgjengelighet,
   hentTilgjengelighetForPeriode,
   TILGJENGELIGHET_EIER_FEIL,
+  TILGJENGELIGHET_STRIPE_FEIL,
   MAKS_GJENTAKELSER,
 } from "@/lib/tilgjengelighet";
 import {
@@ -37,7 +38,11 @@ import {
   slettTilgjengelighetAction,
   opprettArbeidshendelseAction,
   slettArbeidshendelseAction,
+  settOppgaveDatoerAction,
+  flyttTilgjengelighetKantAction,
+  gjenopprettTilgjengelighetAction,
 } from "./actions";
+import { OPPGAVE_FEIL } from "@/lib/oppgave";
 
 let brukerTeller = 0;
 async function opprettBruker() {
@@ -320,5 +325,97 @@ describe("tilgjengelighet over flere dager", () => {
 
   it("avviser fjerning uten innlogget sesjon", async () => {
     await expect(fjernTilgjengelighetAction({ dato: "2027-04-01" })).rejects.toThrow("Ikke autorisert.");
+  });
+});
+
+describe("settOppgaveDatoerAction", () => {
+  async function opprettOppgave() {
+    const bolig = await opprettBolig();
+    return prisma.oppgave.create({
+      data: { eiendomId: bolig.id, tittel: "Male", start: new Date("2026-12-10T00:00:00.000Z"), frist: new Date("2026-12-17T00:00:00.000Z") },
+    });
+  }
+
+  it("krever innlogging", async () => {
+    await expect(settOppgaveDatoerAction({ id: 1, start: null, frist: null })).rejects.toThrow("Ikke autorisert.");
+  });
+
+  it("lagrer og gir forrige datoer tilbake for angring", async () => {
+    const bruker = await opprettBruker();
+    const oppgave = await opprettOppgave();
+    medSesjon(bruker.id);
+    const r = await settOppgaveDatoerAction({ id: oppgave.id, start: "2026-12-10", frist: "2026-12-19" });
+    expect(r).toEqual({ ok: true, data: { forrige: { start: "2026-12-10", frist: "2026-12-17" } } });
+    const etter = await prisma.oppgave.findUniqueOrThrow({ where: { id: oppgave.id } });
+    expect(etter.frist?.toISOString().slice(0, 10)).toBe("2026-12-19");
+  });
+
+  it("gir feilmelding når oppgaven er slettet eller datoene er ugyldige", async () => {
+    const bruker = await opprettBruker();
+    const oppgave = await opprettOppgave();
+    medSesjon(bruker.id);
+    expect(await settOppgaveDatoerAction({ id: 999999, start: null, frist: null })).toEqual({ ok: false, feilmelding: OPPGAVE_FEIL });
+    medSesjon(bruker.id);
+    expect(await settOppgaveDatoerAction({ id: oppgave.id, start: "2026-12-20", frist: "2026-12-19" })).toEqual({
+      ok: false,
+      feilmelding: "Start kan ikke være etter ferdig.",
+    });
+  });
+});
+
+describe("flyttTilgjengelighetKantAction og gjenopprettTilgjengelighetAction", () => {
+  const dato = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+  const datoerFor = async (brukerId: number) =>
+    (await prisma.tilgjengelighet.findMany({ where: { brukerId }, orderBy: { dato: "asc" } })).map((r) => r.dato.toISOString().slice(0, 10));
+
+  it("krever innlogging", async () => {
+    await expect(flyttTilgjengelighetKantAction({ kant: "slutt", kantDato: "2028-01-03", nyDato: "2028-01-04" })).rejects.toThrow("Ikke autorisert.");
+    await expect(gjenopprettTilgjengelighetAction({ fra: "2028-01-03", til: "2028-01-04", bilde: [] })).rejects.toThrow("Ikke autorisert.");
+  });
+
+  it("flytter bare den innloggedes egen stripe", async () => {
+    const eier = await opprettBruker();
+    const annen = await opprettBruker();
+    await prisma.tilgjengelighet.create({ data: { brukerId: eier.id, dato: dato("2028-01-03"), status: "ledig" } });
+    medSesjon(annen.id);
+    expect(await flyttTilgjengelighetKantAction({ kant: "slutt", kantDato: "2028-01-03", nyDato: "2028-01-05" })).toEqual({
+      ok: false,
+      feilmelding: TILGJENGELIGHET_STRIPE_FEIL,
+    });
+    expect(await datoerFor(eier.id)).toEqual(["2028-01-03"]);
+    expect(await datoerFor(annen.id)).toEqual([]);
+  });
+
+  it("avviser ugyldig dato", async () => {
+    const bruker = await opprettBruker();
+    medSesjon(bruker.id);
+    expect(await flyttTilgjengelighetKantAction({ kant: "slutt", kantDato: "2028-02-31", nyDato: "2028-03-01" })).toEqual({ ok: false, feilmelding: "Ugyldig dato." });
+    medSesjon(bruker.id);
+    expect(await flyttTilgjengelighetKantAction({ kant: "opp" as never, kantDato: "2028-02-01", nyDato: "2028-02-02" })).toMatchObject({ ok: false });
+  });
+
+  it("flytter, og angrer med det som kom tilbake", async () => {
+    const bruker = await opprettBruker();
+    await prisma.tilgjengelighet.create({ data: { brukerId: bruker.id, dato: dato("2028-01-10"), status: "ledig" } });
+    medSesjon(bruker.id);
+    const r = await flyttTilgjengelighetKantAction({ kant: "slutt", kantDato: "2028-01-10", nyDato: "2028-01-12" });
+    expect(r).toEqual({ ok: true, data: { fra: "2028-01-11", til: "2028-01-12", bilde: [] } });
+    expect(await datoerFor(bruker.id)).toEqual(["2028-01-10", "2028-01-11", "2028-01-12"]);
+    if (!r.ok || !r.data) throw new Error("uventet");
+    medSesjon(bruker.id);
+    expect(await gjenopprettTilgjengelighetAction(r.data)).toEqual({ ok: true, data: null });
+    expect(await datoerFor(bruker.id)).toEqual(["2028-01-10"]);
+  });
+
+  it("avviser forfalsket angring", async () => {
+    const bruker = await opprettBruker();
+    medSesjon(bruker.id);
+    expect(
+      await gjenopprettTilgjengelighetAction({
+        fra: "2028-01-11", til: "2028-01-12",
+        bilde: [{ dato: "2028-05-01", status: "ledig", fraKl: null, tilKl: null, gjentakelseId: null }],
+      })
+    ).toEqual({ ok: false, feilmelding: "Ugyldig angring." });
+    expect(await datoerFor(bruker.id)).toEqual([]);
   });
 });

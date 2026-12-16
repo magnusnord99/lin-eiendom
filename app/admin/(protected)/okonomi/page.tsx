@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { hentKalkyleStandard } from "@/lib/innstilling";
 import { hentOkonomi, nokkeltallFor, beregnPrognose, summerPrognoser, forstePlussManed, harKommendePoster } from "@/lib/okonomi";
 import { hentForutsetninger, beregnSalg, tilPrognoseEiendom } from "@/lib/langtidsprognose";
 import PrognoseTabell, { manedLabel } from "@/components/admin/PrognoseTabell";
@@ -14,11 +15,11 @@ const kr = (verdi: number) => formatHeleKr(Math.round(verdi));
 // Kontantstrøm, yield og lånekostnader for alle boliger side om side.
 export default async function OkonomiOversiktPage() {
   const iDag = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Oslo" }).format(new Date());
-  const standard = await hentForutsetninger(prisma);
+  const [standard, kalkyle] = await Promise.all([hentForutsetninger(prisma), hentKalkyleStandard(prisma)]);
   const rader = (await hentOkonomi(prisma)).map((eiendom) => ({
     eiendom,
     // Planlagt salg, eller null.
-    salg: ((e) => (e ? beregnSalg(e, standard, iDag) : null))(tilPrognoseEiendom(eiendom, iDag)),
+    salg: ((e) => (e ? beregnSalg(e, standard, iDag) : null))(tilPrognoseEiendom(eiendom, iDag, kalkyle.salgskostnadProsent)),
     tall: nokkeltallFor(eiendom, iDag),
     // Med løpende poster som starter senere, eller null når det ikke finnes noen.
     kommende: harKommendePoster(eiendom, iDag) ? nokkeltallFor(eiendom, iDag, 0, true) : null,

@@ -31,6 +31,12 @@ model Bolig {
   estimertVerdiNa              Int?
   estimertVerdiEtterOppussing  Int?
   salgssum                     Int?
+  // Dokumentavgift, tinglysing og andre omkostninger ved kjøpet, hele kroner.
+  kjopsomkostninger            Int?
+  // Megler, annonsering og andre kostnader ved salget. Null = regnes fra standardprosenten.
+  salgskostnad                 Int?
+  // Datoen boligen ble solgt. Renter på lånene regnes frem til denne.
+  salgsdato                    DateTime?
   budsjettRamme                Int?
   estimerteTimer               Int?
   prosjektStart                DateTime?
@@ -51,6 +57,7 @@ model Bolig {
   oppgaver Oppgave[]
   laan Laan[]
   okonomiposter Okonomipost[]
+  samtale Samtale?
 }
 
 model Innstilling {
@@ -63,42 +70,67 @@ model Innstilling {
   kostnadsvekstProsent     Float @default(3)
   // Forventet endring i lånerenten, prosentpoeng.
   renteendringProsentpoeng Float @default(0)
+  // Standardverdier for kandidatkalkylen.
+  kalkyleRente               Float @default(5.5)
+  kalkyleBelaaningsgrad      Float @default(85)
+  kalkyleLopetidAar          Int   @default(25)
+  kalkyleSalgskostnadProsent Float @default(2.5)
+  kalkyleSkattProsent        Float @default(22)
+  kalkyleLedighetProsent     Float @default(5)
+  kalkyleVedlikeholdProsent  Float @default(5)
+  kalkyleLeiePerM2           Int   @default(200)
+  // Penger selskapet har tilgjengelig nå. Startpunkt for saldoen når et kjøp vurderes.
+  disponibeltBelop           Int?
+}
+
+// Logoen på nettsiden, lastet opp fra admin. Uten rad brukes public/logo-standard.png.
+model Logo {
+  id        Int      @id @default(1)
+  data      Bytes
+  mimeType  String
+  oppdatert DateTime @updatedAt
 }
 
 model AdminUser {
-  id         Int      @id @default(autoincrement())
-  brukernavn String   @unique
-  passord    String
-  navn       String
-  rolle      String   @default("eier")
-  opprettet  DateTime @default(now())
+  id                 Int                @id @default(autoincrement())
+  brukernavn         String             @unique
+  passord            String
+  navn               String
+  rolle              String             @default("eier")
+  opprettet          DateTime           @default(now())
   timeregistreringer Timeregistrering[]
-  kapitalinnskudd Kapitalinnskudd[]
-  utgifterBetalt Utgift[] @relation("UtgiftBetaltAv")
-  dokumenter Dokument[]
-  tilgjengelighet Tilgjengelighet[]
-  oppgaveAnsvar OppgaveAnsvarlig[]
-  invitasjoner Invitasjon[]
-  apiNokler ApiNokkel[]
-  oauthKoder OAuthKode[]
-  arbeidshendelser Arbeidshendelse[]
+  kapitalinnskudd    Kapitalinnskudd[]
+  utgifterBetalt     Utgift[]           @relation("UtgiftBetaltAv")
+  dokumenter         Dokument[]
+  tilgjengelighet    Tilgjengelighet[]
+  oppgaveAnsvar      OppgaveAnsvarlig[]
+  invitasjoner       Invitasjon[]
+  apiNokler          ApiNokkel[]
+  oauthKoder         OAuthKode[]
+  arbeidshendelser   Arbeidshendelse[]
+  postkasse          Postkasse?
+  onsker             Onske[]
+  onskeStemmer       OnskeStemme[]
+  samtaleDeltakelser SamtaleDeltaker[]
+  meldinger          Melding[]
+  planlagtArbeid     PlanlagtArbeid[]
 }
 
 model Delprosjekt {
-  id          Int      @id @default(autoincrement())
-  eiendomId   Int
-  eiendom     Bolig    @relation(fields: [eiendomId], references: [id])
-  navn        String
-  beskrivelse String?
-  budsjett    Int?
-  status      String   @default("planlagt")
-  opprettet   DateTime @default(now())
-  oppdatert   DateTime @updatedAt
+  id                 Int                @id @default(autoincrement())
+  eiendomId          Int
+  eiendom            Bolig              @relation(fields: [eiendomId], references: [id])
+  navn               String
+  beskrivelse        String?
+  budsjett           Int?
+  status             String             @default("planlagt")
+  opprettet          DateTime           @default(now())
+  oppdatert          DateTime           @updatedAt
   timeregistreringer Timeregistrering[]
-  utgifter Utgift[]
-  dokumenter Dokument[]
-  budsjettposter Budsjettpost[]
-  oppgaver Oppgave[]
+  utgifter           Utgift[]
+  dokumenter         Dokument[]
+  budsjettposter     Budsjettpost[]
+  oppgaver           Oppgave[]
 }
 
 // En linje i det detaljerte budsjettet for et delprosjekt (pris x antall).
@@ -144,35 +176,35 @@ model Timeregistrering {
 }
 
 model Kapitalinnskudd {
-  id          Int       @id @default(autoincrement())
+  id          Int        @id @default(autoincrement())
   eiendomId   Int
-  eiendom     Bolig     @relation(fields: [eiendomId], references: [id])
+  eiendom     Bolig      @relation(fields: [eiendomId], references: [id])
   // null = ikke fra en eier (f.eks. lån satt inn på driftskontoen)
   brukerId    Int?
   bruker      AdminUser? @relation(fields: [brukerId], references: [id], onDelete: Restrict)
   dato        DateTime
   belop       Int
   beskrivelse String?
-  opprettet   DateTime  @default(now())
+  opprettet   DateTime   @default(now())
 }
 
 model Utgift {
-  id                  Int          @id @default(autoincrement())
-  eiendomId           Int
-  eiendom             Bolig        @relation(fields: [eiendomId], references: [id])
-  delprosjektId       Int?
-  delprosjekt         Delprosjekt? @relation(fields: [delprosjektId], references: [id], onDelete: Restrict)
-  dato                DateTime
-  kategori            String
-  beskrivelse         String?
-  leverandor          String?
+  id                 Int          @id @default(autoincrement())
+  eiendomId          Int
+  eiendom            Bolig        @relation(fields: [eiendomId], references: [id])
+  delprosjektId      Int?
+  delprosjekt        Delprosjekt? @relation(fields: [delprosjektId], references: [id], onDelete: Restrict)
+  dato               DateTime
+  kategori           String
+  beskrivelse        String?
+  leverandor         String?
   // Kroner med inntil to desimaler (øre).
-  belop               Float
-  betaltAvBrukerId    Int?
-  betaltAvBruker      AdminUser?   @relation("UtgiftBetaltAv", fields: [betaltAvBrukerId], references: [id], onDelete: Restrict)
-  kvitteringBilde     Bytes?
-  kvitteringMimeType  String?
-  opprettet           DateTime     @default(now())
+  belop              Float
+  betaltAvBrukerId   Int?
+  betaltAvBruker     AdminUser?   @relation("UtgiftBetaltAv", fields: [betaltAvBrukerId], references: [id], onDelete: Restrict)
+  kvitteringBilde    Bytes?
+  kvitteringMimeType String?
+  opprettet          DateTime     @default(now())
 }
 
 model Dokument {
@@ -192,15 +224,15 @@ model Dokument {
 }
 
 model Tilgjengelighet {
-  id             Int       @id @default(autoincrement())
-  brukerId       Int
-  bruker         AdminUser @relation(fields: [brukerId], references: [id])
-  dato           DateTime
-  status         String
-  fraKl          String?
-  tilKl          String?
-  gjentakelseId  String?
-  opprettet      DateTime  @default(now())
+  id            Int       @id @default(autoincrement())
+  brukerId      Int
+  bruker        AdminUser @relation(fields: [brukerId], references: [id])
+  dato          DateTime
+  status        String
+  fraKl         String?
+  tilKl         String?
+  gjentakelseId String?
+  opprettet     DateTime  @default(now())
 
   @@unique([brukerId, dato])
 }
@@ -234,11 +266,11 @@ model Henvendelse {
 // En oppgave på en eiendom: noe som mangler eller skal gjøres, med ansvarlige,
 // estimat og frist.
 model Oppgave {
-  id              Int          @id @default(autoincrement())
+  id              Int                @id @default(autoincrement())
   eiendomId       Int
-  eiendom         Bolig        @relation(fields: [eiendomId], references: [id], onDelete: Cascade)
+  eiendom         Bolig              @relation(fields: [eiendomId], references: [id], onDelete: Cascade)
   delprosjektId   Int?
-  delprosjekt     Delprosjekt? @relation(fields: [delprosjektId], references: [id], onDelete: SetNull)
+  delprosjekt     Delprosjekt?       @relation(fields: [delprosjektId], references: [id], onDelete: SetNull)
   tittel          String
   beskrivelse     String?
   estimerteTimer  Float?
@@ -246,11 +278,35 @@ model Oppgave {
   // Planlagt start. `frist` er planlagt ferdig.
   start           DateTime?
   frist           DateTime?
-  status          String       @default("apen")
+  status          String             @default("apen")
   ferdigDato      DateTime?
-  opprettet       DateTime     @default(now())
-  oppdatert       DateTime     @updatedAt
+  opprettet       DateTime           @default(now())
+  oppdatert       DateTime           @updatedAt
+  // På pause: ingen jobber med den nå. `pauseTil` er dagen den tas opp igjen
+  // (null = til noen tar den av pause). Fra og med den dagen regnes den som aktiv.
+  pauset          Boolean            @default(false)
+  pauseTil        DateTime?
+  // Dagen pausen starter (null = fra begynnelsen av oppgaven).
+  pauseFra        DateTime?
+  // Hvor mye av oppgaven som er gjort, 0-100. Timer igjen = estimat × (100 − prosent) / 100.
+  prosentFerdig   Int                @default(0)
   ansvarlige      OppgaveAnsvarlig[]
+  // Oppgaver som må være ferdige før denne kan starte, og oppgaver som venter på denne.
+  planlagtArbeid  PlanlagtArbeid[]
+  avhengerAv      OppgaveAvhengighet[] @relation("avhengig")
+  blokkerer       OppgaveAvhengighet[] @relation("forutsetning")
+  samtale         Samtale?
+}
+
+// «oppgave» kan ikke starte før «avhengerAv» er ferdig. Begge ligger på samme eiendom.
+model OppgaveAvhengighet {
+  oppgaveId    Int
+  oppgave      Oppgave @relation("avhengig", fields: [oppgaveId], references: [id], onDelete: Cascade)
+  avhengerAvId Int
+  avhengerAv   Oppgave @relation("forutsetning", fields: [avhengerAvId], references: [id], onDelete: Cascade)
+
+  @@id([oppgaveId, avhengerAvId])
+  @@index([avhengerAvId])
 }
 
 model OppgaveAnsvarlig {
@@ -356,4 +412,285 @@ model Okonomipost {
   notat     String?
   opprettet DateTime @default(now())
   oppdatert DateTime @updatedAt
+}
+
+model Kandidat {
+  id               Int        @id @default(autoincrement())
+  kilde            String     @default("manuell") // finn | manuell
+  finnkode         String?    @unique
+  hentet           DateTime?
+  status           String     @default("ny") // ny | vurderes | bud_lagt | forkastet | kjopt
+  notat            String?
+  tittel           String?
+  adresse          String
+  postnummer       String?
+  poststed         String?
+  lat              Float?
+  lng              Float?
+  boligtype        String?
+  eieform          String?
+  braI             Int?
+  bra              Int?
+  tomteareal       Int?
+  rom              Int?
+  soverom          Int?
+  byggeaar         Int?
+  energimerke      String?
+  beskrivelse      String?
+  bilder           String     @default("[]") // JSON string[]
+  prisantydning    Int?
+  kjopesum         Int? // null = bruk prisantydning
+  omkostninger     Int?
+  fellesgjeld      Int?
+  formuesverdi     Int?
+  felleskostMnd    Int?
+  kommunaleAvgAar  Int?
+  eiendomsskattAar Int?
+  forsikringAar    Int?
+  annetAar         Int?
+  belaaningsgrad   Float? // null = standard
+  rente            Float? // null = standard
+  laanType         String     @default("annuitet")
+  lopetidAar       Int? // null = standard
+  feltkilder       String     @default("{}") // JSON { [felt]: "finn" | "bruker" }
+  opprettetAvId    Int?
+  eiendomId        Int?       @unique
+  // Måneden kjøpet er tenkt gjennomført. Null = neste måned.
+  planlagtKjop     DateTime?
+  opprettet        DateTime   @default(now())
+  oppdatert        DateTime   @updatedAt
+  scenarier        Scenario[]
+}
+
+model Scenario {
+  id          Int            @id @default(autoincrement())
+  kandidatId  Int
+  kandidat    Kandidat       @relation(fields: [kandidatId], references: [id], onDelete: Cascade)
+  navn        String
+  rekkefolge  Int            @default(0)
+  // leie | salg: hva som skjer med boligen når oppussingen er ferdig.
+  strategi    String         @default("leie")
+  // Kjøpes og leies ut eller selges som den er. Pakkene beholdes, men teller ikke,
+  // så kryssene står der om man ombestemmer seg.
+  utenOppussing Boolean      @default(false)
+  // Brukes bare når byggetidAuto er false; ellers regnes tiden fra pakkene.
+  byggetidMnd Float          @default(0)
+  byggetidAuto Boolean       @default(true)
+  // Leieinntekt mens oppussingen pågår. Null = ingen.
+  leieUnderOppussingMnd Int?
+  // Måneder fra oppussingen er ferdig til salgssummen er på konto.
+  salgstidMnd Float          @default(2)
+  verdiEtter  Int? // null = gjettet
+  leieMnd     Int? // null = gjettet
+  poster      ScenarioPost[]
+}
+
+model ScenarioPost {
+  id         Int              @id @default(autoincrement())
+  scenarioId Int
+  scenario   Scenario         @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  pakkeId    Int?
+  pakke      Oppussingspakke? @relation(fields: [pakkeId], references: [id], onDelete: SetNull)
+  navn       String
+  enhet      String
+  mengde     Float
+  enhetspris Int
+  // Anslått arbeidstid for posten.
+  uker       Float?
+
+  @@unique([scenarioId, pakkeId])
+}
+
+model Oppussingspakke {
+  id             Int            @id @default(autoincrement())
+  navn           String
+  enhet          String // m2 | stk | lm | fast
+  enhetspris     Int
+  standardMengde Float? // brukes når mengdeFraAreal er false
+  mengdeFraAreal Boolean        @default(false) // true = boligens BRA-i
+  // Standard arbeidstid for pakken, foreslått når den krysses av.
+  standardUker   Float?
+  rekkefolge     Int            @default(0)
+  aktiv          Boolean        @default(true)
+  poster         ScenarioPost[]
+}
+
+// En e-postadresse på domenet. Med `brukerId` er den personlig og vises bare for
+// eieren; uten er den felles og vises for alle. Felleskassen «post» tar også imot
+// e-post til adresser som ikke har egen postkasse.
+model Postkasse {
+  id        Int         @id @default(autoincrement())
+  // Delen foran @, med små bokstaver.
+  adresse   String      @unique
+  navn      String
+  brukerId  Int?        @unique
+  bruker    AdminUser?  @relation(fields: [brukerId], references: [id])
+  opprettet DateTime    @default(now())
+  trader    EpostTrad[]
+  eposter   Epost[]
+}
+
+// En samtale i én postkasse. Feltene om siste e-post er kopiert hit så listen kan
+// vises uten å lese innholdet i hver e-post.
+model EpostTrad {
+  id            Int       @id @default(autoincrement())
+  postkasseId   Int
+  postkasse     Postkasse @relation(fields: [postkasseId], references: [id])
+  emne          String
+  // innboks, arkiv, papirkurv eller spam
+  mappe         String    @default("innboks")
+  ulest         Boolean   @default(true)
+  sistAktivitet DateTime
+  sisteFra      String
+  utdrag        String    @default("")
+  antall        Int       @default(0)
+  harVedlegg    Boolean   @default(false)
+  eposter       Epost[]
+
+  @@index([postkasseId, mappe, sistAktivitet])
+}
+
+model Epost {
+  id            Int            @id @default(autoincrement())
+  tradId        Int
+  trad          EpostTrad      @relation(fields: [tradId], references: [id], onDelete: Cascade)
+  postkasseId   Int
+  postkasse     Postkasse      @relation(fields: [postkasseId], references: [id])
+  // inn eller ut
+  retning       String         @default("inn")
+  // Id hos e-posttjenesten. Samme e-post kan ligge i flere postkasser.
+  resendId      String?
+  messageId     String?
+  inReplyTo     String?
+  referanser    String?
+  fraAdresse    String
+  fraNavn       String?
+  // JSON-lister med adresser slik de sto i e-posten.
+  til           String         @default("[]")
+  kopi          String         @default("[]")
+  svarTil       String?
+  emne          String
+  tekst         String?
+  html          String?
+  // JSON med SPF-, DKIM- og DMARC-resultat når tjenesten oppgir det.
+  autentisering String?
+  tidspunkt     DateTime
+  vedlegg       EpostVedlegg[]
+
+  @@unique([postkasseId, resendId])
+  @@index([postkasseId, messageId])
+  @@index([tradId, tidspunkt])
+}
+
+model EpostVedlegg {
+  id              Int     @id @default(autoincrement())
+  epostId         Int
+  epost           Epost   @relation(fields: [epostId], references: [id], onDelete: Cascade)
+  filnavn         String
+  mimeType        String
+  storrelse       Int
+  // Null når filen ikke lot seg lagre ved mottak; da kan den hentes på nytt.
+  blobPathname    String?
+  resendVedleggId String?
+  contentId       String?
+  innebygd        Boolean @default(false)
+
+  @@index([epostId])
+}
+
+// Ønsker og feilmeldinger fra brukerne av admin. Alle innloggede kan sende inn og
+// støtte; eiere setter status og kan svare.
+model Onske {
+  id          Int           @id @default(autoincrement())
+  // Hvem som sendte det inn. Ønsket står igjen om brukeren slettes.
+  brukerId    Int?
+  bruker      AdminUser?    @relation(fields: [brukerId], references: [id], onDelete: SetNull)
+  tittel      String
+  beskrivelse String?
+  // "onske" eller "feil"
+  type        String        @default("onske")
+  // "ny", "planlagt", "ferdig" eller "avvist"
+  status      String        @default("ny")
+  svar        String?
+  opprettet   DateTime      @default(now())
+  oppdatert   DateTime      @updatedAt
+  stemmer     OnskeStemme[]
+}
+
+model OnskeStemme {
+  onskeId  Int
+  onske    Onske     @relation(fields: [onskeId], references: [id], onDelete: Cascade)
+  brukerId Int
+  bruker   AdminUser @relation(fields: [brukerId], references: [id], onDelete: Cascade)
+
+  @@id([onskeId, brukerId])
+}
+
+// Chat. En samtale er enten hovedtråden på en eiendom ("prosjekt"), tråden på én
+// oppgave ("oppgave") eller en direktesamtale mellom to brukere ("direkte").
+// Akkurat ett av eiendomId, oppgaveId og direkteNokkel er satt.
+model Samtale {
+  id            Int               @id @default(autoincrement())
+  type          String
+  eiendomId     Int?              @unique
+  eiendom       Bolig?            @relation(fields: [eiendomId], references: [id], onDelete: Cascade)
+  oppgaveId     Int?              @unique
+  oppgave       Oppgave?          @relation(fields: [oppgaveId], references: [id], onDelete: Cascade)
+  // De to bruker-id-ene, lavest først, f.eks. "3-7". Hindrer to samtaler mellom samme par.
+  direkteNokkel String?           @unique
+  opprettet     DateTime          @default(now())
+  // Id og tidspunkt for nyeste melding, så lister og ulest-telling slipper å lese meldingene.
+  sisteMeldingId Int              @default(0)
+  sistAktivitet DateTime?
+  deltakere     SamtaleDeltaker[]
+  meldinger     Melding[]
+
+  @@index([type, sistAktivitet])
+}
+
+// I direktesamtaler er dette hvem som er med. I prosjekt- og oppgavetråder, som er
+// åpne for alle, opprettes raden første gang brukeren leser eller skriver, og
+// betyr at brukeren følger tråden.
+model SamtaleDeltaker {
+  samtaleId        Int
+  samtale          Samtale   @relation(fields: [samtaleId], references: [id], onDelete: Cascade)
+  brukerId         Int
+  bruker           AdminUser @relation(fields: [brukerId], references: [id], onDelete: Cascade)
+  // Nyeste melding brukeren har sett. Alt med høyere id fra andre er ulest.
+  sistLestMeldingId Int      @default(0)
+
+  @@id([samtaleId, brukerId])
+  @@index([brukerId])
+}
+
+model Melding {
+  id         Int        @id @default(autoincrement())
+  samtaleId  Int
+  samtale    Samtale    @relation(fields: [samtaleId], references: [id], onDelete: Cascade)
+  // Meldingen står igjen om brukeren slettes.
+  avsenderId Int?
+  avsender   AdminUser? @relation(fields: [avsenderId], references: [id], onDelete: SetNull)
+  tekst      String
+  opprettet  DateTime   @default(now())
+
+  @@index([samtaleId, id])
+}
+
+// Dagsplanen: hvem som skal jobbe på hvilken oppgave en bestemt dag.
+model PlanlagtArbeid {
+  id         Int       @id @default(autoincrement())
+  dato       DateTime
+  oppgaveId  Int
+  oppgave    Oppgave   @relation(fields: [oppgaveId], references: [id], onDelete: Cascade)
+  brukerId   Int
+  bruker     AdminUser @relation(fields: [brukerId], references: [id], onDelete: Cascade)
+  // true: oppgaven skal gjøres ferdig denne dagen. Timene er da det som er igjen
+  // av oppgaven, delt likt på dem som er satt opp. false: jobbe videre uten å bli
+  // ferdig; da gjelder `timer`.
+  gjorFerdig Boolean   @default(true)
+  timer      Float?
+  opprettet  DateTime  @default(now())
+
+  @@unique([dato, oppgaveId, brukerId])
+  @@index([dato])
 }

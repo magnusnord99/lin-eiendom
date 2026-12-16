@@ -131,8 +131,8 @@ export default function OkonomiPanel({
 
   function Postliste({ tittel, rader, tom }: { tittel: string; rader: PostRad[]; tom: string }) {
     return (
-      <div>
-        <div className="flex items-baseline justify-between mb-1">
+      <div className="min-w-0">
+        <div className="flex items-baseline justify-between gap-3 mb-1">
           <h3 className="text-sm font-semibold text-[var(--foreground)]">{tittel}</h3>
           <span className="text-sm tabular-nums text-[var(--muted)]">{kr(rader.filter((p) => erAktiv(p, iDag)).reduce((sum, p) => sum + perManed(p), 0))} / mnd nå</span>
         </div>

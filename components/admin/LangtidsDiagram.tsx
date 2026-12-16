@@ -110,7 +110,13 @@ export default function LangtidsDiagram({ aar }: { aar: DiagramAar[] }) {
           return aar.map((a, i) => {
             const topp = Math.min(y(a.kontantstrom), y(0));
             const hoyde = Math.max(1, Math.abs(y(a.kontantstrom) - y(0)));
-            return <rect key={a.aar} x={x(i) - b / 2} y={topp} width={b} height={hoyde} rx={Math.min(4, b / 2, hoyde / 2)} fill="var(--serie-1)" />;
+            return (
+              <rect
+                key={a.aar} x={x(i) - b / 2} y={topp} width={b} height={hoyde} rx={Math.min(4, b / 2, hoyde / 2)} fill="var(--serie-1)"
+                className={`voks-hoyde ${a.kontantstrom < 0 ? "voks-hoyde-ned" : ""}`}
+                style={{ animationDelay: `${Math.min(i * 30, 600)}ms` }}
+              />
+            );
           });
         }}
       </Ramme>
@@ -130,6 +136,7 @@ export default function LangtidsDiagram({ aar }: { aar: DiagramAar[] }) {
               {serier.map((s) => (
                 <g key={s.felt}>
                   <polyline
+                    className="tegn-linje"
                     points={aar.map((a, i) => `${x(i).toFixed(1)},${y(a[s.felt]).toFixed(1)}`).join(" ")}
                     fill="none" stroke={s.farge} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round"
                   />
@@ -137,7 +144,7 @@ export default function LangtidsDiagram({ aar }: { aar: DiagramAar[] }) {
                 </g>
               ))}
               {ender.map((s) => (
-                <g key={s.felt}>
+                <g key={s.felt} className="tone-inn">
                   <circle cx={B - MARG.hoyre + 10} cy={s.y} r={4} fill={s.farge} />
                   <text x={B - MARG.hoyre + 18} y={s.y + 4} fontSize={11} fill="var(--foreground)">{s.navn}</text>
                 </g>

@@ -1,11 +1,19 @@
 "use client";
 
-import { useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { MessageSquare } from "lucide-react";
 import {
   OPPGAVE_STATUSER,
   OPPGAVE_STATUS_LABELS,
   tellFremdrift,
+  erPaPause,
+  venterPa,
+  starterForTidlig,
+  maGjoresForst,
+  oppgaveTilstand,
+  gjenstaendeTimer,
+  type OppgaveTilstand,
   type OppgaveInput,
   type OppgaveKort,
   type OppgaveStatus,
@@ -15,15 +23,44 @@ import {
   opprettOppgaveAction,
   oppdaterOppgaveAction,
   settOppgaveStatusAction,
+  settOppgavePauseAction,
+  settOppgaveFremdriftAction,
   slettOppgaveAction,
 } from "@/app/admin/(protected)/oppgaver/actions";
+import OppgaveChat from "./OppgaveChat";
+import KalenderGrid, { type KalenderLenke } from "@/app/admin/(protected)/kalender/KalenderGrid";
+import { tilKalenderOppgaver } from "@/app/admin/(protected)/kalender/kalenderOppgaver";
+import type { ArbeidshendelseRad, TilgjengelighetRad } from "@/app/admin/(protected)/kalender/kalenderTyper";
 
 // Oppgaver som tavle (kolonner per status) eller liste, med fremdrift per hus og
 // per prosjekt (delprosjekt). Brukes både for alle hus samlet og for ett hus.
 
 export type TavleEiendom = { id: number; tittel: string; delprosjekter: { id: number; navn: string }[] };
-export type Visning = "tavle" | "liste";
-export type TavleStart = { hus?: string; prosjekt?: string; ansvarlig?: string; visning?: string };
+export type Visning = "tavle" | "liste" | "kalender";
+const VISNING_NAVN: Record<Visning, string> = { tavle: "Tavle", liste: "Liste", kalender: "Kalender" };
+
+// Det kalendervisningen trenger utover oppgavene. Siden henter det for måneden i adressen.
+export type TavleKalender = {
+  // Siden kalenderen står på, f.eks. /admin/oppgaver. Brukes i lenkene for å bla.
+  sti: string;
+  anker: string;
+  visning: "maned" | "uke";
+  modus: "vanlig" | "planlegg";
+  gridDatoer: string[];
+  boliger: { id: number; tittel: string }[];
+  tilgjengelighet: TilgjengelighetRad[];
+  arbeidshendelser: ArbeidshendelseRad[];
+  ledigTelling: Record<string, number>;
+  naavaerendeBrukerId: number | null;
+};
+export type TavleStart = { hus?: string; prosjekt?: string; ansvarlig?: string; visning?: string; vis?: string };
+
+// Utvalg etter hva som kan gjøres: alt, det som kan gjøres nå, det som venter på
+// andre oppgaver, eller det som er på pause.
+type Utvalg = "alle" | "klare" | "venter" | "pause";
+const UTVALG: Record<Exclude<Utvalg, "alle">, OppgaveTilstand> = { klare: "klar", venter: "venter", pause: "pause" };
+// Rekkefølgen i tavla og lista: det som kan gjøres nå øverst.
+const TILSTAND_REKKEFOLGE: Record<OppgaveTilstand, number> = { klar: 0, venter: 1, pause: 2, ferdig: 3 };
 
 type Skjema = {
   eiendomId: string;
@@ -36,6 +73,11 @@ type Skjema = {
   start: string;
   frist: string;
   status: OppgaveStatus;
+  prosentFerdig: string;
+  pauset: boolean;
+  pauseFra: string;
+  pauseTil: string;
+  avhengerAvIder: number[];
 };
 
 const ALLE = "alle";
@@ -43,7 +85,7 @@ const INGEN = "ingen";
 const UVENTET = "Noe gikk galt. Prøv igjen.";
 const inputKlasse =
   "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-[var(--card)]";
-const filterKlasse = "px-3 py-2 border border-[var(--border)] rounded-md text-sm bg-[var(--card)] disabled:opacity-50";
+const filterKlasse = "min-w-0 max-w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm bg-[var(--card)] disabled:opacity-50";
 const labelKlasse = "block text-sm font-medium text-[var(--foreground)] mb-1";
 const timerFormat = new Intl.NumberFormat("nb-NO", { maximumFractionDigits: 1 });
 
@@ -65,6 +107,17 @@ function formaterDato(iso: string): string {
   return `${dag}.${maaned}.${aar}`;
 }
 
+// Ventetiden fra siste tastetrykk til en endring lagres av seg selv.
+const AUTOLAGRING_MS = 800;
+
+// Skjemaet som det som sendes til serveren, eller hvorfor det ikke kan lagres ennå.
+function tilLagring(skjema: Skjema): { input: OppgaveInput; nokkel: string } | { feil: string } {
+  const input = tilInput(skjema);
+  if (typeof input === "string") return { feil: input };
+  if (skjema.start && skjema.frist && skjema.start > skjema.frist) return { feil: "Start kan ikke være etter ferdig." };
+  return { input, nokkel: JSON.stringify(input) };
+}
+
 function tilInput(skjema: Skjema): OppgaveInput | string {
   const timer = skjema.estimerteTimer.trim() === "" ? null : tolkBelop(skjema.estimerteTimer);
   if (skjema.estimerteTimer.trim() !== "" && timer == null) return "Estimerte timer må være et tall.";
@@ -72,6 +125,8 @@ function tilInput(skjema: Skjema): OppgaveInput | string {
   if (skjema.estimertKostnad.trim() !== "" && (kostnad == null || !Number.isInteger(kostnad))) {
     return "Estimert kostnad må være et helt kronebeløp.";
   }
+  const prosent = skjema.prosentFerdig.trim() === "" ? 0 : Number(skjema.prosentFerdig.trim().replace(",", "."));
+  if (!Number.isInteger(prosent) || prosent < 0 || prosent > 100) return "Prosent ferdig må være et helt tall fra 0 til 100.";
   return {
     tittel: skjema.tittel,
     beskrivelse: skjema.beskrivelse.trim() || null,
@@ -82,7 +137,51 @@ function tilInput(skjema: Skjema): OppgaveInput | string {
     start: skjema.start || null,
     frist: skjema.frist || null,
     status: skjema.status,
+    prosentFerdig: prosent,
+    pauset: skjema.pauset,
+    pauseTil: skjema.pauset ? skjema.pauseTil || null : null,
+    pauseFra: skjema.pauset ? skjema.pauseFra || null : null,
+    avhengerAvIder: skjema.avhengerAvIder,
   };
+}
+
+// Skyver for hvor mye av oppgaven som er gjort. Teksten følger skyveren mens den dras,
+// og verdien lagres når den slippes.
+function Fremdriftsvelger({ oppgave, onLagre }: { oppgave: OppgaveKort; onLagre: (prosent: number) => void }) {
+  const [verdi, setVerdi] = useState(oppgave.prosentFerdig);
+  const lagret = useRef(oppgave.prosentFerdig);
+  const igjen = gjenstaendeTimer({ estimerteTimer: oppgave.estimerteTimer, prosentFerdig: verdi });
+  // Kortet kan dras mellom kolonnene. Det slås av mens skyveren brukes, ellers dras kortet i stedet.
+  const kortDrag = (el: HTMLElement, paa: boolean) => el.closest("[draggable]")?.setAttribute("draggable", paa ? "true" : "false");
+  const lagre = (el: HTMLInputElement) => {
+    kortDrag(el, true);
+    const ny = Number(el.value);
+    if (ny === lagret.current) return;
+    lagret.current = ny;
+    onLagre(ny);
+  };
+  return (
+    <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={5}
+        value={verdi}
+        aria-label={`Prosent ferdig for «${oppgave.tittel}»`}
+        onChange={(e) => setVerdi(Number(e.target.value))}
+        onPointerDown={(e) => kortDrag(e.currentTarget, false)}
+        onPointerUp={(e) => lagre(e.currentTarget)}
+        onPointerCancel={(e) => lagre(e.currentTarget)}
+        onKeyUp={(e) => lagre(e.currentTarget)}
+        onBlur={(e) => lagre(e.currentTarget)}
+        className="flex-1 min-w-0 h-6 accent-[var(--primary)] cursor-pointer"
+      />
+      <span className="shrink-0 tabular-nums">
+        {verdi} % ferdig{igjen != null ? ` · ${timerFormat.format(igjen)} t igjen` : ""}
+      </span>
+    </label>
+  );
 }
 
 function Fremdriftslinje({ oppgaver, className = "" }: { oppgaver: OppgaveKort[]; className?: string }) {
@@ -97,8 +196,8 @@ function Fremdriftslinje({ oppgaver, className = "" }: { oppgaver: OppgaveKort[]
       aria-label={`${f.ferdig} av ${f.totalt} oppgaver ferdig`}
       className={`flex h-2 rounded-full overflow-hidden bg-gray-200 dark:bg-white/10 ${className}`}
     >
-      <div className="bg-green-600" style={{ width: andel(f.ferdig) }} />
-      <div className="bg-blue-400" style={{ width: andel(f.pagar) }} />
+      <div className="voks-bredde bg-green-600" style={{ width: andel(f.ferdig) }} />
+      <div className="voks-bredde bg-blue-400" style={{ width: andel(f.pagar) }} />
     </div>
   );
 }
@@ -110,7 +209,13 @@ export default function OppgaveTavle({
   oppgaver,
   iDag,
   start = {},
+  kalender,
+  meldinger = {},
 }: {
+  // Antall chatmeldinger per oppgave-id, til merket på kortene.
+  meldinger?: Record<number, number>;
+  // Med kalenderdata kan oppgavene også vises i kalender.
+  kalender?: TavleKalender;
   eiendommer: TavleEiendom[];
   // Satt på siden til ett hus: husvelgeren skjules og alt gjelder dette huset.
   laastEiendomId?: number;
@@ -123,8 +228,10 @@ export default function OppgaveTavle({
   const [, startOvergang] = useTransition();
   const [synkrone, settOptimistiskStatus] = useOptimistic(
     oppgaver,
-    (liste, endring: { id: number; status: OppgaveStatus }) =>
-      liste.map((o) => (o.id === endring.id ? { ...o, status: endring.status } : o))
+    (liste, endring: { id: number; status: OppgaveStatus; prosentFerdig?: number }) =>
+      liste.map((o) =>
+        o.id === endring.id ? { ...o, status: endring.status, prosentFerdig: endring.prosentFerdig ?? o.prosentFerdig } : o
+      )
   );
 
   const laast = laastEiendomId != null;
@@ -137,7 +244,10 @@ export default function OppgaveTavle({
   const [ansvarlig, setAnsvarlig] = useState(
     start.ansvarlig === INGEN || brukere.some((b) => String(b.id) === start.ansvarlig) ? (start.ansvarlig as string) : ALLE
   );
-  const [visning, setVisning] = useState<Visning>(start.visning === "liste" ? "liste" : "tavle");
+  const [visning, setVisning] = useState<Visning>(
+    start.visning === "liste" ? "liste" : start.visning === "kalender" && kalender ? "kalender" : "tavle"
+  );
+  const [utvalg, setUtvalg] = useState<Utvalg>(start.vis === "klare" || start.vis === "venter" || start.vis === "pause" ? start.vis : "alle");
   const [visFerdige, setVisFerdige] = useState(false);
 
   const [skjema, setSkjema] = useState<Skjema | null>(null);
@@ -146,38 +256,98 @@ export default function OppgaveTavle({
   const [feil, setFeil] = useState("");
   const [listeFeil, setListeFeil] = useState("");
   const fortsettEtterLagring = useRef(false);
+  // Autolagring når en oppgave endres: det som sist ble lagret, og om en lagring pågår.
+  const [lagretNokkel, setLagretNokkel] = useState("");
+  const [autolagrer, setAutolagrer] = useState(false);
+  const [harAutolagret, setHarAutolagret] = useState(false);
+  const autolagring = useRef<{ pagar: boolean; neste: (() => void) | null }>({ pagar: false, neste: null });
   const [drattId, setDrattId] = useState<number | null>(null);
   const [overKolonne, setOverKolonne] = useState<OppgaveStatus | null>(null);
 
   // Filtrene ligger i adressen, så en lenke eller oppfrisking viser samme utvalg.
-  function oppdaterAdresse(neste: { hus: string; prosjekt: string; ansvarlig: string; visning: Visning }) {
+  type Valg = { hus: string; prosjekt: string; ansvarlig: string; visning: Visning; utvalg: Utvalg };
+
+  function filterParams(neste: Valg): URLSearchParams {
     const params = new URLSearchParams();
     if (!laast && neste.hus !== ALLE) params.set("hus", neste.hus);
     if (neste.prosjekt !== ALLE) params.set("prosjekt", neste.prosjekt);
     if (neste.ansvarlig !== ALLE) params.set("ansvarlig", neste.ansvarlig);
     if (neste.visning !== "tavle") params.set("visning", neste.visning);
+    if (neste.utvalg !== "alle") params.set("vis", neste.utvalg);
+    return params;
+  }
+
+  function oppdaterAdresse(neste: Valg) {
+    const params = filterParams(neste);
+    // I kalenderen ligger også måneden, uke/måned og planlegging i adressen: behold dem.
+    if (neste.visning === "kalender") {
+      const naa = new URLSearchParams(window.location.search);
+      for (const nokkel of ["dato", "kal", "modus"]) {
+        const verdi = naa.get(nokkel);
+        if (verdi) params.set(nokkel, verdi);
+      }
+    }
     const sok = params.toString();
     window.history.replaceState(null, "", sok ? `?${sok}` : window.location.pathname);
   }
 
-  function velg(endring: Partial<{ hus: string; prosjekt: string; ansvarlig: string; visning: Visning }>) {
-    const neste = { hus, prosjekt, ansvarlig, visning, ...endring };
+  function velg(endring: Partial<Valg>) {
+    const neste = { hus, prosjekt, ansvarlig, visning, utvalg, ...endring };
     // Et prosjekt hører til ett hus, så prosjektvalget nullstilles når huset byttes.
     if (endring.hus !== undefined && endring.hus !== hus && endring.prosjekt === undefined) neste.prosjekt = ALLE;
     setHus(neste.hus);
     setProsjekt(neste.prosjekt);
     setAnsvarlig(neste.ansvarlig);
     setVisning(neste.visning);
+    setUtvalg(neste.utvalg);
     oppdaterAdresse(neste);
   }
 
   const iHus = synkrone.filter((o) => hus === ALLE || String(o.eiendomId) === hus);
-  const synlige = iHus.filter((o) => {
+  const synlige = iHus
+    .filter((o) => {
+    if (utvalg !== "alle" && oppgaveTilstand(o, iDag) !== UTVALG[utvalg]) return false;
     if (prosjekt === INGEN && o.delprosjektId != null) return false;
     if (prosjekt !== ALLE && prosjekt !== INGEN && String(o.delprosjektId) !== prosjekt) return false;
     if (ansvarlig === INGEN) return o.ansvarlige.length === 0;
     return ansvarlig === ALLE || o.ansvarlige.some((a) => String(a.id) === ansvarlig);
-  });
+    })
+    // Stabil sortering: innenfor hver gruppe står rekkefølgen fra serveren (ferdigdato).
+    .map((o, i) => ({ o, i, rang: TILSTAND_REKKEFOLGE[oppgaveTilstand(o, iDag)] }))
+    .sort((a, b) => a.rang - b.rang || a.i - b.i)
+    .map(({ o }) => o);
+  // Lenkene for å bla i kalenderen: samme side og samme filtre, ny måned eller uke.
+  const kalenderLenke = (maal: KalenderLenke) => {
+    const params = filterParams({ hus, prosjekt, ansvarlig, visning: "kalender", utvalg });
+    if (maal.dato) params.set("dato", maal.dato);
+    if (maal.visning === "uke") params.set("kal", "uke");
+    if (maal.planlegg) params.set("modus", "planlegg");
+    return `${kalender?.sti ?? ""}?${params.toString()}`;
+  };
+
+  function Kalender() {
+    if (!kalender) return null;
+    const { gridDatoer } = kalender;
+    const { oppgaver: striper, andre } = tilKalenderOppgaver(synlige, iDag, gridDatoer[0], gridDatoer[gridDatoer.length - 1]);
+    return (
+      <KalenderGrid
+        anker={kalender.anker}
+        initialVisning={kalender.visning}
+        initialModus={kalender.modus}
+        iDag={iDag}
+        gridDatoer={gridDatoer}
+        boliger={kalender.boliger}
+        tilgjengelighet={kalender.tilgjengelighet}
+        arbeidshendelser={kalender.arbeidshendelser}
+        oppgaver={striper}
+        andrePlanOppgaver={andre}
+        ledigTelling={kalender.ledigTelling}
+        naavaerendeBrukerId={kalender.naavaerendeBrukerId}
+        lagLenke={kalenderLenke}
+      />
+    );
+  }
+
   const erForfalt = (o: OppgaveKort) => o.status !== "ferdig" && o.frist != null && o.frist < iDag;
 
   // Fremdriftskort: per hus når alle hus vises, ellers per prosjekt i det valgte huset.
@@ -215,6 +385,36 @@ export default function OppgaveTavle({
     });
   }
 
+  // Skyveren på kortet: hvor mye som er gjort. En oppgave som ikke er startet flyttes til «pågår».
+  function byttFremdrift(oppgave: OppgaveKort, prosentFerdig: number) {
+    setListeFeil("");
+    startOvergang(async () => {
+      const status = oppgave.status === "apen" && prosentFerdig > 0 ? "pagar" : oppgave.status;
+      settOptimistiskStatus({ id: oppgave.id, status, prosentFerdig });
+      try {
+        const resultat = await settOppgaveFremdriftAction(oppgave.eiendomId, oppgave.id, prosentFerdig);
+        if (resultat.ok) router.refresh();
+        else setListeFeil(resultat.feilmelding);
+      } catch {
+        setListeFeil(UVENTET);
+      }
+    });
+  }
+
+  // Hurtigknappen på kortet: pause uten dato, eller ta oppgaven av pause. Dato settes i skjemaet.
+  function byttPause(oppgave: OppgaveKort) {
+    setListeFeil("");
+    startOvergang(async () => {
+      try {
+        const resultat = await settOppgavePauseAction(oppgave.eiendomId, oppgave.id, { pauset: !erPaPause(oppgave, iDag), pauseTil: null });
+        if (resultat.ok) router.refresh();
+        else setListeFeil(resultat.feilmelding);
+      } catch {
+        setListeFeil(UVENTET);
+      }
+    });
+  }
+
   function tomtSkjema(forrige?: Skjema): Skjema {
     const eiendomId = forrige?.eiendomId ?? (valgtEiendom ? String(valgtEiendom.id) : eiendommer.length === 1 ? String(eiendommer[0].id) : "");
     return {
@@ -229,6 +429,11 @@ export default function OppgaveTavle({
       start: "",
       frist: "",
       status: "apen",
+      prosentFerdig: "0",
+      pauset: false,
+      pauseFra: "",
+      pauseTil: "",
+      avhengerAvIder: [],
     };
   }
 
@@ -239,8 +444,7 @@ export default function OppgaveTavle({
   }
 
   function startRedigering(oppgave: OppgaveKort) {
-    setRedigerId(oppgave.id);
-    setSkjema({
+    const start: Skjema = {
       eiendomId: String(oppgave.eiendomId),
       tittel: oppgave.tittel,
       beskrivelse: oppgave.beskrivelse ?? "",
@@ -251,7 +455,18 @@ export default function OppgaveTavle({
       start: oppgave.start ?? "",
       frist: oppgave.frist ?? "",
       status: oppgave.status,
-    });
+      prosentFerdig: String(oppgave.prosentFerdig),
+      pauset: oppgave.pauset,
+      pauseFra: oppgave.pauseFra ?? "",
+      pauseTil: oppgave.pauseTil ?? "",
+      avhengerAvIder: oppgave.avhengerAv.map((a) => a.id),
+    };
+    const lagring = tilLagring(start);
+    setRedigerId(oppgave.id);
+    setSkjema(start);
+    // Det som står i skjemaet nå er det som er lagret; bare endringer lagres.
+    setLagretNokkel("nokkel" in lagring ? lagring.nokkel : "");
+    setHarAutolagret(false);
     setFeil("");
   }
 
@@ -259,11 +474,70 @@ export default function OppgaveTavle({
     setSkjema(null);
     setRedigerId(null);
     setFeil("");
+    setHarAutolagret(false);
+  }
+
+  // Lagrer en endret oppgave uten å lukke skjemaet. Én lagring om gangen: kommer det
+  // en ny endring mens en lagring pågår, sendes den siste når den første er ferdig.
+  async function autolagre(eiendomId: number, id: number, input: OppgaveInput, nokkel: string) {
+    if (autolagring.current.pagar) {
+      autolagring.current.neste = () => void autolagre(eiendomId, id, input, nokkel);
+      return;
+    }
+    autolagring.current.pagar = true;
+    setAutolagrer(true);
+    try {
+      const resultat = await oppdaterOppgaveAction(eiendomId, id, input);
+      if (resultat.ok) {
+        setLagretNokkel(nokkel);
+        setHarAutolagret(true);
+        setFeil("");
+        router.refresh();
+      } else {
+        setFeil(resultat.feilmelding);
+      }
+    } catch {
+      setFeil(UVENTET);
+    } finally {
+      autolagring.current.pagar = false;
+      const neste = autolagring.current.neste;
+      autolagring.current.neste = null;
+      if (neste) neste();
+      else setAutolagrer(false);
+    }
+  }
+
+  // Endringer i en eksisterende oppgave lagres av seg selv kort tid etter siste endring.
+  const utkast = redigerId != null && skjema ? tilLagring(skjema) : null;
+  const ulagret = utkast != null && "nokkel" in utkast && utkast.nokkel !== lagretNokkel;
+  useEffect(() => {
+    if (redigerId == null || !skjema) return;
+    const lagring = tilLagring(skjema);
+    if ("feil" in lagring || lagring.nokkel === lagretNokkel) return;
+    const eiendomId = Number(skjema.eiendomId);
+    const timer = setTimeout(() => void autolagre(eiendomId, redigerId, lagring.input, lagring.nokkel), AUTOLAGRING_MS);
+    return () => clearTimeout(timer);
+    // autolagre leser bare argumentene sine og stabile settere.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skjema, redigerId, lagretNokkel]);
+
+  // Lukker skjemaet for en oppgave som endres. Det som ikke er lagret ennå, lagres først.
+  function lukkRedigering() {
+    if (redigerId != null && skjema) {
+      const lagring = tilLagring(skjema);
+      if ("feil" in lagring) {
+        if (!window.confirm(`Siste endring er ikke lagret: ${lagring.feil}\n\nLukke likevel?`)) return;
+      } else if (lagring.nokkel !== lagretNokkel) {
+        void autolagre(Number(skjema.eiendomId), redigerId, lagring.input, lagring.nokkel);
+      }
+    }
+    lukkSkjema();
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!skjema) return;
+    if (redigerId != null) return lukkRedigering();
     const fortsett = fortsettEtterLagring.current;
     fortsettEtterLagring.current = false;
     if (!skjema.eiendomId) return setFeil("Velg hvilket hus oppgaven gjelder.");
@@ -324,7 +598,49 @@ export default function OppgaveTavle({
         {oppgave.ansvarlige.length > 0 && <span>{oppgave.ansvarlige.map((a) => a.navn).join(", ")}</span>}
         {oppgave.estimerteTimer != null && <span>{timerFormat.format(oppgave.estimerteTimer)} t</span>}
         {oppgave.estimertKostnad != null && <span>{formatHeleKr(oppgave.estimertKostnad)}</span>}
+        {meldinger[oppgave.id] > 0 && (
+          <span data-chat-merke title="Meldinger i chatten på oppgaven" className="inline-flex items-center gap-1">
+            <MessageSquare className="w-3 h-3" aria-hidden="true" />
+            {meldinger[oppgave.id]}
+            <span className="sr-only"> meldinger</span>
+          </span>
+        )}
+        {erPaPause(oppgave, iDag) && (
+          <span className="px-2 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300">
+            {oppgave.pauseTil ? `På pause til ${formaterDato(oppgave.pauseTil)}` : "På pause"}
+          </span>
+        )}
+        {oppgave.pauset && oppgave.status !== "ferdig" && oppgave.pauseFra != null && oppgave.pauseFra > iDag && (
+          <span className="px-2 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300">
+            Pause fra {formaterDato(oppgave.pauseFra)}
+          </span>
+        )}
+        {oppgave.status !== "ferdig" && venterPa(oppgave).length > 0 && (
+          <span data-venter-merke className="px-2 py-0.5 rounded-full font-semibold bg-violet-100 text-violet-800 dark:bg-violet-400/15 dark:text-violet-300">
+            Venter på: {venterPa(oppgave).map((a) => a.tittel).join(", ")}
+          </span>
+        )}
+        {starterForTidlig(oppgave).map((a) => (
+          <span key={a.id} className="text-red-600 dark:text-red-400 font-semibold">
+            Starter før «{a.tittel}» er ferdig ({formaterDato(a.frist as string)})
+          </span>
+        ))}
       </p>
+    );
+  }
+
+  function Pauseknapp({ oppgave }: { oppgave: OppgaveKort }) {
+    if (oppgave.status === "ferdig") return null;
+    const paPause = erPaPause(oppgave, iDag);
+    return (
+      <button
+        type="button"
+        onClick={() => byttPause(oppgave)}
+        aria-label={paPause ? `Gjenoppta «${oppgave.tittel}»` : `Sett «${oppgave.tittel}» på pause`}
+        className="px-2 py-1 border border-[var(--border)] rounded-md text-xs bg-[var(--card)] hover:bg-[var(--surface)]"
+      >
+        {paPause ? "Gjenoppta" : "Pause"}
+      </button>
     );
   }
 
@@ -402,7 +718,7 @@ export default function OppgaveTavle({
                     }}
                     className={`rounded-lg border border-l-4 p-3 shadow-sm cursor-grab active:cursor-grabbing space-y-2 ${KORT_FARGE[status]} ${
                       drattId === oppgave.id ? "opacity-40" : ""
-                    } ${erForfalt(oppgave) ? "!border-l-red-500" : ""}`}
+                    } ${erForfalt(oppgave) ? "!border-l-red-500" : ""} ${erPaPause(oppgave, iDag) ? "opacity-70" : ""}`}
                   >
                     <button
                       type="button"
@@ -414,7 +730,11 @@ export default function OppgaveTavle({
                       {oppgave.tittel}
                     </button>
                     <Merkelapper oppgave={oppgave} />
-                    <Statusvelger oppgave={oppgave} />
+                    {status !== "ferdig" && <Fremdriftsvelger oppgave={oppgave} onLagre={(prosent) => byttFremdrift(oppgave, prosent)} />}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Statusvelger oppgave={oppgave} />
+                      <Pauseknapp oppgave={oppgave} />
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -473,8 +793,14 @@ export default function OppgaveTavle({
                           </button>
                           {oppgave.beskrivelse && <p className="text-sm text-[var(--muted)] whitespace-pre-line">{oppgave.beskrivelse}</p>}
                           <Merkelapper oppgave={oppgave} visProsjekt={!valgtEiendom} />
+                          {!ferdig && (
+                            <div className="max-w-sm">
+                              <Fremdriftsvelger oppgave={oppgave} onLagre={(prosent) => byttFremdrift(oppgave, prosent)} />
+                            </div>
+                          )}
                         </div>
-                        <div className="shrink-0">
+                        <div className="shrink-0 flex flex-wrap items-center justify-end gap-2">
+                          <Pauseknapp oppgave={oppgave} />
                           <Statusvelger oppgave={oppgave} />
                         </div>
                       </li>
@@ -543,7 +869,7 @@ export default function OppgaveTavle({
         )}
       </section>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-3">
         {!laast && (
           <select aria-label="Hus" value={hus} onChange={(e) => velg({ hus: e.target.value })} className={filterKlasse}>
             <option value={ALLE}>Alle hus</option>
@@ -574,9 +900,16 @@ export default function OppgaveTavle({
           <option value={INGEN}>Uten ansvarlig</option>
         </select>
 
-        <div className="ml-auto flex items-center gap-3">
+        <select aria-label="Vis" value={utvalg} onChange={(e) => velg({ utvalg: e.target.value as Utvalg })} className={filterKlasse}>
+          <option value="alle">Alle oppgaver</option>
+          <option value="klare">Kan gjøres nå</option>
+          <option value="venter">Venter på andre</option>
+          <option value="pause">På pause</option>
+        </select>
+
+        <div className="col-span-2 sm:ml-auto flex flex-wrap items-center justify-between gap-3">
           <div role="group" aria-label="Visning" className="inline-flex rounded-md border border-[var(--border)] bg-[var(--card)] p-0.5">
-            {(["tavle", "liste"] as const).map((v) => (
+            {(kalender ? (["tavle", "liste", "kalender"] as const) : (["tavle", "liste"] as const)).map((v) => (
               <button
                 key={v}
                 type="button"
@@ -586,7 +919,7 @@ export default function OppgaveTavle({
                   visning === v ? "bg-[var(--primary)] text-white font-semibold" : "text-[var(--muted)] hover:text-[var(--foreground)]"
                 }`}
               >
-                {v === "tavle" ? "Tavle" : "Liste"}
+                {VISNING_NAVN[v]}
               </button>
             ))}
           </div>
@@ -603,13 +936,13 @@ export default function OppgaveTavle({
 
       {listeFeil && <p role="alert" className="text-red-600 dark:text-red-400 text-sm">{listeFeil}</p>}
 
-      {visning === "tavle" ? Tavle() : Liste()}
+      {visning === "kalender" ? Kalender() : visning === "tavle" ? Tavle() : Liste()}
 
       {skjema && (
         <div
           className="fixed inset-0 z-50 bg-black/40 flex items-start justify-center overflow-y-auto p-4 sm:py-12"
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) lukkSkjema();
+            if (e.target === e.currentTarget) lukkRedigering();
           }}
         >
           <form
@@ -618,7 +951,7 @@ export default function OppgaveTavle({
             aria-labelledby="oppgave-skjema-tittel"
             onSubmit={handleSubmit}
             onKeyDown={(e) => {
-              if (e.key === "Escape") lukkSkjema();
+              if (e.key === "Escape") lukkRedigering();
             }}
             className="bg-[var(--card)] rounded-xl shadow-xl w-full max-w-2xl p-6 space-y-4"
           >
@@ -646,7 +979,7 @@ export default function OppgaveTavle({
                     id="oppgave-hus"
                     required
                     value={skjema.eiendomId}
-                    onChange={(e) => setSkjema({ ...skjema, eiendomId: e.target.value, delprosjektId: "" })}
+                    onChange={(e) => setSkjema({ ...skjema, eiendomId: e.target.value, delprosjektId: "", avhengerAvIder: [] })}
                     className={inputKlasse}
                   >
                     <option value="">Velg hus</option>
@@ -688,6 +1021,97 @@ export default function OppgaveTavle({
                   ))}
                 </select>
               </div>
+              <div className="sm:col-span-2 flex flex-wrap items-end gap-x-4 gap-y-2">
+                <label className="flex items-center gap-2 text-sm text-[var(--foreground)] py-2">
+                  <input
+                    type="checkbox"
+                    className="w-4 h-4"
+                    checked={skjema.pauset}
+                    onChange={(e) => setSkjema({ ...skjema, pauset: e.target.checked })}
+                  />
+                  På pause
+                </label>
+                {skjema.pauset && (
+                  <div>
+                    <label className={labelKlasse} htmlFor="oppgave-pause-fra">Pause fra (valgfritt)</label>
+                    <input
+                      id="oppgave-pause-fra"
+                      type="date"
+                      value={skjema.pauseFra}
+                      onChange={(e) => setSkjema({ ...skjema, pauseFra: e.target.value })}
+                      className={inputKlasse}
+                    />
+                  </div>
+                )}
+                {skjema.pauset && (
+                  <div>
+                    <label className={labelKlasse} htmlFor="oppgave-pause-til">Tas opp igjen (valgfritt)</label>
+                    <input
+                      id="oppgave-pause-til"
+                      type="date"
+                      value={skjema.pauseTil}
+                      onChange={(e) => setSkjema({ ...skjema, pauseTil: e.target.value })}
+                      className={inputKlasse}
+                    />
+                  </div>
+                )}
+              </div>
+              {(() => {
+                // Andre uferdige oppgaver på samme hus, pluss det som alt er valgt.
+                const kandidater = synkrone.filter(
+                  (o) =>
+                    String(o.eiendomId) === skjema.eiendomId &&
+                    o.id !== redigerId &&
+                    (o.status !== "ferdig" || skjema.avhengerAvIder.includes(o.id))
+                );
+                if (kandidater.length === 0) return null;
+                const rekkefolge = redigerId != null ? maGjoresForst(synkrone, redigerId) : [];
+                return (
+                  <fieldset className="sm:col-span-2">
+                    <legend className={labelKlasse}>Må gjøres først (oppgaver denne venter på)</legend>
+                    <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto">
+                      {kandidater.map((kandidat) => {
+                        const valgt = skjema.avhengerAvIder.includes(kandidat.id);
+                        return (
+                          <label
+                            key={kandidat.id}
+                            className={`px-3 py-1.5 rounded-full border text-sm cursor-pointer select-none ${
+                              valgt ? "bg-[var(--primary)] border-[var(--primary-text)] text-white" : "border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface)]"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              className="sr-only"
+                              checked={valgt}
+                              onChange={() =>
+                                setSkjema({
+                                  ...skjema,
+                                  avhengerAvIder: valgt ? skjema.avhengerAvIder.filter((id) => id !== kandidat.id) : [...skjema.avhengerAvIder, kandidat.id],
+                                })
+                              }
+                            />
+                            {kandidat.tittel}
+                          </label>
+                        );
+                      })}
+                    </div>
+                    {rekkefolge.length > 0 && (
+                      <div className="mt-3 text-sm text-[var(--foreground)]">
+                        <p className="font-medium">Dette må være ferdig før oppgaven kan starte, i denne rekkefølgen:</p>
+                        <ol className="list-decimal pl-5 text-[var(--muted)]">
+                          {rekkefolge.map((o) => (
+                            <li key={o.id}>
+                              {o.tittel}
+                              {o.frist ? ` (ferdig innen ${formaterDato(o.frist)})` : ""}
+                              {erPaPause(o, iDag) ? " · på pause" : ""}
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    )}
+                  </fieldset>
+                );
+              })()}
               <fieldset className="sm:col-span-2">
                 <legend className={labelKlasse}>Ansvarlig (én eller flere)</legend>
                 <div className="flex flex-wrap gap-2">
@@ -722,6 +1146,16 @@ export default function OppgaveTavle({
                 <input id="oppgave-timer" inputMode="decimal" value={skjema.estimerteTimer} onChange={(e) => setSkjema({ ...skjema, estimerteTimer: e.target.value })} className={inputKlasse} placeholder="F.eks. 2,5" />
               </div>
               <div>
+                <label className={labelKlasse} htmlFor="oppgave-prosent">Prosent ferdig</label>
+                <input id="oppgave-prosent" type="number" min={0} max={100} step={5} inputMode="numeric" value={skjema.prosentFerdig} onChange={(e) => setSkjema({ ...skjema, prosentFerdig: e.target.value })} className={inputKlasse} />
+                {(() => {
+                  const timer = tolkBelop(skjema.estimerteTimer);
+                  const prosent = Number(skjema.prosentFerdig);
+                  if (timer == null || !Number.isFinite(prosent) || prosent < 0 || prosent > 100) return null;
+                  return <p className="text-xs text-[var(--muted)] mt-1">{timerFormat.format((timer * (100 - prosent)) / 100)} t igjen av {timerFormat.format(timer)} t</p>;
+                })()}
+              </div>
+              <div>
                 <label className={labelKlasse} htmlFor="oppgave-kostnad">Estimert kostnad (kr)</label>
                 <input id="oppgave-kostnad" inputMode="numeric" value={skjema.estimertKostnad} onChange={(e) => setSkjema({ ...skjema, estimertKostnad: e.target.value })} className={inputKlasse} placeholder="Materialer o.l." />
               </div>
@@ -731,11 +1165,26 @@ export default function OppgaveTavle({
               </div>
             </div>
 
+            {redigerId != null && <OppgaveChat oppgaveId={redigerId} />}
+
             {feil && <p role="alert" className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
+            {redigerId != null && (
+              <p role="status" aria-live="polite" data-autolagring className="text-sm text-[var(--muted)] min-h-[1.25rem]">
+                {utkast && "feil" in utkast ? (
+                  <span className="text-red-600 dark:text-red-400">Ikke lagret: {utkast.feil}</span>
+                ) : autolagrer || ulagret ? (
+                  "Lagrer…"
+                ) : harAutolagret && !feil ? (
+                  "Alle endringer er lagret."
+                ) : (
+                  "Endringer lagres av seg selv."
+                )}
+              </p>
+            )}
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <button type="submit" disabled={laster} className="px-4 py-2 bg-[var(--primary)] text-white rounded-md text-sm font-semibold hover:bg-[var(--primary-light)] transition-colors disabled:opacity-50">
-                {laster ? "Lagrer..." : redigerId != null ? "Lagre endringer" : "Legg til oppgave"}
+                {redigerId != null ? "Ferdig" : laster ? "Lagrer..." : "Legg til oppgave"}
               </button>
               {redigerId == null && (
                 <button
@@ -749,9 +1198,11 @@ export default function OppgaveTavle({
                   Legg til og lag en til
                 </button>
               )}
-              <button type="button" onClick={lukkSkjema} className="text-sm text-[var(--muted)] hover:text-[var(--foreground)]">
-                Avbryt
-              </button>
+              {redigerId == null && (
+                <button type="button" onClick={lukkSkjema} className="text-sm text-[var(--muted)] hover:text-[var(--foreground)]">
+                  Avbryt
+                </button>
+              )}
               {redigert && (
                 <button type="button" disabled={laster} onClick={() => void slett(redigert)} className="ml-auto text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50">
                   Slett oppgave

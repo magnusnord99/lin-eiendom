@@ -14,12 +14,19 @@ import {
   slettTilgjengelighet,
   slettTilgjengelighetIPeriode,
   TILGJENGELIGHET_EIER_FEIL,
+  TILGJENGELIGHET_STRIPE_FEIL,
+  TILGJENGELIGHET_ANGRE_FEIL,
+  flyttTilgjengelighetKant,
+  gjenopprettTilgjengelighet,
+  type KantEndring,
 } from "@/lib/tilgjengelighet";
 import {
   opprettArbeidshendelse,
   slettArbeidshendelse,
   ARBEIDSHENDELSE_FEIL,
 } from "@/lib/arbeidshendelse";
+
+import { settOppgaveDatoer, settOppgavePause, validerOppgaveDatoer, OPPGAVE_BRUKERFEIL, OPPGAVE_FEIL, type OppgavePause } from "@/lib/oppgave";
 
 export type HandlingResultat<T> = { ok: true; data: T } | { ok: false; feilmelding: string };
 
@@ -195,4 +202,110 @@ export async function slettArbeidshendelseAction(id: number): Promise<HandlingRe
     console.error("Uventet feil ved sletting av arbeidshendelse:", err);
     return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
   }
+}
+
+// Setter start og ferdig på en oppgave etter at en kant er dratt i kalenderen.
+// Gir de forrige datoene tilbake, så klienten kan tilby «Angre».
+export async function settOppgaveDatoerAction(input: {
+  id: number;
+  start: string | null;
+  frist: string | null;
+}): Promise<HandlingResultat<{ forrige: { start: string | null; frist: string | null } }>> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) throw new Error("Ikke autorisert.");
+
+  const start = input.start ?? null;
+  const frist = input.frist ?? null;
+  const feil = validerOppgaveDatoer(start, frist);
+  if (feil) return { ok: false, feilmelding: feil };
+
+  try {
+    const forrige = await settOppgaveDatoer(prisma, input.id, { start, frist });
+    // Kalenderen står også inne på oppgavesidene, så alt under /admin hentes på nytt.
+    revalidatePath("/admin", "layout");
+    return { ok: true, data: { forrige } };
+  } catch (err) {
+    if (err instanceof Error && err.message === OPPGAVE_FEIL) return { ok: false, feilmelding: OPPGAVE_FEIL };
+    console.error("Uventet feil ved endring av oppgavedatoer:", err);
+    return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
+  }
+}
+
+// Setter, endrer eller opphever pausen på en oppgave fra kalenderen. Gir pausen slik
+// den var tilbake, så klienten kan tilby «Angre».
+export async function settPauseAction(input: { id: number } & OppgavePause): Promise<HandlingResultat<{ forrige: OppgavePause }>> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) throw new Error("Ikke autorisert.");
+
+  const pauset = input.pauset === true;
+  const pauseFra = pauset ? (input.pauseFra ?? null) : null;
+  const pauseTil = pauset ? (input.pauseTil ?? null) : null;
+  if (validerOppgaveDatoer(pauseFra, null) || validerOppgaveDatoer(pauseTil, null)) return { ok: false, feilmelding: "Ugyldig dato." };
+
+  try {
+    const forrige = await settOppgavePause(prisma, input.id, { pauset, pauseFra, pauseTil });
+    revalidatePath("/admin", "layout");
+    return { ok: true, data: { forrige } };
+  } catch (err) {
+    if (err instanceof Error && OPPGAVE_BRUKERFEIL.includes(err.message)) return { ok: false, feilmelding: err.message };
+    console.error("Uventet feil ved pause på oppgave:", err);
+    return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
+  }
+}
+
+// Flytter start- eller sluttkanten på den innloggedes egen ledig-markering (dra i
+// kalenderen). Gir tilbake det som trengs for å angre, eller null når ingenting endret seg.
+export async function flyttTilgjengelighetKantAction(input: {
+  kant: "start" | "slutt";
+  kantDato: string;
+  nyDato: string;
+}): Promise<HandlingResultat<KantEndring | null>> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) throw new Error("Ikke autorisert.");
+
+  if (input.kant !== "start" && input.kant !== "slutt") return { ok: false, feilmelding: "Ugyldig kant." };
+  const kantDato = tolkDato(input.kantDato);
+  const nyDato = tolkDato(input.nyDato);
+  if (!kantDato || !nyDato) return { ok: false, feilmelding: "Ugyldig dato." };
+
+  try {
+    const endring = await flyttTilgjengelighetKant(prisma, { brukerId: Number(session.user.id), kant: input.kant, kantDato, nyDato });
+    revalidatePath("/admin/kalender");
+    return { ok: true, data: endring };
+  } catch (err) {
+    const kjent = kjentTilgjengelighetFeil(err);
+    if (kjent) return { ok: false, feilmelding: kjent };
+    console.error("Uventet feil ved flytting av tilgjengelighet:", err);
+    return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
+  }
+}
+
+// Angrer en flytting: legger den innloggedes rader i perioden tilbake slik de var.
+export async function gjenopprettTilgjengelighetAction(input: KantEndring): Promise<HandlingResultat<null>> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) throw new Error("Ikke autorisert.");
+
+  const fra = tolkDato(input?.fra);
+  const til = tolkDato(input?.til);
+  if (!fra || !til) return { ok: false, feilmelding: "Ugyldig dato." };
+
+  try {
+    await gjenopprettTilgjengelighet(prisma, { brukerId: Number(session.user.id), fra, til, bilde: input.bilde });
+    revalidatePath("/admin/kalender");
+    return { ok: true, data: null };
+  } catch (err) {
+    const kjent = kjentTilgjengelighetFeil(err);
+    if (kjent) return { ok: false, feilmelding: kjent };
+    console.error("Uventet feil ved angring av tilgjengelighet:", err);
+    return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
+  }
+}
+
+// Feil brukeren skal se ordrett: stripen er endret, ugyldig angring, eller en
+// periode som bryter `validerPeriode`.
+function kjentTilgjengelighetFeil(err: unknown): string | null {
+  if (!(err instanceof Error)) return null;
+  if (err.message === TILGJENGELIGHET_STRIPE_FEIL || err.message === TILGJENGELIGHET_ANGRE_FEIL) return err.message;
+  if (err.message.startsWith("En periode kan være") || err.message.startsWith("Til-datoen kan ikke")) return err.message;
+  return null;
 }

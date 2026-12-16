@@ -210,4 +210,20 @@ describe("MCP-verktøy", () => {
     expect((await kall("oppdater_innstillinger", { arbeidstimerAndelProsent: 20, kapitalAndelProsent: 5 })).data).toEqual({ arbeidstimerAndelProsent: 20, kapitalAndelProsent: 5 });
     expect((await kall("oppdater_innstillinger", { arbeidstimerAndelProsent: 80, kapitalAndelProsent: 30 })).feil).toBe(true);
   }, 60000);
+
+  it("lar Claude lese og sende inn ønsker, og bare eiere sette status", async () => {
+    const { prisma, somMagnus } = await oppsett();
+    const ola = await prisma.adminUser.create({ data: { brukernavn: "ola@yappucci.no", passord: "x", navn: "Ola", rolle: "ansatt" } });
+    const somOla = await kobleTil(prisma, { id: ola.id, navn: "Ola", rolle: "ansatt" });
+
+    const { id } = (await somOla.kall("opprett_onske", { tittel: "Eksport til Excel", beskrivelse: "Av timelisten" })).data;
+    expect((await somMagnus.kall("list_onsker")).data).toEqual([
+      expect.objectContaining({ id, tittel: "Eksport til Excel", beskrivelse: "Av timelisten", type: "onske", status: "ny", fra: "Ola", stemmer: 1 }),
+    ]);
+
+    expect((await somOla.kall("sett_onske_status", { onskeId: id, status: "ferdig" })).feil).toBe(true);
+    expect((await somMagnus.kall("sett_onske_status", { onskeId: id, status: "ferdig", svar: "Lagt ut" })).feil).toBe(false);
+    expect((await somMagnus.kall("list_onsker")).data).toEqual([]);
+    expect((await somMagnus.kall("list_onsker", { inkluderAvsluttede: true })).data[0]).toMatchObject({ status: "ferdig", svar: "Lagt ut" });
+  });
 });

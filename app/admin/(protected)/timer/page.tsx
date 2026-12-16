@@ -27,7 +27,7 @@ export default async function ForTimerPage({
   const grunnlag = await hentTimeforingGrunnlag(prisma, Number(session.user.id), new Date(`${iDagIso}T00:00:00.000Z`));
 
   return (
-    <div className="max-w-xl mx-auto">
+    <div className="max-w-xl mx-auto lg:max-w-none">
       <h1 className="text-2xl font-bold text-[var(--foreground)] mb-6">Før timer</h1>
       {grunnlag.eiendommer.length === 0 ? (
         <p className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 text-sm text-[var(--muted)]">

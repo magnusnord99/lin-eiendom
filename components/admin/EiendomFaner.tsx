@@ -1,8 +1,10 @@
 import Link from "next/link";
+import FaneRad from "./FaneRad";
 
 export type EiendomFane =
   | "oversikt"
   | "oppgaver"
+  | "chat"
   | "budsjett"
   | "delprosjekter"
   | "kapital"
@@ -15,6 +17,7 @@ export type EiendomFane =
 const FANER: Array<{ id: EiendomFane; label: string; sti: string }> = [
   { id: "oversikt", label: "Oversikt", sti: "/oversikt" },
   { id: "oppgaver", label: "Oppgaver", sti: "/oppgaver" },
+  { id: "chat", label: "Chat", sti: "/chat" },
   { id: "budsjett", label: "Budsjett", sti: "/budsjett" },
   { id: "delprosjekter", label: "Utgifter og timer", sti: "/delprosjekter" },
   { id: "kapital", label: "Kapital", sti: "/kapital" },
@@ -46,13 +49,13 @@ export default function EiendomFaner({
         <h1 className="text-2xl font-bold text-[var(--foreground)]">{tittel}</h1>
         {children}
       </div>
-      <nav className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-[var(--border)]" aria-label="Eiendom">
+      <FaneRad label="Eiendom" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-[var(--border)] [scrollbar-width:none] -mx-4 px-4 sm:mx-0 sm:px-0">
         {FANER.map((fane) => (
           <Link
             key={fane.id}
             href={`/admin/boliger/${eiendomId}${fane.sti}`}
             aria-current={fane.id === aktiv ? "page" : undefined}
-            className={`px-3 py-2 text-sm whitespace-nowrap border-b-2 transition-colors ${
+            className={`px-3 py-2.5 sm:py-2 text-sm whitespace-nowrap border-b-2 transition-colors ${
               fane.id === aktiv
                 ? "border-[var(--primary-text)] text-[var(--primary-text)] font-semibold"
                 : "border-transparent text-[var(--muted)] hover:text-[var(--foreground)]"
@@ -61,7 +64,7 @@ export default function EiendomFaner({
             {fane.label}
           </Link>
         ))}
-      </nav>
+      </FaneRad>
     </div>
   );
 }

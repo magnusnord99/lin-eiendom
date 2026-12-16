@@ -1,7 +1,11 @@
 import { prisma } from "@/lib/prisma";
+import { tellMeldingerPerOppgave } from "@/lib/chat";
 import { hentOppgaver, tilOppgaveKort } from "@/lib/oppgave";
 import OppgaveSammendrag from "@/components/admin/OppgaveSammendrag";
 import OppgaveTavle from "@/components/admin/OppgaveTavle";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { ankerFraSok, hentKalenderGrunnlag } from "../kalender/kalenderData";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +21,10 @@ export default async function AlleOppgaverPage({
 }) {
   const sok = await searchParams;
 
-  const [eiendommer, oppgaver, brukere] = await Promise.all([
+  const anker = ankerFraSok(sok.dato);
+  const [session, grunnlag, eiendommer, oppgaver, brukere] = await Promise.all([
+    getServerSession(authOptions),
+    hentKalenderGrunnlag(prisma, anker),
     prisma.bolig.findMany({
       select: { id: true, tittel: true, delprosjekter: { select: { id: true, navn: true }, orderBy: { id: "asc" } } },
       orderBy: { tittel: "asc" },
@@ -25,6 +32,8 @@ export default async function AlleOppgaverPage({
     hentOppgaver(prisma),
     prisma.adminUser.findMany({ select: { id: true, navn: true }, orderBy: { navn: "asc" } }),
   ]);
+
+  const meldinger = await tellMeldingerPerOppgave(prisma, oppgaver.map((o) => o.id));
 
   // Frister er lagret som UTC-midnatt; "i dag" er Oslo-datoen på samme form.
   const iDagIso = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Oslo" }).format(new Date());
@@ -37,12 +46,23 @@ export default async function AlleOppgaverPage({
         eiendommer={eiendommer}
         brukere={brukere}
         oppgaver={oppgaver.map(tilOppgaveKort)}
+        meldinger={meldinger}
         iDag={iDagIso}
+        kalender={{
+          ...grunnlag,
+          sti: "/admin/oppgaver",
+          anker,
+          visning: sok.kal === "uke" ? "uke" : "maned",
+          modus: sok.modus === "planlegg" ? "planlegg" : "vanlig",
+          boliger: eiendommer.map((e) => ({ id: e.id, tittel: e.tittel })),
+          naavaerendeBrukerId: session?.user?.id ? Number(session.user.id) : null,
+        }}
         start={{
           hus: forste(sok.hus),
           prosjekt: forste(sok.prosjekt),
           ansvarlig: forste(sok.ansvarlig),
           visning: forste(sok.visning),
+          vis: forste(sok.vis),
         }}
       />
     </div>

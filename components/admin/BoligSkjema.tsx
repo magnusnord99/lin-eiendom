@@ -23,6 +23,9 @@ interface BoligData {
   status: string;
   kjopesum: string;
   salgssum: string;
+  kjopsomkostninger: string;
+  salgskostnad: string;
+  salgsdato: string;
   estimertVerdiEtterOppussing: string;
   budsjettRamme: string;
   estimerteTimer: string;
@@ -52,6 +55,9 @@ export default function BoligSkjema({ initial }: BoligSkjemaProps) {
     status: initial?.status ?? ((initial?.type ?? "salg") === "leie" ? "klar_for_utleie" : "til_salgs"),
     kjopesum: initial?.kjopesum?.toString() ?? "",
     salgssum: initial?.salgssum?.toString() ?? "",
+    kjopsomkostninger: initial?.kjopsomkostninger ?? "",
+    salgskostnad: initial?.salgskostnad ?? "",
+    salgsdato: initial?.salgsdato ?? "",
     estimertVerdiEtterOppussing: initial?.estimertVerdiEtterOppussing ?? "",
     budsjettRamme: initial?.budsjettRamme ?? "",
     estimerteTimer: initial?.estimerteTimer ?? "",
@@ -123,6 +129,9 @@ export default function BoligSkjema({ initial }: BoligSkjemaProps) {
       beskrivelse: form.beskrivelse,
       kjopesum: form.kjopesum ? Number(form.kjopesum) : null,
       salgssum: form.salgssum ? Number(form.salgssum) : null,
+      kjopsomkostninger: form.kjopsomkostninger ? Number(form.kjopsomkostninger) : null,
+      salgskostnad: form.salgskostnad ? Number(form.salgskostnad) : null,
+      salgsdato: form.salgsdato || null,
       estimertVerdiEtterOppussing: form.estimertVerdiEtterOppussing ? Number(form.estimertVerdiEtterOppussing) : null,
       budsjettRamme: form.budsjettRamme ? Number(form.budsjettRamme) : null,
       estimerteTimer: form.estimerteTimer ? Number(form.estimerteTimer) : null,
@@ -240,9 +249,24 @@ export default function BoligSkjema({ initial }: BoligSkjemaProps) {
             <p className="text-xs text-[var(--muted)] mt-1">Internt felt. Vises aldri på den offentlige siden.</p>
           </div>
           <div>
+            <label className={labelKlasse}>Kjøpsomkostninger (kr)</label>
+            <input type="number" value={form.kjopsomkostninger} onChange={(e) => oppdater("kjopsomkostninger", e.target.value)} className={inputKlasse} placeholder="0" />
+            <p className="text-xs text-[var(--muted)] mt-1">Dokumentavgift (2,5 % for selveier), tinglysing og gebyrer. Ikke før dem som utgift i tillegg.</p>
+          </div>
+          <div>
             <label className={labelKlasse}>Salgssum (kr)</label>
             <input type="number" value={form.salgssum} onChange={(e) => oppdater("salgssum", e.target.value)} className={inputKlasse} placeholder="0" />
             <p className="text-xs text-[var(--muted)] mt-1">Internt felt. Vises aldri på den offentlige siden.</p>
+          </div>
+          <div>
+            <label className={labelKlasse}>Salgskostnader (kr)</label>
+            <input type="number" value={form.salgskostnad} onChange={(e) => oppdater("salgskostnad", e.target.value)} className={inputKlasse} placeholder="Regnes fra standardprosenten" />
+            <p className="text-xs text-[var(--muted)] mt-1">Megler, annonsering og oppgjør. Tomt felt: standardprosenten fra Innstillinger brukes.</p>
+          </div>
+          <div>
+            <label className={labelKlasse}>Salgsdato</label>
+            <input type="date" value={form.salgsdato} onChange={(e) => oppdater("salgsdato", e.target.value)} className={inputKlasse} />
+            <p className="text-xs text-[var(--muted)] mt-1">Renter på lånene regnes frem til denne datoen.</p>
           </div>
           <div>
             <label className={labelKlasse}>Forventet salgspris (kr)</label>

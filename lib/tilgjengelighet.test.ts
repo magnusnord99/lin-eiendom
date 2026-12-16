@@ -9,6 +9,9 @@ import {
   tellLedigePerDag,
   slettTilgjengelighet,
   TILGJENGELIGHET_EIER_FEIL,
+  TILGJENGELIGHET_STRIPE_FEIL,
+  flyttTilgjengelighetKant,
+  gjenopprettTilgjengelighet,
 } from "./tilgjengelighet";
 
 describe("erGyldigTilgjengelighetStatus", () => {
@@ -201,5 +204,150 @@ describe("slettTilgjengelighet", () => {
     const bruker = await prisma.adminUser.create({ data: { brukernavn: "magnus", passord: "x", navn: "Magnus", rolle: "eier" } });
 
     await expect(slettTilgjengelighet(prisma, 999999, bruker.id)).rejects.toThrow(TILGJENGELIGHET_EIER_FEIL);
+  });
+});
+
+const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+
+// Bruker A har ledig 14.–16. desember (hele dagen). Bruker B har ledig 17. desember.
+async function stripeOppsett() {
+  const prisma = await createTestDb();
+  const a = (await prisma.adminUser.create({ data: { brukernavn: "a", passord: "x", navn: "A", rolle: "eier" } })).id;
+  const b = (await prisma.adminUser.create({ data: { brukernavn: "b", passord: "x", navn: "B", rolle: "eier" } })).id;
+  for (const dato of ["2026-12-14", "2026-12-15", "2026-12-16"]) {
+    await prisma.tilgjengelighet.create({ data: { brukerId: a, dato: d(dato), status: "ledig" } });
+  }
+  await prisma.tilgjengelighet.create({ data: { brukerId: b, dato: d("2026-12-17"), status: "ledig" } });
+  const raderFor = async (brukerId: number) =>
+    (await prisma.tilgjengelighet.findMany({ where: { brukerId }, orderBy: { dato: "asc" } })).map((r) => ({
+      dato: r.dato.toISOString().slice(0, 10), status: r.status, fraKl: r.fraKl, tilKl: r.tilKl, gjentakelseId: r.gjentakelseId,
+    }));
+  const datoerFor = async (brukerId: number) => (await raderFor(brukerId)).map((r) => r.dato);
+  return { prisma, a, b, raderFor, datoerFor };
+}
+
+describe("flyttTilgjengelighetKant", () => {
+  it("forlenger slutten med samme status og klokkeslett, og rører ikke andres rader", async () => {
+    const { prisma, a, b, datoerFor, raderFor } = await stripeOppsett();
+    const r = await flyttTilgjengelighetKant(prisma, { brukerId: a, kant: "slutt", kantDato: d("2026-12-16"), nyDato: d("2026-12-18") });
+    expect(r).toEqual({ fra: "2026-12-17", til: "2026-12-18", bilde: [] });
+    expect(await datoerFor(a)).toEqual(["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"]);
+    expect((await raderFor(a))[4]).toMatchObject({ status: "ledig", fraKl: null, tilKl: null });
+    expect(await datoerFor(b)).toEqual(["2026-12-17"]);
+  });
+
+  it("kopierer klokkeslett fra kantdagen", async () => {
+    const { prisma, a, raderFor } = await stripeOppsett();
+    await prisma.tilgjengelighet.updateMany({ where: { brukerId: a }, data: { fraKl: "16:00", tilKl: "20:00" } });
+    await flyttTilgjengelighetKant(prisma, { brukerId: a, kant: "slutt", kantDato: d("2026-12-16"), nyDato: d("2026-12-17") });
+    expect((await raderFor(a))[3]).toMatchObject({ dato: "2026-12-17", fraKl: "16:00", tilKl: "20:00" });
+  });
+
+  it("forlenger starten bakover", async () => {
+    const { prisma, a, datoerFor } = await stripeOppsett();
+    const r = await flyttTilgjengelighetKant(prisma, { brukerId: a, kant: "start", kantDato: d("2026-12-14"), nyDato: d("2026-12-12") });
+    expect(r).toMatchObject({ fra: "2026-12-12", til: "2026-12-13" });
+    expect(await datoerFor(a)).toHaveLength(5);
+  });
+
+  it("overskriver egne avvikende dager og husker dem i bildet", async () => {
+    const { prisma, a, raderFor } = await stripeOppsett();
+    await prisma.tilgjengelighet.create({ data: { brukerId: a, dato: d("2026-12-17"), status: "ikke_ledig", fraKl: "08:00", tilKl: "12:00" } });
+    const r = await flyttTilgjengelighetKant(prisma, { brukerId: a, kant: "slutt", kantDato: d("2026-12-16"), nyDato: d("2026-12-17") });
+    expect(r!.bilde).toEqual([{ dato: "2026-12-17", status: "ikke_ledig", fraKl: "08:00", tilKl: "12:00", gjentakelseId: null }]);
+    expect((await raderFor(a))[3]).toMatchObject({ dato: "2026-12-17", status: "ledig", fraKl: null, tilKl: null });
+  });
+
+  it("forkorter ved å fjerne dager, men lar dagen kanten dras til stå", async () => {
+    const { prisma, a, datoerFor } = await stripeOppsett();
+    const r = await flyttTilgjengelighetKant(prisma, { brukerId: a, kant: "slutt", kantDato: d("2026-12-16"), nyDato: d("2026-12-14") });
+    expect(r).toMatchObject({ fra: "2026-12-15", til: "2026-12-16" });
+    expect(r!.bilde).toHaveLength(2);
+    expect(await datoerFor(a)).toEqual(["2026-12-14"]);
+  });
+
+  it("forkorter fra starten", async () => {
+    const { prisma, a, datoerFor } = await stripeOppsett();
+    const r = await flyttTilgjengelighetKant(prisma, { brukerId: a, kant: "start", kantDato: d("2026-12-14"), nyDato: d("2026-12-15") });
+    expect(r).toMatchObject({ fra: "2026-12-14", til: "2026-12-14" });
+    expect(await datoerFor(a)).toEqual(["2026-12-15", "2026-12-16"]);
+  });
+
+  it("nekter å forkorte forbi stripen og sletter ingenting", async () => {
+    const { prisma, a, datoerFor } = await stripeOppsett();
+    await expect(
+      flyttTilgjengelighetKant(prisma, { brukerId: a, kant: "slutt", kantDato: d("2026-12-16"), nyDato: d("2026-12-10") })
+    ).rejects.toThrow(TILGJENGELIGHET_STRIPE_FEIL);
+    expect(await datoerFor(a)).toHaveLength(3);
+  });
+
+  it("nekter å forkorte over en dag med annen status", async () => {
+    const { prisma, a, datoerFor } = await stripeOppsett();
+    await prisma.tilgjengelighet.updateMany({ where: { brukerId: a, dato: d("2026-12-15") }, data: { status: "ikke_ledig" } });
+    await expect(
+      flyttTilgjengelighetKant(prisma, { brukerId: a, kant: "slutt", kantDato: d("2026-12-16"), nyDato: d("2026-12-14") })
+    ).rejects.toThrow(TILGJENGELIGHET_STRIPE_FEIL);
+    expect(await datoerFor(a)).toHaveLength(3);
+  });
+
+  it("nekter når dagen som dras ikke er en kant på stripen", async () => {
+    const { prisma, a, datoerFor } = await stripeOppsett();
+    // 15. ligger midt i 14.–16. En utdatert eller klippet visning kan tro det er en kant.
+    await expect(
+      flyttTilgjengelighetKant(prisma, { brukerId: a, kant: "slutt", kantDato: d("2026-12-15"), nyDato: d("2026-12-14") })
+    ).rejects.toThrow(TILGJENGELIGHET_STRIPE_FEIL);
+    await expect(
+      flyttTilgjengelighetKant(prisma, { brukerId: a, kant: "start", kantDato: d("2026-12-15"), nyDato: d("2026-12-16") })
+    ).rejects.toThrow(TILGJENGELIGHET_STRIPE_FEIL);
+    expect(await datoerFor(a)).toEqual(["2026-12-14", "2026-12-15", "2026-12-16"]);
+  });
+
+  it("nekter når kantdagen ikke er brukerens egen", async () => {
+    const { prisma, a, b, datoerFor } = await stripeOppsett();
+    await expect(
+      flyttTilgjengelighetKant(prisma, { brukerId: a, kant: "slutt", kantDato: d("2026-12-17"), nyDato: d("2026-12-18") })
+    ).rejects.toThrow(TILGJENGELIGHET_STRIPE_FEIL);
+    expect(await datoerFor(b)).toEqual(["2026-12-17"]);
+  });
+
+  it("gjør ingenting når kanten ikke flyttes, og avviser mer enn 92 dager", async () => {
+    const { prisma, a, datoerFor } = await stripeOppsett();
+    expect(await flyttTilgjengelighetKant(prisma, { brukerId: a, kant: "slutt", kantDato: d("2026-12-16"), nyDato: d("2026-12-16") })).toBeNull();
+    await expect(
+      flyttTilgjengelighetKant(prisma, { brukerId: a, kant: "slutt", kantDato: d("2026-12-16"), nyDato: d("2027-06-01") })
+    ).rejects.toThrow("høyst 92 dager");
+    expect(await datoerFor(a)).toHaveLength(3);
+  });
+});
+
+describe("gjenopprettTilgjengelighet", () => {
+  it("angrer en forlengelse nøyaktig, også markeringen som ble overskrevet", async () => {
+    const { prisma, a, raderFor } = await stripeOppsett();
+    await prisma.tilgjengelighet.create({ data: { brukerId: a, dato: d("2026-12-17"), status: "ikke_ledig", fraKl: "08:00", tilKl: "12:00" } });
+    const for_ = await raderFor(a);
+    const r = await flyttTilgjengelighetKant(prisma, { brukerId: a, kant: "slutt", kantDato: d("2026-12-16"), nyDato: d("2026-12-19") });
+    await gjenopprettTilgjengelighet(prisma, { brukerId: a, fra: d(r!.fra), til: d(r!.til), bilde: r!.bilde });
+    expect(await raderFor(a)).toEqual(for_);
+  });
+
+  it("angrer en forkortelse nøyaktig", async () => {
+    const { prisma, a, b, raderFor, datoerFor } = await stripeOppsett();
+    const for_ = await raderFor(a);
+    const r = await flyttTilgjengelighetKant(prisma, { brukerId: a, kant: "slutt", kantDato: d("2026-12-16"), nyDato: d("2026-12-14") });
+    await gjenopprettTilgjengelighet(prisma, { brukerId: a, fra: d(r!.fra), til: d(r!.til), bilde: r!.bilde });
+    expect(await raderFor(a)).toEqual(for_);
+    expect(await datoerFor(b)).toEqual(["2026-12-17"]);
+  });
+
+  it("avviser bilde med dato utenfor perioden, duplikat dato eller ugyldig status, uten å skrive", async () => {
+    const { prisma, a, datoerFor } = await stripeOppsett();
+    const rad = { dato: "2026-12-17", status: "ledig" as const, fraKl: null, tilKl: null, gjentakelseId: null };
+    const grunn = { brukerId: a, fra: d("2026-12-15"), til: d("2026-12-18") };
+    await expect(gjenopprettTilgjengelighet(prisma, { ...grunn, bilde: [{ ...rad, dato: "2026-12-25" }] })).rejects.toThrow("Ugyldig angring.");
+    await expect(gjenopprettTilgjengelighet(prisma, { ...grunn, bilde: [rad, rad] })).rejects.toThrow("Ugyldig angring.");
+    await expect(gjenopprettTilgjengelighet(prisma, { ...grunn, bilde: [{ ...rad, status: "syk" as never }] })).rejects.toThrow("Ugyldig angring.");
+    await expect(gjenopprettTilgjengelighet(prisma, { ...grunn, bilde: [{ ...rad, fraKl: "25:00", tilKl: "26:00" }] })).rejects.toThrow("Ugyldig angring.");
+    await expect(gjenopprettTilgjengelighet(prisma, { ...grunn, bilde: [{ ...rad, dato: "2026-02-31" }] })).rejects.toThrow("Ugyldig angring.");
+    expect(await datoerFor(a)).toEqual(["2026-12-14", "2026-12-15", "2026-12-16"]);
   });
 });
