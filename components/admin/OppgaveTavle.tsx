@@ -1,6 +1,6 @@
 "use client";
 
-import { useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   OPPGAVE_STATUSER,
@@ -103,6 +103,17 @@ const KORT_FARGE: Record<OppgaveStatus, string> = {
 function formaterDato(iso: string): string {
   const [aar, maaned, dag] = iso.split("-");
   return `${dag}.${maaned}.${aar}`;
+}
+
+// Ventetiden fra siste tastetrykk til en endring lagres av seg selv.
+const AUTOLAGRING_MS = 800;
+
+// Skjemaet som det som sendes til serveren, eller hvorfor det ikke kan lagres ennå.
+function tilLagring(skjema: Skjema): { input: OppgaveInput; nokkel: string } | { feil: string } {
+  const input = tilInput(skjema);
+  if (typeof input === "string") return { feil: input };
+  if (skjema.start && skjema.frist && skjema.start > skjema.frist) return { feil: "Start kan ikke være etter ferdig." };
+  return { input, nokkel: JSON.stringify(input) };
 }
 
 function tilInput(skjema: Skjema): OppgaveInput | string {
@@ -240,6 +251,11 @@ export default function OppgaveTavle({
   const [feil, setFeil] = useState("");
   const [listeFeil, setListeFeil] = useState("");
   const fortsettEtterLagring = useRef(false);
+  // Autolagring når en oppgave endres: det som sist ble lagret, og om en lagring pågår.
+  const [lagretNokkel, setLagretNokkel] = useState("");
+  const [autolagrer, setAutolagrer] = useState(false);
+  const [harAutolagret, setHarAutolagret] = useState(false);
+  const autolagring = useRef<{ pagar: boolean; neste: (() => void) | null }>({ pagar: false, neste: null });
   const [drattId, setDrattId] = useState<number | null>(null);
   const [overKolonne, setOverKolonne] = useState<OppgaveStatus | null>(null);
 
@@ -423,8 +439,7 @@ export default function OppgaveTavle({
   }
 
   function startRedigering(oppgave: OppgaveKort) {
-    setRedigerId(oppgave.id);
-    setSkjema({
+    const start: Skjema = {
       eiendomId: String(oppgave.eiendomId),
       tittel: oppgave.tittel,
       beskrivelse: oppgave.beskrivelse ?? "",
@@ -440,7 +455,13 @@ export default function OppgaveTavle({
       pauseFra: oppgave.pauseFra ?? "",
       pauseTil: oppgave.pauseTil ?? "",
       avhengerAvIder: oppgave.avhengerAv.map((a) => a.id),
-    });
+    };
+    const lagring = tilLagring(start);
+    setRedigerId(oppgave.id);
+    setSkjema(start);
+    // Det som står i skjemaet nå er det som er lagret; bare endringer lagres.
+    setLagretNokkel("nokkel" in lagring ? lagring.nokkel : "");
+    setHarAutolagret(false);
     setFeil("");
   }
 
@@ -448,11 +469,70 @@ export default function OppgaveTavle({
     setSkjema(null);
     setRedigerId(null);
     setFeil("");
+    setHarAutolagret(false);
+  }
+
+  // Lagrer en endret oppgave uten å lukke skjemaet. Én lagring om gangen: kommer det
+  // en ny endring mens en lagring pågår, sendes den siste når den første er ferdig.
+  async function autolagre(eiendomId: number, id: number, input: OppgaveInput, nokkel: string) {
+    if (autolagring.current.pagar) {
+      autolagring.current.neste = () => void autolagre(eiendomId, id, input, nokkel);
+      return;
+    }
+    autolagring.current.pagar = true;
+    setAutolagrer(true);
+    try {
+      const resultat = await oppdaterOppgaveAction(eiendomId, id, input);
+      if (resultat.ok) {
+        setLagretNokkel(nokkel);
+        setHarAutolagret(true);
+        setFeil("");
+        router.refresh();
+      } else {
+        setFeil(resultat.feilmelding);
+      }
+    } catch {
+      setFeil(UVENTET);
+    } finally {
+      autolagring.current.pagar = false;
+      const neste = autolagring.current.neste;
+      autolagring.current.neste = null;
+      if (neste) neste();
+      else setAutolagrer(false);
+    }
+  }
+
+  // Endringer i en eksisterende oppgave lagres av seg selv kort tid etter siste endring.
+  const utkast = redigerId != null && skjema ? tilLagring(skjema) : null;
+  const ulagret = utkast != null && "nokkel" in utkast && utkast.nokkel !== lagretNokkel;
+  useEffect(() => {
+    if (redigerId == null || !skjema) return;
+    const lagring = tilLagring(skjema);
+    if ("feil" in lagring || lagring.nokkel === lagretNokkel) return;
+    const eiendomId = Number(skjema.eiendomId);
+    const timer = setTimeout(() => void autolagre(eiendomId, redigerId, lagring.input, lagring.nokkel), AUTOLAGRING_MS);
+    return () => clearTimeout(timer);
+    // autolagre leser bare argumentene sine og stabile settere.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skjema, redigerId, lagretNokkel]);
+
+  // Lukker skjemaet for en oppgave som endres. Det som ikke er lagret ennå, lagres først.
+  function lukkRedigering() {
+    if (redigerId != null && skjema) {
+      const lagring = tilLagring(skjema);
+      if ("feil" in lagring) {
+        if (!window.confirm(`Siste endring er ikke lagret: ${lagring.feil}\n\nLukke likevel?`)) return;
+      } else if (lagring.nokkel !== lagretNokkel) {
+        void autolagre(Number(skjema.eiendomId), redigerId, lagring.input, lagring.nokkel);
+      }
+    }
+    lukkSkjema();
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!skjema) return;
+    if (redigerId != null) return lukkRedigering();
     const fortsett = fortsettEtterLagring.current;
     fortsettEtterLagring.current = false;
     if (!skjema.eiendomId) return setFeil("Velg hvilket hus oppgaven gjelder.");
@@ -850,7 +930,7 @@ export default function OppgaveTavle({
         <div
           className="fixed inset-0 z-50 bg-black/40 flex items-start justify-center overflow-y-auto p-4 sm:py-12"
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) lukkSkjema();
+            if (e.target === e.currentTarget) lukkRedigering();
           }}
         >
           <form
@@ -859,7 +939,7 @@ export default function OppgaveTavle({
             aria-labelledby="oppgave-skjema-tittel"
             onSubmit={handleSubmit}
             onKeyDown={(e) => {
-              if (e.key === "Escape") lukkSkjema();
+              if (e.key === "Escape") lukkRedigering();
             }}
             className="bg-[var(--card)] rounded-xl shadow-xl w-full max-w-2xl p-6 space-y-4"
           >
@@ -1074,10 +1154,23 @@ export default function OppgaveTavle({
             </div>
 
             {feil && <p role="alert" className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
+            {redigerId != null && (
+              <p role="status" aria-live="polite" data-autolagring className="text-sm text-[var(--muted)] min-h-[1.25rem]">
+                {utkast && "feil" in utkast ? (
+                  <span className="text-red-600 dark:text-red-400">Ikke lagret: {utkast.feil}</span>
+                ) : autolagrer || ulagret ? (
+                  "Lagrer…"
+                ) : harAutolagret && !feil ? (
+                  "Alle endringer er lagret."
+                ) : (
+                  "Endringer lagres av seg selv."
+                )}
+              </p>
+            )}
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <button type="submit" disabled={laster} className="px-4 py-2 bg-[var(--primary)] text-white rounded-md text-sm font-semibold hover:bg-[var(--primary-light)] transition-colors disabled:opacity-50">
-                {laster ? "Lagrer..." : redigerId != null ? "Lagre endringer" : "Legg til oppgave"}
+                {redigerId != null ? "Ferdig" : laster ? "Lagrer..." : "Legg til oppgave"}
               </button>
               {redigerId == null && (
                 <button
@@ -1091,9 +1184,11 @@ export default function OppgaveTavle({
                   Legg til og lag en til
                 </button>
               )}
-              <button type="button" onClick={lukkSkjema} className="text-sm text-[var(--muted)] hover:text-[var(--foreground)]">
-                Avbryt
-              </button>
+              {redigerId == null && (
+                <button type="button" onClick={lukkSkjema} className="text-sm text-[var(--muted)] hover:text-[var(--foreground)]">
+                  Avbryt
+                </button>
+              )}
               {redigert && (
                 <button type="button" disabled={laster} onClick={() => void slett(redigert)} className="ml-auto text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50">
                   Slett oppgave
