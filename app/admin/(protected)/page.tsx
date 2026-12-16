@@ -7,6 +7,7 @@ import {
 } from "@/lib/dashboard";
 import { hentKommendeArbeidshendelser } from "@/lib/arbeidshendelse";
 import Link from "next/link";
+import TellOpp from "@/components/admin/TellOpp";
 
 export const dynamic = "force-dynamic";
 
@@ -70,14 +71,14 @@ export default async function AdminDashboard() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mb-8 sm:mb-10">
+      <div className="inn-rekke grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mb-8 sm:mb-10">
         {[
-          { label: "Totalt boliger", verdi: totalt, farge: "text-[var(--foreground)]" },
-          { label: "Til salgs", verdi: salg, farge: "text-[var(--primary-text)]" },
-          { label: "Til leie", verdi: leie, farge: "text-[var(--secondary)]" },
-          { label: "Synlig offentlig", verdi: synligOffentlig, farge: "text-green-600 dark:text-green-400" },
-          { label: "Totalt investert", verdi: `${nok.format(totalInvestert)} kr`, farge: "text-[var(--foreground)]" },
-          { label: "Utgifter denne måneden", verdi: `${nok.format(totalUtgifterDenneManeden)} kr`, farge: "text-[var(--foreground)]" },
+          { label: "Totalt boliger", verdi: <TellOpp verdi={totalt} />, farge: "text-[var(--foreground)]" },
+          { label: "Til salgs", verdi: <TellOpp verdi={salg} />, farge: "text-[var(--primary-text)]" },
+          { label: "Til leie", verdi: <TellOpp verdi={leie} />, farge: "text-[var(--secondary)]" },
+          { label: "Synlig offentlig", verdi: <TellOpp verdi={synligOffentlig} />, farge: "text-green-600 dark:text-green-400" },
+          { label: "Totalt investert", verdi: <><TellOpp verdi={totalInvestert} /> kr</>, farge: "text-[var(--foreground)]" },
+          { label: "Utgifter denne måneden", verdi: <><TellOpp verdi={totalUtgifterDenneManeden} /> kr</>, farge: "text-[var(--foreground)]" },
         ].map((stat) => (
           <div key={stat.label} className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-4 sm:p-6 min-w-0">
             <p className="text-[var(--muted)] text-sm mb-1">{stat.label}</p>

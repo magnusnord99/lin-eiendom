@@ -140,14 +140,14 @@ export default function BurnupDiagram({
               )
             ) : null
           )}
-          <path d={planSti} fill="none" stroke={FARGE_PLANLAGT} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-          <path d={faktiskSti} fill="none" stroke={FARGE_FAKTISK} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          <path d={planSti} className="tegn-linje" fill="none" stroke={FARGE_PLANLAGT} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          <path d={faktiskSti} className="tegn-linje" fill="none" stroke={FARGE_FAKTISK} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
 
-          <text x={B - MARG.hoyre + 8} y={planEtikettY + 4} fontSize={11} fill="var(--foreground)">
+          <text className="tone-inn" x={B - MARG.hoyre + 8} y={planEtikettY + 4} fontSize={11} fill="var(--foreground)">
             {formaterAkse(sistePlan.planlagt)}
           </text>
           {sisteF && (
-            <>
+            <g className="tone-inn">
               <circle cx={x(sisteFaktisk)} cy={y(sisteF.faktisk ?? 0)} r={4} fill={FARGE_FAKTISK} stroke="#fff" strokeWidth={2} />
               <text
                 x={sisteFaktisk === punkter.length - 1 ? B - MARG.hoyre + 8 : x(sisteFaktisk) + 8}
@@ -158,7 +158,7 @@ export default function BurnupDiagram({
               >
                 {formaterAkse(sisteF.faktisk ?? 0)}
               </text>
-            </>
+            </g>
           )}
 
           {valgt && aktiv != null && (

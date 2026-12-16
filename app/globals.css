@@ -153,3 +153,71 @@ body {
     white-space: nowrap;
   }
 }
+
+/* Bevegelse i admin: sider toner inn, linjer tegnes fra venstre, søyler og barer
+   vokser frem og nøkkeltall kommer inn i rekke. Alt ligger bak
+   prefers-reduced-motion, og ingenting blir stående med transform eller opacity
+   etterpå (fixed-dialoger inne i innholdet må fortsatt måle mot vinduet). */
+@keyframes sideInn {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+@keyframes avdekkLinje {
+  from { clip-path: inset(-12px 100% -12px -12px); }
+  to   { clip-path: inset(-12px -12px -12px -12px); }
+}
+
+@keyframes voksBredde {
+  from { transform: scaleX(0); }
+}
+
+@keyframes voksHoyde {
+  from { transform: scaleY(0); }
+}
+
+@keyframes toneInn {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .side-inn {
+    animation: sideInn 0.35s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  /* Barn i et rutenett eller en liste kommer inn etter hverandre. */
+  .inn-rekke > * {
+    animation: sideInn 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .inn-rekke > :nth-child(2) { animation-delay: 0.05s; }
+  .inn-rekke > :nth-child(3) { animation-delay: 0.1s; }
+  .inn-rekke > :nth-child(4) { animation-delay: 0.15s; }
+  .inn-rekke > :nth-child(5) { animation-delay: 0.2s; }
+  .inn-rekke > :nth-child(6) { animation-delay: 0.25s; }
+  .inn-rekke > :nth-child(n + 7) { animation-delay: 0.3s; }
+
+  /* Linjer i SVG-diagrammer: avdekkes fra venstre mot høyre. */
+  .tegn-linje {
+    animation: avdekkLinje 1.1s cubic-bezier(0.45, 0, 0.2, 1) 0.15s backwards;
+  }
+
+  /* Vannrette barer. Bredden glir også når tallet bak endrer seg. */
+  .voks-bredde {
+    transform-origin: left center;
+    animation: voksBredde 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.1s backwards;
+    transition: width 0.4s ease;
+  }
+  .voks-bredde-hoyre { transform-origin: right center; }
+
+  /* Søyler: fra grunnlinjen og opp (eller ned for negative verdier). */
+  .voks-hoyde {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: voksHoyde 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .voks-hoyde-ned { transform-origin: center top; }
+
+  /* Punkter, etiketter og merker som hører til en linje eller søyle. */
+  .tone-inn {
+    animation: toneInn 0.4s ease 0.9s backwards;
+  }
+}
