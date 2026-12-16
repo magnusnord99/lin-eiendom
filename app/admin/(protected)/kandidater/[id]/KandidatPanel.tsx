@@ -311,12 +311,12 @@ export default function KandidatPanel({
       <details className={kortKlasse} open={faktaAapen}>
         <summary className="font-semibold text-[var(--foreground)] cursor-pointer">Fakta om boligen</summary>
         <div className="grid md:grid-cols-2 gap-x-8 mt-3">
-          <Rad label="Adresse"><span className="w-64"><TekstFelt aria="Adresse" verdi={kandidat.adresse} etikett={fraFinn("adresse")} lagre={lagre("adresse")} /></span></Rad>
-          <Rad label="Tittel"><span className="w-64"><TekstFelt aria="Tittel" verdi={kandidat.tittel} etikett={fraFinn("tittel")} lagre={lagre("tittel")} /></span></Rad>
-          <Rad label="Postnummer"><span className="w-64"><TekstFelt aria="Postnummer" verdi={kandidat.postnummer} etikett={fraFinn("postnummer")} lagre={lagre("postnummer")} /></span></Rad>
-          <Rad label="Poststed"><span className="w-64"><TekstFelt aria="Poststed" verdi={kandidat.poststed} etikett={fraFinn("poststed")} lagre={lagre("poststed")} /></span></Rad>
-          <Rad label="Boligtype"><span className="w-64"><TekstFelt aria="Boligtype" verdi={kandidat.boligtype} etikett={fraFinn("boligtype")} lagre={lagre("boligtype")} /></span></Rad>
-          <Rad label="Eieform"><span className="w-64"><TekstFelt aria="Eieform" verdi={kandidat.eieform} etikett={fraFinn("eieform")} lagre={lagre("eieform")} /></span></Rad>
+          <Rad label="Adresse"><span className="w-44 sm:w-64"><TekstFelt aria="Adresse" verdi={kandidat.adresse} etikett={fraFinn("adresse")} lagre={lagre("adresse")} /></span></Rad>
+          <Rad label="Tittel"><span className="w-44 sm:w-64"><TekstFelt aria="Tittel" verdi={kandidat.tittel} etikett={fraFinn("tittel")} lagre={lagre("tittel")} /></span></Rad>
+          <Rad label="Postnummer"><span className="w-44 sm:w-64"><TekstFelt aria="Postnummer" verdi={kandidat.postnummer} etikett={fraFinn("postnummer")} lagre={lagre("postnummer")} /></span></Rad>
+          <Rad label="Poststed"><span className="w-44 sm:w-64"><TekstFelt aria="Poststed" verdi={kandidat.poststed} etikett={fraFinn("poststed")} lagre={lagre("poststed")} /></span></Rad>
+          <Rad label="Boligtype"><span className="w-44 sm:w-64"><TekstFelt aria="Boligtype" verdi={kandidat.boligtype} etikett={fraFinn("boligtype")} lagre={lagre("boligtype")} /></span></Rad>
+          <Rad label="Eieform"><span className="w-44 sm:w-64"><TekstFelt aria="Eieform" verdi={kandidat.eieform} etikett={fraFinn("eieform")} lagre={lagre("eieform")} /></span></Rad>
           <Rad label="BRA-i" hjelp="Brukes til å gjette leie">
             <TallFelt aria="BRA-i" verdi={kandidat.braI} etikett={fraFinn("braI")} enhet="m²" bredde="w-24" lagre={lagre("braI")} />
           </Rad>
@@ -335,7 +335,7 @@ export default function KandidatPanel({
           <Rad label="Byggeår">
             <TallFelt aria="Byggeår" verdi={kandidat.byggeaar} etikett={fraFinn("byggeaar")} gruppering={false} bredde="w-24" lagre={lagre("byggeaar")} />
           </Rad>
-          <Rad label="Energimerke"><span className="w-64"><TekstFelt aria="Energimerke" verdi={kandidat.energimerke} etikett={fraFinn("energimerke")} lagre={lagre("energimerke")} /></span></Rad>
+          <Rad label="Energimerke"><span className="w-44 sm:w-64"><TekstFelt aria="Energimerke" verdi={kandidat.energimerke} etikett={fraFinn("energimerke")} lagre={lagre("energimerke")} /></span></Rad>
           <Rad label="Formuesverdi">
             <TallFelt aria="Formuesverdi" verdi={kandidat.formuesverdi} etikett={fraFinn("formuesverdi")} enhet="kr" lagre={lagre("formuesverdi")} />
           </Rad>

@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { signOut } from "next-auth/react";
 import { useEffect, useState } from "react";
+import { signOut } from "next-auth/react";
 import { usePathname } from "next/navigation";
-import { ExternalLink, LogOut, Settings, UserRound } from "lucide-react";
+import { ExternalLink, LogOut, Menu, Settings, UserRound, X } from "lucide-react";
 import TemaKnapp from "@/components/TemaKnapp";
 import { CHAT_LEST } from "@/components/admin/chatHendelser";
 import { INNSTILLINGER_SIDER } from "@/components/admin/InnstillingerFaner";
@@ -19,6 +19,9 @@ const LENKER = [
   { href: "/admin/epost", navn: "E-post" },
   { href: "/admin/henvendelser", navn: "Henvendelser" },
 ] as const;
+
+const mobilRad = "flex items-center gap-3 px-3 py-3 rounded-md text-base transition-colors";
+const mobilFarge = (aktiv: boolean) => (aktiv ? "bg-white/20 font-semibold" : "hover:bg-white/10");
 
 const ikonKlasse = "p-2 rounded-md transition-colors";
 const ikonFarge = (aktiv: boolean) => (aktiv ? "bg-white/20 text-white" : "text-white/70 hover:text-white hover:bg-white/10");
@@ -72,12 +75,23 @@ export default function AdminNavbar({
   const merker: Record<string, number> = { "/admin/epost": ulestEpost, "/admin/chat": ulestChat };
   const iInnstillinger = INNSTILLINGER_SIDER.some((side) => pathname.startsWith(side.href));
   const iProfil = pathname.startsWith("/admin/profil");
+  // Mobilmenyen: lukkes når man går til en annen side og med Escape.
+  const [apenPaa, setApenPaa] = useState<string | null>(null);
+  const apen = apenPaa === pathname;
+  useEffect(() => {
+    if (!apen) return;
+    const lukk = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setApenPaa(null);
+    };
+    window.addEventListener("keydown", lukk);
+    return () => window.removeEventListener("keydown", lukk);
+  }, [apen]);
 
   return (
-    <header className="bg-[var(--primary)] text-white">
+    <header className="bg-[var(--primary)] text-white sticky top-0 z-30 lg:static">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between gap-3 h-14">
-          <div className="flex items-center gap-4 min-w-0 flex-1">
+          <div className="flex items-center gap-3 lg:gap-4 min-w-0 flex-1">
             {/* Logoen er veien til dashbordet. */}
             <Link
               href="/admin"
@@ -90,15 +104,15 @@ export default function AdminNavbar({
               <img src="/logo" alt="" width={32} height={32} className="w-8 h-8 rounded-md object-contain" />
               <span className="font-semibold text-sm whitespace-nowrap hidden xl:block pr-1">Yappuccino</span>
             </Link>
-            <nav aria-label="Hovedmeny" className="flex items-center gap-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none]">
-              <Link
-                href="/admin/timer"
-                className={`px-3 py-1.5 rounded text-sm font-semibold whitespace-nowrap transition-colors ${
-                  pathname.startsWith("/admin/timer") ? "bg-white text-[var(--primary)]" : "bg-white/15 hover:bg-white/25"
-                }`}
-              >
-                + Før timer
-              </Link>
+            <Link
+              href="/admin/timer"
+              className={`px-3 py-2 lg:py-1.5 rounded text-sm font-semibold whitespace-nowrap transition-colors ${
+                pathname.startsWith("/admin/timer") ? "bg-white text-[var(--primary)]" : "bg-white/15 hover:bg-white/25"
+              }`}
+            >
+              + Før timer
+            </Link>
+            <nav aria-label="Hovedmeny" className="hidden lg:flex items-center gap-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none]">
               {LENKER.map((lenke) => (
                 <Link
                   key={lenke.href}
@@ -117,8 +131,21 @@ export default function AdminNavbar({
               ))}
             </nav>
           </div>
-          <div className="flex items-center gap-1 shrink-0">
-            <Link href="/" target="_blank" aria-label="Se nettsiden" title="Se nettsiden" className={`${ikonKlasse} ${ikonFarge(false)} hidden sm:block`}>
+          <button
+            type="button"
+            onClick={() => setApenPaa(apen ? null : pathname)}
+            aria-expanded={apen}
+            aria-controls="admin-mobilmeny"
+            className="lg:hidden shrink-0 flex items-center gap-2 rounded-md pl-3 pr-2.5 py-2 text-sm font-medium hover:bg-white/10 transition-colors"
+          >
+            <span className="relative">
+              Meny
+              {!apen && ulestEpost + ulestChat > 0 && <span aria-hidden="true" className="absolute -top-1 -right-2 w-2 h-2 rounded-full bg-white" />}
+            </span>
+            {apen ? <X className="w-5 h-5" aria-hidden="true" /> : <Menu className="w-5 h-5" aria-hidden="true" />}
+          </button>
+          <div className="hidden lg:flex items-center gap-1 shrink-0">
+            <Link href="/" target="_blank" aria-label="Se nettsiden" title="Se nettsiden" className={`${ikonKlasse} ${ikonFarge(false)}`}>
               <ExternalLink className="w-5 h-5" aria-hidden="true" />
             </Link>
             <TemaKnapp className={ikonFarge(false)} />
@@ -152,6 +179,59 @@ export default function AdminNavbar({
             </button>
           </div>
         </div>
+        {apen && (
+          <nav
+            id="admin-mobilmeny"
+            aria-label="Hovedmeny"
+            className="lg:hidden border-t border-white/15 py-3 max-h-[calc(100dvh-3.5rem)] overflow-y-auto"
+          >
+            <ul className="grid grid-cols-2 gap-1">
+              {LENKER.map((lenke) => {
+                const aktiv = pathname.startsWith(lenke.href);
+                return (
+                  <li key={lenke.href}>
+                    <Link href={lenke.href} aria-current={aktiv ? "page" : undefined} className={`${mobilRad} ${mobilFarge(aktiv)}`}>
+                      {lenke.navn}
+                      {merker[lenke.href] > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-white text-[var(--primary)] text-xs font-semibold">
+                          {merker[lenke.href]}
+                          <span className="sr-only"> uleste</span>
+                        </span>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+            <ul className="mt-3 pt-3 border-t border-white/15 space-y-1">
+              <li>
+                <Link href="/admin/profil" aria-current={iProfil ? "page" : undefined} className={`${mobilRad} ${mobilFarge(iProfil)}`}>
+                  <UserRound className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 truncate">Min profil, {brukerNavn}</span>
+                </Link>
+              </li>
+              <li>
+                <Link href="/admin/innstillinger" aria-current={iInnstillinger ? "page" : undefined} className={`${mobilRad} ${mobilFarge(iInnstillinger)}`}>
+                  <Settings className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  Innstillinger
+                </Link>
+              </li>
+              <li>
+                <Link href="/" target="_blank" className={`${mobilRad} ${mobilFarge(false)}`}>
+                  <ExternalLink className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  Se nettsiden
+                </Link>
+              </li>
+              <li className="flex items-center justify-between gap-2">
+                <button type="button" onClick={() => signOut({ callbackUrl: "/admin/innlogging" })} className={`${mobilRad} ${mobilFarge(false)} flex-1 text-left`}>
+                  <LogOut className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  Logg ut
+                </button>
+                <TemaKnapp className="p-3 hover:bg-white/10" />
+              </li>
+            </ul>
+          </nav>
+        )}
       </div>
     </header>
   );

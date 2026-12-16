@@ -28,7 +28,7 @@ export default async function AdminProtectedLayout({ children }: { children: Rea
     <div className="min-h-screen bg-[var(--surface)]">
       <AdminNavbar brukerNavn={navn ?? session.user?.name ?? "Ukjent bruker"} ulestEpost={ulestEpost} ulestChat={ulestChat} />
       {/* Luft nederst så tilbakemeldingsboblen ikke dekker det siste på siden. */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-24">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-8 pb-24">
         {children}
       </div>
       <OnskeBoble />

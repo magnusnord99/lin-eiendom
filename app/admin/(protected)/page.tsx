@@ -70,7 +70,7 @@ export default async function AdminDashboard() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-10">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mb-8 sm:mb-10">
         {[
           { label: "Totalt boliger", verdi: totalt, farge: "text-[var(--foreground)]" },
           { label: "Til salgs", verdi: salg, farge: "text-[var(--primary-text)]" },
@@ -79,16 +79,16 @@ export default async function AdminDashboard() {
           { label: "Totalt investert", verdi: `${nok.format(totalInvestert)} kr`, farge: "text-[var(--foreground)]" },
           { label: "Utgifter denne måneden", verdi: `${nok.format(totalUtgifterDenneManeden)} kr`, farge: "text-[var(--foreground)]" },
         ].map((stat) => (
-          <div key={stat.label} className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
+          <div key={stat.label} className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-4 sm:p-6 min-w-0">
             <p className="text-[var(--muted)] text-sm mb-1">{stat.label}</p>
-            <p className={`text-3xl font-bold ${stat.farge}`}>{stat.verdi}</p>
+            <p className={`text-xl sm:text-3xl font-bold tabular-nums ${stat.farge}`}>{stat.verdi}</p>
           </div>
         ))}
       </div>
 
       {/* Siste boliger */}
       <div className="bg-[var(--card)] rounded-xl border border-[var(--border)]">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border)]">
+        <div className="flex items-center justify-between gap-4 px-4 sm:px-6 py-4 border-b border-[var(--border)]">
           <h2 className="font-semibold text-[var(--foreground)]">Siste boliger</h2>
           <Link href="/admin/boliger" className="text-[var(--primary-text)] text-sm hover:underline">
             Se alle
@@ -96,12 +96,12 @@ export default async function AdminDashboard() {
         </div>
         <div className="divide-y divide-[var(--border)]">
           {sisteeBoliger.map((bolig) => (
-            <div key={bolig.id} className="flex items-center justify-between px-6 py-4">
-              <div>
+            <div key={bolig.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 sm:px-6 py-4">
+              <div className="min-w-0">
                 <p className="font-medium text-sm text-[var(--foreground)]">{bolig.tittel}</p>
                 <p className="text-xs text-[var(--muted)]">{bolig.adresse}, {bolig.by}</p>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 whitespace-nowrap">
                 <span className={`text-xs font-medium px-2 py-1 rounded-full ${
                   bolig.type === "salg"
                     ? "bg-blue-100 dark:bg-blue-400/15 text-blue-700 dark:text-blue-300"
@@ -136,29 +136,30 @@ export default async function AdminDashboard() {
 
       {/* Budsjett og utgifter per eiendom */}
       <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] mt-8">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border)]">
+        <div className="flex items-center justify-between gap-4 px-4 sm:px-6 py-4 border-b border-[var(--border)]">
           <h2 className="font-semibold text-[var(--foreground)]">Budsjett og utgifter per eiendom</h2>
-          <div className="flex gap-6 text-xs text-[var(--muted)]">
+          <div className="hidden sm:flex gap-6 text-xs text-[var(--muted)]">
             <span className="w-28 text-right">Utgift</span>
             <span className="w-28 text-right">Budsjett</span>
           </div>
         </div>
         <div className="divide-y divide-[var(--border)]">
           {eiendomOversikt.map((eiendom) => (
-            <div key={eiendom.id} className="flex items-center justify-between px-6 py-4">
+            <div key={eiendom.id} className="flex items-center justify-between gap-4 px-4 sm:px-6 py-4">
               <Link
                 href={`/admin/boliger/${eiendom.id}/oversikt`}
                 className="font-medium text-sm text-[var(--foreground)] hover:underline"
               >
                 {eiendom.tittel}
               </Link>
-              <div className="flex gap-6 text-sm text-[var(--foreground)]">
-                <p className="w-28 text-right">{nok.format(eiendom.totalUtgift)} kr</p>
-                <p className="w-28 text-right text-xs text-[var(--muted)]">
+              <div className="flex flex-col items-end gap-0.5 sm:flex-row sm:items-center sm:gap-6 text-sm text-[var(--foreground)] whitespace-nowrap shrink-0">
+                <p className="sm:w-28 text-right tabular-nums">{nok.format(eiendom.totalUtgift)} kr</p>
+                <p className="sm:w-28 text-right text-xs text-[var(--muted)] tabular-nums">
                   {eiendom.antallMedBudsjett === 0 ? (
                     "Ikke budsjettert"
                   ) : (
                     <>
+                      <span className="sm:hidden">av </span>
                       {nok.format(eiendom.totalBudsjett)} kr
                       {eiendom.antallMedBudsjett < eiendom.antallDelprosjekter && (
                         <span className="text-[var(--muted)]"> (delvis)</span>
@@ -182,16 +183,16 @@ export default async function AdminDashboard() {
 
       {/* Kommende arbeidshendelser */}
       <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] mt-8">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border)]">
+        <div className="flex items-center justify-between gap-4 px-4 sm:px-6 py-4 border-b border-[var(--border)]">
           <h2 className="font-semibold text-[var(--foreground)]">Kommende arbeidshendelser</h2>
-          <Link href="/admin/kalender" className="text-[var(--primary-text)] text-sm hover:underline">
+          <Link href="/admin/kalender" className="text-[var(--primary-text)] text-sm hover:underline whitespace-nowrap">
             Se kalenderen
           </Link>
         </div>
         <div className="divide-y divide-[var(--border)]">
           {kommendeArbeidshendelser.map((hendelse) => (
-            <div key={hendelse.id} className="flex items-center justify-between px-6 py-4">
-              <div>
+            <div key={hendelse.id} className="flex items-center justify-between gap-4 px-4 sm:px-6 py-4">
+              <div className="min-w-0">
                 <p className="font-medium text-sm text-[var(--foreground)]">{hendelse.tittel}</p>
                 <Link
                   href={`/admin/boliger/${hendelse.eiendomId}`}
@@ -200,7 +201,7 @@ export default async function AdminDashboard() {
                   {hendelse.eiendomTittel}
                 </Link>
               </div>
-              <p className="text-sm text-[var(--muted)]">{formaterNorskDato(hendelse.dato)}</p>
+              <p className="text-sm text-[var(--muted)] whitespace-nowrap tabular-nums">{formaterNorskDato(hendelse.dato)}</p>
             </div>
           ))}
           {kommendeArbeidshendelser.length === 0 && (

@@ -520,26 +520,26 @@ export default function KalenderGrid({
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             href={lagLenke({ dato: forsteIManed(anker, -1), visning: "maned", planlegg: planlegger })}
-            className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
+            className="px-3 py-1.5 rounded border border-[var(--border)] text-sm whitespace-nowrap hover:bg-[var(--surface)]"
           >
             ‹ Forrige måned
           </Link>
           <Link
             href={lagLenke({ visning: "maned", planlegg: planlegger })}
-            className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
+            className="px-3 py-1.5 rounded border border-[var(--border)] text-sm whitespace-nowrap hover:bg-[var(--surface)]"
           >
             I dag
           </Link>
           <Link
             href={lagLenke({ dato: forsteIManed(anker, 1), visning: "maned", planlegg: planlegger })}
-            className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
+            className="px-3 py-1.5 rounded border border-[var(--border)] text-sm whitespace-nowrap hover:bg-[var(--surface)]"
           >
             Neste måned ›
           </Link>
-          <span className="ml-2 font-semibold text-[var(--foreground)] capitalize">{manedNavn(anker)}</span>
+          <span className="ml-2 font-semibold text-[var(--foreground)] capitalize whitespace-nowrap">{manedNavn(anker)}</span>
         </div>
 
         <div className="flex items-center gap-2">
@@ -547,13 +547,13 @@ export default function KalenderGrid({
             <>
               <Link
                 href={lagLenke({ dato: leggTilDager(anker, -7), visning: "uke", planlegg: planlegger })}
-                className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
+                className="px-3 py-1.5 rounded border border-[var(--border)] text-sm whitespace-nowrap hover:bg-[var(--surface)]"
               >
                 ‹ Forrige uke
               </Link>
               <Link
                 href={lagLenke({ dato: leggTilDager(anker, 7), visning: "uke", planlegg: planlegger })}
-                className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
+                className="px-3 py-1.5 rounded border border-[var(--border)] text-sm whitespace-nowrap hover:bg-[var(--surface)]"
               >
                 Neste uke ›
               </Link>
