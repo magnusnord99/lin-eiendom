@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { hentKandidat, lesBilder, manglendeKostnadsfelt, KOSTNADSFELT_NAVN } from "@/lib/kandidat/kandidat";
 import { hentDisponibelt, hentKalkyleStandard } from "@/lib/innstilling";
-import { beregnPrognose, hentOkonomi, summerPrognoser } from "@/lib/okonomi";
+import { beregnPrognose, hentOkonomi, summerPrognoser, planlagtSalgFor } from "@/lib/okonomi";
 import { beregnTidslinje, leggPaaSelskapet, leggTilManeder, manederMellom } from "@/lib/kandidat/tidslinje";
 import { hentPakker } from "@/lib/oppussingspakke";
 import KandidatPanel, { KandidatNotat, SlettKandidat } from "./KandidatPanel";
@@ -54,7 +54,7 @@ export default async function KandidatPage({ params }: { params: Promise<{ id: s
 
   // Selskapet uten kjøpet: samme prognose som på Økonomi-siden, bare lenger.
   const selskapPrognose = summerPrognoser(
-    okonomi.map((e) => ({ tittel: e.tittel, maneder: beregnPrognose({ laan: e.laan, poster: e.poster, iDag, maneder: MANEDER }) })),
+    okonomi.map((e) => ({ tittel: e.tittel, maneder: beregnPrognose({ laan: e.laan, poster: e.poster, iDag, maneder: MANEDER, salg: planlagtSalgFor(e, standard.salgskostnadProsent) }) })),
   );
   const selskap = Array.from({ length: MANEDER }, (_, i) => ({
     maned: leggTilManeder(forste, i),

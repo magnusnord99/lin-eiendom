@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { hentOkonomi, nokkeltallFor, beregnPrognose, summerPrognoser, forstePlussManed, harKommendePoster } from "@/lib/okonomi";
+import { hentOkonomi, nokkeltallFor, beregnPrognose, summerPrognoser, forstePlussManed, harKommendePoster, planlagtSalgFor } from "@/lib/okonomi";
+import { hentKalkyleStandard } from "@/lib/innstilling";
 import PrognoseTabell, { manedLabel } from "@/components/admin/PrognoseTabell";
 import { statusLabel } from "@/lib/eiendom-status";
 import { formatHeleKr } from "@/lib/penger";
@@ -13,14 +14,15 @@ const kr = (verdi: number) => formatHeleKr(Math.round(verdi));
 // Kontantstrøm, yield og lånekostnader for alle boliger side om side.
 export default async function OkonomiOversiktPage() {
   const iDag = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Oslo" }).format(new Date());
-  const rader = (await hentOkonomi(prisma)).map((eiendom) => ({
+  const [okonomi, standard] = await Promise.all([hentOkonomi(prisma), hentKalkyleStandard(prisma)]);
+  const rader = okonomi.map((eiendom) => ({
     eiendom,
     tall: nokkeltallFor(eiendom, iDag),
     // Med løpende poster som starter senere, eller null når det ikke finnes noen.
     kommende: harKommendePoster(eiendom, iDag) ? nokkeltallFor(eiendom, iDag, 0, true) : null,
   }));
   const prognose = summerPrognoser(
-    rader.map(({ eiendom }) => ({ tittel: eiendom.tittel, maneder: beregnPrognose({ laan: eiendom.laan, poster: eiendom.poster, iDag }) })),
+    rader.map(({ eiendom }) => ({ tittel: eiendom.tittel, maneder: beregnPrognose({ laan: eiendom.laan, poster: eiendom.poster, iDag, salg: planlagtSalgFor(eiendom, standard.salgskostnadProsent) }) })),
   );
   const harPrognose = rader.some(({ eiendom }) => eiendom.laan.length > 0 || eiendom.poster.length > 0);
   const pluss = forstePlussManed(prognose);
