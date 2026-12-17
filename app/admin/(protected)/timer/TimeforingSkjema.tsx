@@ -7,6 +7,7 @@ import { slettTimeregistreringAction } from "@/app/admin/(protected)/boliger/[id
 import type { AktivStempling } from "@/lib/stempling";
 import { avbrytStemplingAction, forTimerAction, klokkInnAction, klokkUtAction } from "./actions";
 import Stempleklokke from "./Stempleklokke";
+import TimeforingRediger from "@/components/admin/TimeforingRediger";
 
 // Timeføring med få trykk: hus og prosjekt er forhåndsvalgt fra forrige føring,
 // timer velges med knapper, og dagen er i dag med mindre noe annet velges. Den som
@@ -72,6 +73,7 @@ export default function TimeforingSkjema({
   const [feil, setFeil] = useState("");
   const [kvittering, setKvittering] = useState<{ id: number; tekst: string } | null>(null);
   const [slettendeId, setSlettendeId] = useState<number | null>(null);
+  const [redigererId, setRedigererId] = useState<number | null>(null);
 
   const dager = [0, 1, 2, 3, 4, 5, 6].map((antall) => dagFor(iDag, antall));
 
@@ -205,6 +207,51 @@ export default function TimeforingSkjema({
         </>
       )}
 
+      {!aktiv && (
+        <section aria-label="Klokk inn" className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-5 lg:px-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-[var(--foreground)]">Jobber du nå?</h2>
+            <p className="text-sm text-[var(--muted)]">Klokk inn når du starter og ut når du er ferdig, så føres timene av seg selv.</p>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row lg:shrink-0">
+            <select
+              aria-label="Prosjekt å klokke inn på"
+              value={delprosjektId ?? ""}
+              onChange={(e) => {
+                const id = Number(e.target.value);
+                const hus = eiendommer.find((h) => h.delprosjekter.some((d) => d.id === id));
+                if (!hus) return;
+                setEiendomId(hus.id);
+                setDelprosjektId(id);
+              }}
+              className="px-3 py-3 border border-[var(--border)] rounded-lg text-sm bg-[var(--card)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)] sm:max-w-[16rem]"
+            >
+              {delprosjektId == null && <option value="">Velg prosjekt</option>}
+              {eiendommer.length > 1
+                ? eiendommer.map((h) => (
+                    <optgroup key={h.id} label={h.tittel}>
+                      {h.delprosjekter.map((d) => (
+                        <option key={d.id} value={d.id}>{d.navn}</option>
+                      ))}
+                    </optgroup>
+                  ))
+                : eiendom.delprosjekter.map((d) => (
+                    <option key={d.id} value={d.id}>{d.navn}</option>
+                  ))}
+            </select>
+            <button
+              type="button"
+              disabled={laster || delprosjekt == null}
+              onClick={() => void klokkInn()}
+              className="px-6 py-3 bg-[var(--primary)] text-white rounded-lg text-base font-semibold whitespace-nowrap hover:bg-[var(--primary-light)] transition-colors disabled:opacity-50"
+            >
+              Klokk inn nå
+            </button>
+          </div>
+        </section>
+      )}
+      {!aktiv && <h2 className="text-sm font-semibold text-[var(--muted)] pt-2">Eller før timer etterpå</h2>}
+
       {/* Mobil: én kolonne (snarvei, skjema, siste føringer). PC: skjemaet til venstre og resten i en sidekolonne. */}
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
       <form
@@ -328,21 +375,6 @@ export default function TimeforingSkjema({
                 ? "Velg prosjekt"
                 : "Velg antall timer"}
         </button>
-
-        {!aktiv && (
-          <div className="lg:col-span-2 border-t border-[var(--border)] pt-5">
-            <p className="text-sm font-semibold text-[var(--foreground)]">Jobber du nå?</p>
-            <p className="text-sm text-[var(--muted)] mb-3">Klokk inn når du starter og ut når du er ferdig, så føres timene av seg selv.</p>
-            <button
-              type="button"
-              disabled={laster || delprosjekt == null}
-              onClick={() => void klokkInn()}
-              className="w-full px-4 py-3.5 rounded-lg border border-[var(--primary-text)] text-[var(--primary-text)] text-base font-semibold hover:bg-[var(--primary)] hover:text-white transition-colors disabled:opacity-50"
-            >
-              {delprosjekt == null ? "Velg prosjekt for å klokke inn" : `Klokk inn på ${delprosjekt.navn} nå`}
-            </button>
-          </div>
-        )}
       </form>
 
       <aside className="contents lg:block lg:order-2 lg:space-y-6 lg:sticky lg:top-6">
@@ -375,6 +407,14 @@ export default function TimeforingSkjema({
           <ul className="divide-y divide-[var(--border)]">
             {mine.map((rad) => (
               <li key={rad.id} className="py-2.5 flex items-center justify-between gap-3">
+                {redigererId === rad.id ? (
+                  <TimeforingRediger
+                    rad={rad}
+                    prosjekter={eiendommer.find((e) => e.id === rad.eiendomId)?.delprosjekter}
+                    onFerdig={() => setRedigererId(null)}
+                  />
+                ) : (
+                <>
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-[var(--foreground)]">
                     <span className="tabular-nums">{timerFormat.format(rad.antallTimer)} t</span> · {rad.delprosjektNavn}
@@ -386,9 +426,16 @@ export default function TimeforingSkjema({
                     {rad.beskrivelse ? ` – ${rad.beskrivelse}` : ""}
                   </p>
                 </div>
-                <button type="button" onClick={() => void slett(rad.id)} disabled={slettendeId === rad.id} className="text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50 shrink-0">
+                <div className="flex items-center gap-3 shrink-0">
+                  <button type="button" onClick={() => setRedigererId(rad.id)} className="text-sm text-[var(--primary-text)] hover:underline">
+                    Endre
+                  </button>
+                  <button type="button" onClick={() => void slett(rad.id)} disabled={slettendeId === rad.id} className="text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50">
                   {slettendeId === rad.id ? "Sletter..." : "Slett"}
                 </button>
+                </div>
+                </>
+                )}
               </li>
             ))}
           </ul>

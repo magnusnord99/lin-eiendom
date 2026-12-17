@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { registrerTimerAction, slettTimeregistreringAction } from "./actions";
+import TimeforingRediger from "@/components/admin/TimeforingRediger";
 
 interface TimeregistreringPanelProps {
   eiendomId: number;
@@ -12,6 +13,7 @@ interface TimeregistreringPanelProps {
     dato: string;
     antallTimer: number;
     beskrivelse: string | null;
+    delprosjektId: number;
     delprosjektNavn: string;
     brukerId: number;
     brukerNavn: string;
@@ -43,6 +45,7 @@ export default function TimeregistreringPanel({
   const [feil, setFeil] = useState("");
   const [slettendeId, setSlettendeId] = useState<number | null>(null);
   const [sletteFeil, setSletteFeil] = useState("");
+  const [redigererId, setRedigererId] = useState<number | null>(null);
   const [visAlle, setVisAlle] = useState(false);
 
   const inputKlasse = "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-[var(--card)]";
@@ -181,7 +184,11 @@ export default function TimeregistreringPanel({
         </p>
         <ul className="divide-y divide-[var(--border)]">
           {visteTimer.map((rad) => (
-            <li key={rad.id} className="py-3 flex items-center justify-between">
+            <li key={rad.id} className="py-3 flex items-center justify-between gap-3">
+              {redigererId === rad.id ? (
+                <TimeforingRediger rad={rad} prosjekter={delprosjekter} onFerdig={() => setRedigererId(null)} />
+              ) : (
+              <>
               <div>
                 <p className="text-sm font-medium text-[var(--foreground)]">
                   {formaterDatoNorsk(rad.dato)} – {rad.delprosjektNavn}
@@ -192,6 +199,10 @@ export default function TimeregistreringPanel({
                 </p>
               </div>
               {rad.brukerId === naavarendeBrukerId && (
+                <div className="flex items-center gap-3 shrink-0">
+                <button type="button" onClick={() => setRedigererId(rad.id)} className="text-sm text-[var(--primary-text)] hover:underline">
+                  Endre
+                </button>
                 <button
                   type="button"
                   onClick={() => handleSlett(rad.id)}
@@ -200,6 +211,9 @@ export default function TimeregistreringPanel({
                 >
                   {slettendeId === rad.id ? "Sletter..." : "Slett"}
                 </button>
+                </div>
+              )}
+              </>
               )}
             </li>
           ))}

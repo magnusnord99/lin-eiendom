@@ -63,6 +63,36 @@ export async function slettTimeregistrering(prisma: PrismaClient, id: number, br
   }
 }
 
+export const TIMEREGISTRERING_ENDRE_FEIL = "Fant ikke registrering, eller du har ikke tilgang til å endre den.";
+export const TIMEREGISTRERING_PROSJEKT_FEIL = "Fant ikke prosjektet.";
+
+// Endrer en føring brukeren selv har gjort. Klokkeslettene fra stempleklokken
+// står urørt: de viser når man var klokket inn, også om timene er justert etterpå.
+export async function endreTimeregistrering(
+  prisma: PrismaClient,
+  id: number,
+  brukerId: number,
+  endring: { dato: Date; antallTimer: number; beskrivelse: string | null; delprosjektId?: number }
+): Promise<void> {
+  if (!Number.isInteger(id) || id <= 0) throw new Error(TIMEREGISTRERING_ENDRE_FEIL);
+  if (endring.delprosjektId !== undefined) {
+    const finnes = Number.isInteger(endring.delprosjektId)
+      ? await prisma.delprosjekt.findUnique({ where: { id: endring.delprosjektId }, select: { id: true } })
+      : null;
+    if (!finnes) throw new Error(TIMEREGISTRERING_PROSJEKT_FEIL);
+  }
+  const resultat = await prisma.timeregistrering.updateMany({
+    where: { id, brukerId },
+    data: {
+      dato: endring.dato,
+      antallTimer: endring.antallTimer,
+      beskrivelse: endring.beskrivelse,
+      ...(endring.delprosjektId !== undefined ? { delprosjektId: endring.delprosjektId } : {}),
+    },
+  });
+  if (resultat.count === 0) throw new Error(TIMEREGISTRERING_ENDRE_FEIL);
+}
+
 // ---------- Enkel timeføring ----------
 // Delt av «Før timer»-siden og MCP-verktøyet: samme validering, samme forslag til
 // hus og prosjekt (det du førte på sist), og oppslag på navn i stedet for id.

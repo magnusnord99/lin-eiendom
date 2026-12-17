@@ -31,6 +31,7 @@ export default async function DelprosjekterPage({ params }: { params: Promise<{ 
     dato: t.dato.toISOString().slice(0, 10),
     antallTimer: t.antallTimer,
     beskrivelse: t.beskrivelse,
+    delprosjektId: t.delprosjektId,
     delprosjektNavn: t.delprosjektNavn,
     brukerId: t.brukerId,
     brukerNavn: t.brukerNavn,
