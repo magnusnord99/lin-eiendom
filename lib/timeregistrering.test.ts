@@ -10,6 +10,9 @@ import {
   losTimeforingMaal,
   UGYLDIG_DATO,
   UGYLDIG_ANTALL_TIMER,
+  endreTimeregistrering,
+  TIMEREGISTRERING_ENDRE_FEIL,
+  TIMEREGISTRERING_PROSJEKT_FEIL,
   type TimeforingGrunnlag,
 } from "./timeregistrering";
 
@@ -167,5 +170,35 @@ describe("finnVedNavn og losTimeforingMaal", () => {
     expect(maal(losTimeforingMaal(grunnlag(), { hus: "hytta", prosjekt: "bad" }))).toContain("Velg blant: KJV12, Blikkboksen");
     expect(maal(losTimeforingMaal(grunnlag(), {}))).toContain("Oppgi hus og prosjekt");
     expect(maal(losTimeforingMaal({ eiendommer: [], mine: [], timerDenneUken: 0 }, { prosjekt: "bad" }))).toContain("Ingen hus har delprosjekter");
+  });
+});
+
+describe("endreTimeregistrering", () => {
+  it("endrer egne føringer, men ikke andres, og beholder klokkeslettene", async () => {
+    const prisma = await createTestDb();
+    const eiendom = await prisma.bolig.create({ data: { tittel: "A", adresse: "A", by: "Ålesund", type: "salg", beskrivelse: "" } });
+    const bad = await prisma.delprosjekt.create({ data: { eiendomId: eiendom.id, navn: "Bad" } });
+    const gulv = await prisma.delprosjekt.create({ data: { eiendomId: eiendom.id, navn: "Gulv" } });
+    const magnus = await prisma.adminUser.create({ data: { brukernavn: "magnus", passord: "x", navn: "Magnus" } });
+    const simen = await prisma.adminUser.create({ data: { brukernavn: "simen", passord: "x", navn: "Simen" } });
+    const inn = new Date("2026-12-17T07:00:00.000Z");
+    const rad = await prisma.timeregistrering.create({
+      data: { delprosjektId: bad.id, brukerId: magnus.id, dato: new Date("2026-12-17T00:00:00.000Z"), antallTimer: 8, beskrivelse: "Fliser", klokketInn: inn, klokketUt: new Date("2026-12-17T15:00:00.000Z") },
+    });
+    const endring = { dato: new Date("2026-12-16T00:00:00.000Z"), antallTimer: 7.5, beskrivelse: null, delprosjektId: gulv.id };
+
+    await expect(endreTimeregistrering(prisma, rad.id, simen.id, endring)).rejects.toThrow(TIMEREGISTRERING_ENDRE_FEIL);
+    await expect(endreTimeregistrering(prisma, rad.id, magnus.id, { ...endring, delprosjektId: 9999 })).rejects.toThrow(TIMEREGISTRERING_PROSJEKT_FEIL);
+    expect((await prisma.timeregistrering.findUniqueOrThrow({ where: { id: rad.id } })).antallTimer).toBe(8);
+
+    await endreTimeregistrering(prisma, rad.id, magnus.id, endring);
+    const etter = await prisma.timeregistrering.findUniqueOrThrow({ where: { id: rad.id } });
+    expect(etter).toMatchObject({ antallTimer: 7.5, beskrivelse: null, delprosjektId: gulv.id, brukerId: magnus.id });
+    expect(etter.dato.toISOString()).toBe("2026-12-16T00:00:00.000Z");
+    expect(etter.klokketInn).toEqual(inn);
+
+    // Uten prosjekt i endringen står prosjektet som det var.
+    await endreTimeregistrering(prisma, rad.id, magnus.id, { dato: endring.dato, antallTimer: 2, beskrivelse: "Fug" });
+    expect(await prisma.timeregistrering.findUniqueOrThrow({ where: { id: rad.id } })).toMatchObject({ antallTimer: 2, beskrivelse: "Fug", delprosjektId: gulv.id });
   });
 });

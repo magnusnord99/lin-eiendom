@@ -3,7 +3,14 @@
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { opprettTimeregistrering, tolkKalenderdato, validerTimeforing } from "@/lib/timeregistrering";
+import {
+  endreTimeregistrering,
+  opprettTimeregistrering,
+  tolkKalenderdato,
+  validerTimeforing,
+  TIMEREGISTRERING_ENDRE_FEIL,
+  TIMEREGISTRERING_PROSJEKT_FEIL,
+} from "@/lib/timeregistrering";
 import { avbrytStempling, klokkInn, klokkUt, STEMPLING_MELDINGER } from "@/lib/stempling";
 
 export type TimeforingResultat = { ok: true; id: number } | { ok: false; feilmelding: string };
@@ -37,6 +44,35 @@ export async function forTimerAction(input: {
     return { ok: true, id: rad.id };
   } catch (err) {
     console.error("Uventet feil ved timeføring:", err);
+    return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
+  }
+}
+
+// Endrer en føring den innloggede brukeren selv har gjort.
+export async function endreTimerAction(
+  id: number,
+  input: { dato: string; antallTimer: number; beskrivelse?: string; delprosjektId?: number }
+): Promise<{ ok: true } | { ok: false; feilmelding: string }> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) throw new Error("Ikke autorisert.");
+
+  const beskrivelse = typeof input.beskrivelse === "string" ? input.beskrivelse.trim() : "";
+  const feil = validerTimeforing({ dato: input.dato, antallTimer: input.antallTimer, beskrivelse });
+  if (feil) return { ok: false, feilmelding: feil };
+
+  try {
+    await endreTimeregistrering(prisma, id, Number(session.user.id), {
+      dato: tolkKalenderdato(input.dato)!,
+      antallTimer: input.antallTimer,
+      beskrivelse: beskrivelse || null,
+      delprosjektId: input.delprosjektId,
+    });
+    return { ok: true };
+  } catch (err) {
+    if (err instanceof Error && [TIMEREGISTRERING_ENDRE_FEIL, TIMEREGISTRERING_PROSJEKT_FEIL].includes(err.message)) {
+      return { ok: false, feilmelding: err.message };
+    }
+    console.error("Uventet feil ved endring av timer:", err);
     return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
   }
 }
