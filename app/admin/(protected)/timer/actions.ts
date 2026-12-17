@@ -4,6 +4,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { opprettTimeregistrering, tolkKalenderdato, validerTimeforing } from "@/lib/timeregistrering";
+import { avbrytStempling, klokkInn, klokkUt, STEMPLING_MELDINGER } from "@/lib/stempling";
 
 export type TimeforingResultat = { ok: true; id: number } | { ok: false; feilmelding: string };
 
@@ -38,4 +39,45 @@ export async function forTimerAction(input: {
     console.error("Uventet feil ved timeføring:", err);
     return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
   }
+}
+
+export type KlokkeResultat<T> = { ok: true; data: T } | { ok: false; feilmelding: string };
+
+async function medBruker<T>(handling: (brukerId: number) => Promise<T>): Promise<KlokkeResultat<T>> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) throw new Error("Ikke autorisert.");
+  try {
+    return { ok: true, data: await handling(Number(session.user.id)) };
+  } catch (err) {
+    if (err instanceof Error && STEMPLING_MELDINGER.includes(err.message)) return { ok: false, feilmelding: err.message };
+    console.error("Uventet feil i stempleklokken:", err);
+    return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
+  }
+}
+
+// Starter klokken for den innloggede brukeren på valgt prosjekt.
+export async function klokkInnAction(delprosjektId: number): Promise<KlokkeResultat<null>> {
+  return medBruker(async (brukerId) => {
+    await klokkInn(prisma, { brukerId, delprosjektId }, new Date());
+    return null;
+  });
+}
+
+// Stopper klokken og fører timene. Uten `antallTimer` brukes tiden på klokken.
+export async function klokkUtAction(input: {
+  antallTimer?: number | null;
+  beskrivelse?: string;
+}): Promise<KlokkeResultat<{ id: number; antallTimer: number; dato: string }>> {
+  const beskrivelse = typeof input.beskrivelse === "string" ? input.beskrivelse.trim() : "";
+  if (beskrivelse.length > 500) return { ok: false, feilmelding: "Beskrivelsen er for lang." };
+  const antallTimer = typeof input.antallTimer === "number" ? input.antallTimer : null;
+  return medBruker((brukerId) => klokkUt(prisma, { brukerId, antallTimer, beskrivelse }, new Date()));
+}
+
+// Forkaster innstemplingen uten å føre timer.
+export async function avbrytStemplingAction(): Promise<KlokkeResultat<null>> {
+  return medBruker(async (brukerId) => {
+    await avbrytStempling(prisma, brukerId);
+    return null;
+  });
 }
