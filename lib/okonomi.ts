@@ -294,6 +294,10 @@ export type PrognosePost = {
   fraDato?: string | null; tilDato?: string | null; sikkerhet?: string;
 };
 
+// Et planlagt salg i prognosen. `kostnadProsent` er megler og andre salgskostnader
+// i prosent av salgssummen.
+export type PlanlagtSalg = { dato: string; sum: number; kostnadProsent?: number };
+
 export type PrognoseManed = {
   // åååå-mm
   maned: string;
@@ -306,7 +310,9 @@ export type PrognoseManed = {
   renter: number;
   avdrag: number;
   gebyr: number;
-  // Inntekt − drift − renter − gebyr − avdrag.
+  // Netto fra et planlagt salg denne måneden: salgssum − salgskostnader − innfridd lån.
+  salg: number;
+  // Inntekt − drift − renter − gebyr − avdrag + salg.
   kontantstrom: number;
   // Summen av kontantstrømmen fra og med første måned i prognosen.
   akkumulert: number;
@@ -321,10 +327,19 @@ const to = (tall: number) => String(tall).padStart(2, "0");
 // En løpende post teller med hele beløpet i hver måned den gjelder minst én dag,
 // årsbeløp fordeles likt på tolv måneder, og en engangspost havner i måneden den forfaller.
 // Lån betales med terminene som forfaller i måneden; første termin er én måned etter utbetaling.
-export function beregnPrognose(input: { laan: LaanVilkaar[]; poster: PrognosePost[]; iDag: string; maneder?: number }): PrognoseManed[] {
+// Med et planlagt salg innfris lånene i salgsmåneden, nettoen kommer inn som `salg`,
+// og etter det har boligen verken inntekter, kostnader eller lån.
+export function beregnPrognose(input: {
+  laan: LaanVilkaar[];
+  poster: PrognosePost[];
+  iDag: string;
+  maneder?: number;
+  salg?: PlanlagtSalg | null;
+}): PrognoseManed[] {
   const [startAar, startManed] = input.iDag.split("-").map(Number);
   const resultat: PrognoseManed[] = [];
   let akkumulert = 0;
+  let solgt = input.salg != null && input.salg.dato < `${startAar}-${to(startManed)}-01`;
 
   for (let i = 0; i < (input.maneder ?? 24); i++) {
     const aar = startAar + Math.floor((startManed - 1 + i) / 12);
@@ -333,6 +348,11 @@ export function beregnPrognose(input: { laan: LaanVilkaar[]; poster: PrognosePos
     const forste = `${nokkel}-01`;
     const siste = `${nokkel}-${to(sisteDag(aar, maned))}`;
     const forrigeSiste = new Date(Date.UTC(aar, maned - 1, 0)).toISOString().slice(0, 10);
+
+    if (solgt) {
+      resultat.push({ maned: nokkel, inntekt: 0, inntektAvtalt: 0, drift: 0, renter: 0, avdrag: 0, gebyr: 0, salg: 0, kontantstrom: 0, akkumulert: rundTilOre(akkumulert), hendelser: [] });
+      continue;
+    }
 
     let inntekt = 0, inntektAvtalt = 0, drift = 0;
     const hendelser: string[] = [];
@@ -371,12 +391,25 @@ export function beregnPrognose(input: { laan: LaanVilkaar[]; poster: PrognosePos
       }
     }
 
-    const kontantstrom = inntekt - drift - renter - gebyr - avdrag;
+    let salg = 0;
+    if (input.salg != null && input.salg.dato <= siste) {
+      // Lån som er utbetalt innfris med det som står igjen etter månedens terminer.
+      const restgjeld = input.laan.reduce((sum, laan) => {
+        if (laan.startDato > siste) return sum;
+        return sum + restgjeldEtter(laan, Math.min(laan.lopetidAar * 12, Math.max(0, helemaneder(laan.startDato, siste))));
+      }, 0);
+      salg = input.salg.sum * (1 - (input.salg.kostnadProsent ?? 0) / 100) - restgjeld;
+      hendelser.push("Salg, lånene innfris");
+      solgt = true;
+    }
+
+    const kontantstrom = inntekt - drift - renter - gebyr - avdrag + salg;
     akkumulert += kontantstrom;
     resultat.push({
       maned: nokkel,
       inntekt: rundTilOre(inntekt),
       inntektAvtalt: rundTilOre(inntektAvtalt),
+      salg: rundTilOre(salg),
       drift: rundTilOre(drift),
       renter: rundTilOre(renter),
       avdrag: rundTilOre(avdrag),
@@ -392,9 +425,9 @@ export function beregnPrognose(input: { laan: LaanVilkaar[]; poster: PrognosePos
 // Legger sammen prognoser for flere eiendommer, måned for måned.
 export function summerPrognoser(prognoser: Array<{ tittel: string; maneder: PrognoseManed[] }>): PrognoseManed[] {
   const lengde = Math.max(0, ...prognoser.map((p) => p.maneder.length));
-  const felt = ["inntekt", "inntektAvtalt", "drift", "renter", "avdrag", "gebyr", "kontantstrom", "akkumulert"] as const;
+  const felt = ["inntekt", "inntektAvtalt", "drift", "renter", "avdrag", "gebyr", "salg", "kontantstrom", "akkumulert"] as const;
   return Array.from({ length: lengde }, (_, i) => {
-    const rad: PrognoseManed = { maned: "", inntekt: 0, inntektAvtalt: 0, drift: 0, renter: 0, avdrag: 0, gebyr: 0, kontantstrom: 0, akkumulert: 0, hendelser: [] };
+    const rad: PrognoseManed = { maned: "", inntekt: 0, inntektAvtalt: 0, drift: 0, renter: 0, avdrag: 0, gebyr: 0, salg: 0, kontantstrom: 0, akkumulert: 0, hendelser: [] };
     for (const { tittel, maneder } of prognoser) {
       const m = maneder[i];
       if (!m) continue;
@@ -406,8 +439,9 @@ export function summerPrognoser(prognoser: Array<{ tittel: string; maneder: Prog
   });
 }
 
-// Første måned (åååå-mm) i prognosen med positiv kontantstrøm, eller null.
-export const forstePlussManed = (prognose: PrognoseManed[]): string | null => prognose.find((m) => m.kontantstrom > 0)?.maned ?? null;
+// Første måned (åååå-mm) i prognosen med positiv løpende kontantstrøm, eller null.
+// Et salg teller ikke: det er en engangssum, ikke at driften går i pluss.
+export const forstePlussManed = (prognose: PrognoseManed[]): string | null => prognose.find((m) => m.kontantstrom - m.salg > 0)?.maned ?? null;
 
 // ---------- Database ----------
 
@@ -545,4 +579,13 @@ export async function slettPost(prisma: PrismaClient, eiendomId: number, id: num
   if (!Number.isInteger(id)) throw new Error(POST_FEIL);
   const resultat = await prisma.okonomipost.deleteMany({ where: { id, eiendomId } });
   if (resultat.count === 0) throw new Error(POST_FEIL);
+}
+
+// Det planlagte salget av en bolig, slik månedsprognosen trenger det, eller null når
+// det ikke er planlagt noe salg. Uten salgssum brukes anslått verdi: etter oppussing
+// hvis den er satt, ellers dagens verdi, ellers det boligen har kostet.
+export function planlagtSalgFor(e: EiendomOkonomi, kostnadProsent = 0): PlanlagtSalg | null {
+  if (e.status === "solgt" || e.planlagtSalgDato == null) return null;
+  const sum = e.planlagtSalgssum ?? e.estimertVerdiEtterOppussing ?? e.estimertVerdiNa ?? (e.kjopesum ?? 0) + e.sumUtgifter;
+  return { dato: e.planlagtSalgDato, sum, kostnadProsent };
 }

@@ -199,6 +199,38 @@ describe("poster med datoer", () => {
   });
 });
 
+describe("beregnPrognose med planlagt salg", () => {
+  const l = laan({ type: "avdragsfri", belop: 1_000_000, rente: 6, startDato: "2026-01-01", termingebyr: 0 });
+  const leie = { type: "inntekt" as const, navn: "Leie", belop: 10_000, per: "maned" as const, fraDato: null, tilDato: null };
+
+  it("innfrir lånet i salgsmåneden og stopper alt etterpå", () => {
+    const p = beregnPrognose({ laan: [l], poster: [leie], iDag: "2026-12-17", maneder: 5, salg: { dato: "2027-02-17", sum: 3_000_000, kostnadProsent: 2 } });
+    // Før salget: leie inn, renter ut.
+    expect(p[1]).toMatchObject({ maned: "2027-01", inntekt: 10_000, renter: 5_000, salg: 0, kontantstrom: 5_000 });
+    // Salgsmåneden: vanlig måned pluss 3 000 000 − 2 % − 1 000 000 i lån.
+    expect(p[2]).toMatchObject({ maned: "2027-02", inntekt: 10_000, renter: 5_000, salg: 1_940_000, kontantstrom: 1_945_000 });
+    expect(p[2].hendelser).toContain("Salg, lånene innfris");
+    // Etter salget: ingenting, og akkumulert står stille.
+    expect(p[3]).toMatchObject({ maned: "2027-03", inntekt: 0, renter: 0, avdrag: 0, salg: 0, kontantstrom: 0, akkumulert: p[2].akkumulert });
+    expect(p[4].akkumulert).toBe(p[2].akkumulert);
+  });
+
+  it("et salg teller ikke som første måned i pluss, men summeres på tvers av boliger", () => {
+    const utenLeie = beregnPrognose({ laan: [l], poster: [], iDag: "2026-12-17", maneder: 4, salg: { dato: "2027-02-17", sum: 3_000_000 } });
+    expect(forstePlussManed(utenLeie)).toBeNull();
+    const annen = beregnPrognose({ laan: [l], poster: [], iDag: "2026-12-17", maneder: 4 });
+    const samlet = summerPrognoser([{ tittel: "A", maneder: utenLeie }, { tittel: "B", maneder: annen }]);
+    expect(samlet[2]).toMatchObject({ salg: 2_000_000, renter: 10_000, kontantstrom: 1_990_000 });
+    expect(samlet[3]).toMatchObject({ salg: 0, renter: 5_000, kontantstrom: -5_000 });
+    expect(samlet[2].hendelser).toContain("A: Salg, lånene innfris");
+  });
+
+  it("en bolig som alt er solgt gir bare tomme måneder", () => {
+    const p = beregnPrognose({ laan: [l], poster: [leie], iDag: "2026-12-17", maneder: 2, salg: { dato: "2026-11-30", sum: 3_000_000 } });
+    expect(p.map((m) => m.kontantstrom)).toEqual([0, 0]);
+  });
+});
+
 describe("beregnPrognose", () => {
   it("legger leie fra startmåneden, årsbeløp hver måned og engangsposter i sin måned", () => {
     const prognose = beregnPrognose({
