@@ -106,6 +106,9 @@ export type MinTimeforing = {
   delprosjektNavn: string;
   eiendomId: number;
   eiendomTittel: string;
+  // Klokkeslett for inn og ut når timene er ført med klokken.
+  klokketInn?: string | null;
+  klokketUt?: string | null;
 };
 
 export type TimeforingGrunnlag = {
@@ -141,6 +144,8 @@ export async function hentTimeforingGrunnlag(
         dato: true,
         antallTimer: true,
         beskrivelse: true,
+        klokketInn: true,
+        klokketUt: true,
         delprosjektId: true,
         delprosjekt: { select: { navn: true, eiendomId: true, eiendom: { select: { tittel: true } } } },
       },
@@ -179,6 +184,8 @@ export async function hentTimeforingGrunnlag(
       delprosjektNavn: rad.delprosjekt.navn,
       eiendomId: rad.delprosjekt.eiendomId,
       eiendomTittel: rad.delprosjekt.eiendom.tittel,
+      klokketInn: rad.klokketInn?.toISOString() ?? null,
+      klokketUt: rad.klokketUt?.toISOString() ?? null,
     })),
     timerDenneUken: mineRader
       .filter((rad) => rad.dato.getTime() >= mandag && rad.dato.getTime() < sondag)

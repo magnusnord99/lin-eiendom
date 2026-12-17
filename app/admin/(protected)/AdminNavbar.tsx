@@ -8,6 +8,7 @@ import { ExternalLink, LogOut, Menu, Settings, UserRound, X } from "lucide-react
 import TemaKnapp from "@/components/TemaKnapp";
 import { CHAT_LEST } from "@/components/admin/chatHendelser";
 import { INNSTILLINGER_SIDER } from "@/components/admin/InnstillingerFaner";
+import { medgaatt, useNaa } from "@/components/admin/useNaa";
 
 const LENKER = [
   { href: "/admin/boliger", navn: "Boliger" },
@@ -61,14 +62,41 @@ function useUlestChat(start: number): number {
   return hentet && hentet.fra === start ? hentet.ulest : start;
 }
 
+// Knappen til timeføringen. Er brukeren klokket inn, viser den tiden som har gått.
+function TimerKnapp({ aktiv, klokketInnSiden }: { aktiv: boolean; klokketInnSiden: string | null }) {
+  const naa = useNaa();
+  const sekunder = klokketInnSiden && naa != null ? naa - Math.floor(new Date(klokketInnSiden).getTime() / 1000) : null;
+  return (
+    <Link
+      href="/admin/timer"
+      className={`flex items-center gap-2 px-3 py-2 lg:py-1.5 rounded text-sm font-semibold whitespace-nowrap transition-colors ${
+        aktiv ? "bg-white text-[var(--primary)]" : "bg-white/15 hover:bg-white/25"
+      }`}
+    >
+      {klokketInnSiden ? (
+        <>
+          <span aria-hidden className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
+          <span className="sr-only">Klokket inn, </span>
+          <span className="tabular-nums">{sekunder == null ? "Klokket inn" : medgaatt(sekunder)}</span>
+        </>
+      ) : (
+        "+ Før timer"
+      )}
+    </Link>
+  );
+}
+
 export default function AdminNavbar({
   brukerNavn,
   ulestEpost = 0,
   ulestChat: ulestChatStart = 0,
+  klokketInnSiden = null,
 }: {
   brukerNavn: string;
   ulestEpost?: number;
   ulestChat?: number;
+  // Tidspunktet brukeren klokket inn, når klokken går.
+  klokketInnSiden?: string | null;
 }) {
   const pathname = usePathname();
   const ulestChat = useUlestChat(ulestChatStart);
@@ -104,14 +132,7 @@ export default function AdminNavbar({
               <img src="/logo" alt="" width={32} height={32} className="w-8 h-8 rounded-md object-contain" />
               <span className="font-semibold text-sm whitespace-nowrap hidden xl:block pr-1">Yappuccino</span>
             </Link>
-            <Link
-              href="/admin/timer"
-              className={`px-3 py-2 lg:py-1.5 rounded text-sm font-semibold whitespace-nowrap transition-colors ${
-                pathname.startsWith("/admin/timer") ? "bg-white text-[var(--primary)]" : "bg-white/15 hover:bg-white/25"
-              }`}
-            >
-              + Før timer
-            </Link>
+            <TimerKnapp aktiv={pathname.startsWith("/admin/timer")} klokketInnSiden={klokketInnSiden} />
             <nav aria-label="Hovedmeny" className="hidden lg:flex items-center gap-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none]">
               {LENKER.map((lenke) => (
                 <Link

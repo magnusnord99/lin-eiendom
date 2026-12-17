@@ -99,6 +99,7 @@ model AdminUser {
   rolle              String             @default("eier")
   opprettet          DateTime           @default(now())
   timeregistreringer Timeregistrering[]
+  innstempling       Innstempling?
   kapitalinnskudd    Kapitalinnskudd[]
   utgifterBetalt     Utgift[]           @relation("UtgiftBetaltAv")
   dokumenter         Dokument[]
@@ -127,6 +128,7 @@ model Delprosjekt {
   opprettet          DateTime           @default(now())
   oppdatert          DateTime           @updatedAt
   timeregistreringer Timeregistrering[]
+  innstemplinger     Innstempling[]
   utgifter           Utgift[]
   dokumenter         Dokument[]
   budsjettposter     Budsjettpost[]
@@ -171,8 +173,22 @@ model Timeregistrering {
   dato          DateTime
   antallTimer   Float
   beskrivelse   String?
+  // Satt når timene er ført med klokken (inn og ut), ellers tomme.
+  klokketInn    DateTime?
+  klokketUt     DateTime?
   opprettet     DateTime    @default(now())
   oppdatert     DateTime    @updatedAt
+}
+
+// En bruker som er klokket inn akkurat nå. Raden blir til en Timeregistrering og
+// slettes når brukeren klokker ut, så hver bruker har høyst én.
+model Innstempling {
+  id            Int         @id @default(autoincrement())
+  brukerId      Int         @unique
+  bruker        AdminUser   @relation(fields: [brukerId], references: [id], onDelete: Cascade)
+  delprosjektId Int
+  delprosjekt   Delprosjekt @relation(fields: [delprosjektId], references: [id], onDelete: Cascade)
+  startet       DateTime    @default(now())
 }
 
 model Kapitalinnskudd {

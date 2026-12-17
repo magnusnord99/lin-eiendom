@@ -4,15 +4,19 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { MinTimeforing, TimeforingGrunnlag } from "@/lib/timeregistrering";
 import { slettTimeregistreringAction } from "@/app/admin/(protected)/boliger/[id]/delprosjekter/actions";
-import { forTimerAction } from "./actions";
+import type { AktivStempling } from "@/lib/stempling";
+import { avbrytStemplingAction, forTimerAction, klokkInnAction, klokkUtAction } from "./actions";
+import Stempleklokke from "./Stempleklokke";
 
 // Timeføring med få trykk: hus og prosjekt er forhåndsvalgt fra forrige føring,
-// timer velges med knapper, og dagen er i dag med mindre noe annet velges.
+// timer velges med knapper, og dagen er i dag med mindre noe annet velges. Den som
+// jobber akkurat nå kan i stedet klokke inn, og får timene ført når de klokker ut.
 
 const HURTIGVALG = [1, 2, 3, 4, 5, 6, 7, 8];
 const UVENTET = "Noe gikk galt. Prøv igjen.";
 const timerFormat = new Intl.NumberFormat("nb-NO", { maximumFractionDigits: 2 });
 const ukedag = new Intl.DateTimeFormat("nb-NO", { weekday: "short", timeZone: "UTC" });
+const klokkeslett = new Intl.DateTimeFormat("nb-NO", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Oslo" });
 
 function dagFor(iso: string, antall: number): string {
   return new Date(new Date(`${iso}T00:00:00.000Z`).getTime() - antall * 86_400_000).toISOString().slice(0, 10);
@@ -40,10 +44,13 @@ export default function TimeforingSkjema({
   grunnlag,
   iDag,
   startHus,
+  aktiv = null,
 }: {
   grunnlag: TimeforingGrunnlag;
   iDag: string;
   startHus?: string;
+  // Satt når brukeren er klokket inn akkurat nå.
+  aktiv?: AktivStempling | null;
 }) {
   const router = useRouter();
   const { eiendommer, mine } = grunnlag;
@@ -101,6 +108,56 @@ export default function TimeforingSkjema({
     }
   }
 
+  async function klokkInn() {
+    if (!delprosjekt) return setFeil("Velg et prosjekt.");
+    setLaster(true);
+    setFeil("");
+    setKvittering(null);
+    try {
+      const resultat = await klokkInnAction(delprosjekt.id);
+      if (!resultat.ok) setFeil(resultat.feilmelding);
+      router.refresh();
+    } catch {
+      setFeil(UVENTET);
+    } finally {
+      setLaster(false);
+    }
+  }
+
+  async function klokkUt(input: { antallTimer: number | null; beskrivelse: string }) {
+    if (!aktiv) return;
+    setLaster(true);
+    setFeil("");
+    try {
+      const resultat = await klokkUtAction(input);
+      if (resultat.ok) {
+        const { id, antallTimer, dato: dag } = resultat.data;
+        setKvittering({ id, tekst: `Klokket ut. Ført ${timerFormat.format(antallTimer)} t på ${aktiv.delprosjektNavn} (${aktiv.eiendomTittel}), ${dagNavn(dag, iDag)}.` });
+      } else {
+        setFeil(resultat.feilmelding);
+      }
+      router.refresh();
+    } catch {
+      setFeil(UVENTET);
+    } finally {
+      setLaster(false);
+    }
+  }
+
+  async function forkast() {
+    setLaster(true);
+    setFeil("");
+    try {
+      const resultat = await avbrytStemplingAction();
+      if (!resultat.ok) setFeil(resultat.feilmelding);
+      router.refresh();
+    } catch {
+      setFeil(UVENTET);
+    } finally {
+      setLaster(false);
+    }
+  }
+
   async function slett(id: number) {
     setSlettendeId(id);
     setFeil("");
@@ -138,6 +195,14 @@ export default function TimeforingSkjema({
             Angre
           </button>
         </div>
+      )}
+
+      {aktiv && (
+        <>
+          <Stempleklokke aktiv={aktiv} visHus={eiendommer.length > 1} laster={laster} onKlokkUt={(input) => void klokkUt(input)} onForkast={() => void forkast()} />
+          {feil && <p role="alert" className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
+          <h2 className="text-sm font-semibold text-[var(--muted)] pt-2">Eller før timer etterpå</h2>
+        </>
       )}
 
       {/* Mobil: én kolonne (snarvei, skjema, siste føringer). PC: skjemaet til venstre og resten i en sidekolonne. */}
@@ -248,7 +313,7 @@ export default function TimeforingSkjema({
           />
         </div>
 
-        {feil && <p role="alert" className="lg:col-span-2 text-red-600 dark:text-red-400 text-sm">{feil}</p>}
+        {feil && !aktiv && <p role="alert" className="lg:col-span-2 text-red-600 dark:text-red-400 text-sm">{feil}</p>}
 
         <button
           type="submit"
@@ -263,6 +328,21 @@ export default function TimeforingSkjema({
                 ? "Velg prosjekt"
                 : "Velg antall timer"}
         </button>
+
+        {!aktiv && (
+          <div className="lg:col-span-2 border-t border-[var(--border)] pt-5">
+            <p className="text-sm font-semibold text-[var(--foreground)]">Jobber du nå?</p>
+            <p className="text-sm text-[var(--muted)] mb-3">Klokk inn når du starter og ut når du er ferdig, så føres timene av seg selv.</p>
+            <button
+              type="button"
+              disabled={laster || delprosjekt == null}
+              onClick={() => void klokkInn()}
+              className="w-full px-4 py-3.5 rounded-lg border border-[var(--primary-text)] text-[var(--primary-text)] text-base font-semibold hover:bg-[var(--primary)] hover:text-white transition-colors disabled:opacity-50"
+            >
+              {delprosjekt == null ? "Velg prosjekt for å klokke inn" : `Klokk inn på ${delprosjekt.navn} nå`}
+            </button>
+          </div>
+        )}
       </form>
 
       <aside className="contents lg:block lg:order-2 lg:space-y-6 lg:sticky lg:top-6">
@@ -302,6 +382,7 @@ export default function TimeforingSkjema({
                   </p>
                   <p className="text-xs text-[var(--muted)] truncate">
                     {stor(dagNavn(rad.dato, iDag))}
+                    {rad.klokketInn && rad.klokketUt ? `, ${klokkeslett.format(new Date(rad.klokketInn))}–${klokkeslett.format(new Date(rad.klokketUt))}` : ""}
                     {rad.beskrivelse ? ` – ${rad.beskrivelse}` : ""}
                   </p>
                 </div>
