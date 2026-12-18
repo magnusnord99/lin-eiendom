@@ -321,15 +321,21 @@ export async function settOppgaveStatus(
   await prisma.oppgave.update({ where: { id }, data: { status, ferdigDato } });
 }
 
-// Rask oppdatering av hvor mye som er gjort, uten å røre resten. En oppgave som ikke
-// er startet flyttes til «pågår» når noe er gjort. 100 % gjør den ikke ferdig av seg selv.
-export async function settOppgaveFremdrift(prisma: PrismaClient, id: number, prosentFerdig: number): Promise<void> {
+// Statusen skyveren gir: 0 % er ikke startet, 100 % er ferdig, alt imellom pågår.
+export function statusForFremdrift(prosentFerdig: number): OppgaveStatus {
+  return prosentFerdig <= 0 ? "apen" : prosentFerdig >= 100 ? "ferdig" : "pagar";
+}
+
+// Rask oppdatering av hvor mye som er gjort, uten å røre resten. Statusen følger
+// prosenten: 0 % flytter oppgaven til «ikke startet», 100 % til «ferdig».
+export async function settOppgaveFremdrift(prisma: PrismaClient, id: number, prosentFerdig: number, naa: Date = new Date()): Promise<void> {
   if (!Number.isInteger(id) || id <= 0) throw new Error(OPPGAVE_FEIL);
   if (!erGyldigProsent(prosentFerdig)) throw new Error(FREMDRIFT_FEIL);
-  const forrige = await prisma.oppgave.findUnique({ where: { id }, select: { status: true } });
+  const forrige = await prisma.oppgave.findUnique({ where: { id }, select: { status: true, ferdigDato: true } });
   if (!forrige) throw new Error(OPPGAVE_FEIL);
-  const status = forrige.status === "apen" && prosentFerdig > 0 ? "pagar" : forrige.status;
-  const resultat = await prisma.oppgave.updateMany({ where: { id }, data: { prosentFerdig, status } });
+  const status = statusForFremdrift(prosentFerdig);
+  const ferdigDato = status === "ferdig" ? (forrige.status === "ferdig" && forrige.ferdigDato ? forrige.ferdigDato : naa) : null;
+  const resultat = await prisma.oppgave.updateMany({ where: { id }, data: { prosentFerdig, status, ferdigDato } });
   if (resultat.count === 0) throw new Error(OPPGAVE_FEIL);
 }
 
