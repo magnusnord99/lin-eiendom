@@ -7,6 +7,7 @@ import {
   OPPGAVE_STATUSER,
   OPPGAVE_STATUS_LABELS,
   tellFremdrift,
+  statusForFremdrift,
   erPaPause,
   venterPa,
   starterForTidlig,
@@ -385,11 +386,12 @@ export default function OppgaveTavle({
     });
   }
 
-  // Skyveren på kortet: hvor mye som er gjort. En oppgave som ikke er startet flyttes til «pågår».
+  // Skyveren på kortet: hvor mye som er gjort. Helt til 0 flytter oppgaven til «ikke startet»,
+  // helt til 100 til «ferdig», og alt imellom til «pågår».
   function byttFremdrift(oppgave: OppgaveKort, prosentFerdig: number) {
     setListeFeil("");
     startOvergang(async () => {
-      const status = oppgave.status === "apen" && prosentFerdig > 0 ? "pagar" : oppgave.status;
+      const status = statusForFremdrift(prosentFerdig);
       settOptimistiskStatus({ id: oppgave.id, status, prosentFerdig });
       try {
         const resultat = await settOppgaveFremdriftAction(oppgave.eiendomId, oppgave.id, prosentFerdig);
