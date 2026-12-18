@@ -75,6 +75,7 @@ export async function sendNyEpostAction(input: {
   emne: string;
   tekst: string;
   nokkel: string;
+  medSignatur?: boolean;
 }): Promise<({ ok: true } & { tradId: number }) | { ok: false; feilmelding: string }> {
   const apiNokkel = process.env.RESEND_API_KEY;
   if (!apiNokkel) return { ok: false, feilmelding: SENDING_IKKE_SATT_OPP };
@@ -89,7 +90,7 @@ export async function sendNyEpostAction(input: {
     const sendt = await sendNyEpost(
       prisma,
       brukerId,
-      { postkasseId, til: String(input.til ?? ""), kopi: String(input.kopi ?? ""), emne: String(input.emne ?? ""), tekst: String(input.tekst ?? ""), nokkel },
+      { postkasseId, til: String(input.til ?? ""), kopi: String(input.kopi ?? ""), emne: String(input.emne ?? ""), tekst: String(input.tekst ?? ""), nokkel, medSignatur: input.medSignatur !== false },
       lagAvsender(new Resend(apiNokkel))
     );
     tradId = sendt.tradId;

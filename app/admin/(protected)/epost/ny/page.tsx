@@ -6,6 +6,7 @@ import { hentPostkasser, sikreFelleskasse } from "@/lib/innboks/postkasse";
 import Sidemeny from "../Sidemeny";
 import { innloggetBrukerId } from "../felles";
 import NyEpostSkjema from "./NyEpostSkjema";
+import { hentSignaturinfo } from "@/lib/signatur";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export default async function NyEpostPage({ searchParams }: { searchParams: Prom
   const postkasser = await hentPostkasser(prisma, brukerId);
   const domene = epostDomener()[0];
   const onsket = (await searchParams).postkasse;
+  const signatur = await hentSignaturinfo(prisma, brukerId);
   const valgt = postkasser.find((p) => String(p.id) === onsket) ?? postkasser[0];
 
   return (
@@ -35,6 +37,7 @@ export default async function NyEpostPage({ searchParams }: { searchParams: Prom
           <NyEpostSkjema
             postkasser={postkasser.map((p) => ({ id: p.id, navn: p.navn, adresse: `${p.adresse}@${domene}` }))}
             valgtPostkasse={valgt.id}
+            signatur={signatur}
           />
         </section>
       </div>

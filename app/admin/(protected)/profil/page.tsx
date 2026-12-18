@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { krevInnloggetSesjon } from "@/lib/auth";
 import { hentProfil } from "@/lib/profil";
 import { ROLLE_LABELS, PASSORD_MIN_LENGDE, type Rolle } from "@/lib/invitasjon";
-import { NavnSkjema, EpostSkjema, PassordSkjema, Utseende } from "./ProfilSkjema";
+import { hentSignaturinfo } from "@/lib/signatur";
+import { NavnSkjema, EpostSkjema, PassordSkjema, SignaturSkjema, Utseende } from "./ProfilSkjema";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export default async function ProfilPage() {
 
   const domene = (process.env.EPOST_DOMENER ?? "yappucci.no").split(",")[0].trim();
   const rolle = ROLLE_LABELS[profil.rolle as Rolle] ?? profil.rolle;
+  const signatur = await hentSignaturinfo(prisma, profil.id);
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
@@ -37,6 +39,17 @@ export default async function ProfilPage() {
           Adressen du logger inn med. Lenker for nytt passord sendes også hit.
         </p>
         <EpostSkjema epost={profil.epost} />
+      </section>
+
+      <section className={kort}>
+        <h2 className="font-semibold text-[var(--foreground)] mb-1">E-postsignatur</h2>
+        <p className="text-sm text-[var(--muted)] mb-5">Legges nederst i e-poster du sender fra appen. Alle bruker samme mal.</p>
+        <SignaturSkjema
+          navn={profil.navn}
+          tittel={signatur?.tittel ?? null}
+          telefon={signatur?.telefon ?? null}
+          avsenderadresse={`${profil.postkasse ?? "post"}@${domene}`}
+        />
       </section>
 
       <section className={kort}>

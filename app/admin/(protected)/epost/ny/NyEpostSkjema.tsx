@@ -3,11 +3,21 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Send } from "lucide-react";
+import Link from "next/link";
 import { sendNyEpostAction } from "../actions";
+import { lagSignatur, type Signaturinfo } from "@/lib/signatur";
 
 type Postkasse = { id: number; navn: string; adresse: string };
 
-export default function NyEpostSkjema({ postkasser, valgtPostkasse }: { postkasser: Postkasse[]; valgtPostkasse: number }) {
+export default function NyEpostSkjema({
+  postkasser,
+  valgtPostkasse,
+  signatur,
+}: {
+  postkasser: Postkasse[];
+  valgtPostkasse: number;
+  signatur: Signaturinfo | null;
+}) {
   const router = useRouter();
   // Én nøkkel per skjema: sendes skjemaet to ganger, blir det likevel bare én e-post.
   const [nokkel] = useState(() => crypto.randomUUID());
@@ -17,6 +27,7 @@ export default function NyEpostSkjema({ postkasser, valgtPostkasse }: { postkass
   const [visKopi, setVisKopi] = useState(false);
   const [emne, setEmne] = useState("");
   const [tekst, setTekst] = useState("");
+  const [brukSignatur, setBrukSignatur] = useState(signatur != null);
   const [laster, setLaster] = useState(false);
   const [feil, setFeil] = useState("");
 
@@ -26,7 +37,7 @@ export default function NyEpostSkjema({ postkasser, valgtPostkasse }: { postkass
     setLaster(true);
     setFeil("");
     try {
-      const resultat = await sendNyEpostAction({ postkasseId, til, kopi: visKopi ? kopi : "", emne, tekst, nokkel });
+      const resultat = await sendNyEpostAction({ postkasseId, til, kopi: visKopi ? kopi : "", emne, tekst, nokkel, medSignatur: brukSignatur });
       if (resultat.ok) {
         router.push(`/admin/epost/${resultat.tradId}`);
         router.refresh();
@@ -94,6 +105,23 @@ export default function NyEpostSkjema({ postkasser, valgtPostkasse }: { postkass
         <label htmlFor="epost-tekst" className={etikett}>Melding</label>
         <textarea id="epost-tekst" rows={14} value={tekst} onChange={(e) => setTekst(e.target.value)} className={`${felt} leading-relaxed`} />
       </div>
+
+      {signatur && (
+        <div>
+          <label className="inline-flex items-center gap-2 text-sm text-[var(--foreground)]">
+            <input type="checkbox" checked={brukSignatur} onChange={(e) => setBrukSignatur(e.target.checked)} className="w-4 h-4" />
+            Legg til signatur
+          </label>
+          {brukSignatur && (
+            <pre className="mt-2 whitespace-pre-wrap font-sans text-sm leading-relaxed text-[var(--muted)] border-l-2 border-[var(--border)] pl-3">
+              {lagSignatur(signatur, postkasser.find((p) => p.id === postkasseId)?.adresse ?? "")}
+            </pre>
+          )}
+          <p className="text-xs text-[var(--muted)] mt-1">
+            Rolle og telefon endres på <Link href="/admin/profil" className="text-[var(--primary-text)] hover:underline">profilen din</Link>.
+          </p>
+        </div>
+      )}
 
       {feil && <p role="alert" className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
 

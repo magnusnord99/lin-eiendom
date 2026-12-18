@@ -3,6 +3,7 @@ import { epostDomener, tolkAdresse } from "./adresse";
 import { FELLES_ADRESSE } from "./mottak";
 import { tilgangsfilter, POSTKASSE_FEIL } from "./postkasse";
 import { lagUtdrag, normaliserMessageId } from "./tekst";
+import { hentSignaturinfo, lagSignatur, medSignatur } from "../signatur";
 
 // Utgående e-post: starte en ny samtale fra en av postkassene brukeren har tilgang til.
 
@@ -64,7 +65,8 @@ function erUnikhetsbrudd(err: unknown): boolean {
 export async function sendNyEpost(
   prisma: PrismaClient,
   brukerId: number,
-  input: { postkasseId: number; til: string; kopi: string; emne: string; tekst: string; nokkel: string },
+  // medSignatur: legg avsenderens signatur under meldingen (standard).
+  input: { postkasseId: number; til: string; kopi: string; emne: string; tekst: string; nokkel: string; medSignatur?: boolean },
   avsender: Avsender,
   naa: Date = new Date()
 ): Promise<{ tradId: number }> {
@@ -74,10 +76,10 @@ export async function sendNyEpost(
   if (til.length + kopi.length > MAKS_MOTTAKERE) throw new Sendefeil(FOR_MANGE_MOTTAKERE);
 
   const emneInn = input.emne.replace(/\s+/g, " ").trim();
-  const tekst = input.tekst.replace(/\r\n/g, "\n").trimEnd();
-  if (!emneInn && !tekst.trim()) throw new Sendefeil(MANGLER_INNHOLD);
+  const melding = input.tekst.replace(/\r\n/g, "\n").trimEnd();
+  if (!emneInn && !melding.trim()) throw new Sendefeil(MANGLER_INNHOLD);
   if (emneInn.length > MAKS_EMNE) throw new Sendefeil(FOR_LANGT_EMNE);
-  if (tekst.length > MAKS_TEKST) throw new Sendefeil(FOR_LANG_TEKST);
+  if (melding.length > MAKS_TEKST) throw new Sendefeil(FOR_LANG_TEKST);
   const emne = emneInn || "(uten emne)";
 
   const postkasse = await prisma.postkasse.findFirst({ where: { id: input.postkasseId, ...tilgangsfilter(brukerId) } });
@@ -85,6 +87,10 @@ export async function sendNyEpost(
 
   const fraAdresse = `${postkasse.adresse}@${epostDomener()[0]}`;
   const fraNavn = avsendernavn(postkasse);
+
+  // Signaturen lages her av det som er lagret, så den alltid følger malen.
+  const signaturinfo = input.medSignatur === false ? null : await hentSignaturinfo(prisma, brukerId);
+  const tekst = signaturinfo ? medSignatur(melding, lagSignatur(signaturinfo, fraAdresse)) : melding;
 
   const { id: resendId } = await avsender.send({
     fra: `${fraNavn} <${fraAdresse}>`,
@@ -114,7 +120,8 @@ export async function sendNyEpost(
         ulest: false,
         sistAktivitet: naa,
         sisteFra: `Til: ${mottakere}`.slice(0, 200),
-        utdrag: lagUtdrag(tekst, null),
+        // Utdraget i lista viser selve meldingen, ikke signaturen.
+        utdrag: lagUtdrag(melding.trim() ? melding : tekst, null),
         antall: 1,
         eposter: {
           create: {

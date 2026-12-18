@@ -72,7 +72,7 @@ describe("ny e-post", () => {
     const { tradId } = await sendNyEpost(prisma, magnus.id, ny({ postkasseId: magnusKasse, til: "Kari <kari@example.com>", kopi: "ola@example.com, kari@example.com" }), avsender, naa);
 
     expect(sendt).toEqual([
-      expect.objectContaining({ fra: "Magnus Nordmo <magnus@yappucci.no>", til: ["kari@example.com"], kopi: ["ola@example.com"], emne: "Visning", tekst: "Hei, kan vi se boligen torsdag?" }),
+      expect.objectContaining({ fra: "Magnus Nordmo <magnus@yappucci.no>", til: ["kari@example.com"], kopi: ["ola@example.com"], emne: "Visning", tekst: "Hei, kan vi se boligen torsdag?\n\nMagnus Nordmo\nYappuccino AS\nmagnus@yappucci.no | yappucci.no" }),
     ]);
 
     const trad = (await hentTrad(prisma, magnus.id, tradId))!;
@@ -164,5 +164,25 @@ describe("ny e-post", () => {
     const { tradId } = await sendNyEpost(prisma, magnus.id, ny({ postkasseId: magnusKasse }), lagAvsender().avsender);
     await flyttTrad(prisma, magnus.id, tradId, "arkiv");
     await expect(flyttTrad(prisma, magnus.id, tradId, "sendt")).rejects.toThrow(UGYLDIG_MAPPE);
+  }, 30000);
+});
+
+describe("signatur", () => {
+  it("legges under meldingen etter malen, med rolle, telefon og adressen det sendes fra", async () => {
+    const { prisma, magnus, fellesKasse } = await oppsett();
+    await prisma.adminUser.update({ where: { id: magnus.id }, data: { signaturTittel: "Prosjektleder", signaturTelefon: "+47 912 34 567" } });
+    const { avsender, sendt } = lagAvsender();
+    const { tradId } = await sendNyEpost(prisma, magnus.id, ny({ postkasseId: fellesKasse, tekst: "Hei Kari,\n\nSe vedlagt.\n\n" }), avsender);
+    const forventet = "Hei Kari,\n\nSe vedlagt.\n\nMagnus Nordmo\nProsjektleder | Yappuccino AS\nTlf: +47 912 34 567\npost@yappucci.no | yappucci.no";
+    expect(sendt[0].tekst).toBe(forventet);
+    // Det som lagres under Sendt, er det mottakeren fikk.
+    expect((await hentTrad(prisma, magnus.id, tradId))!.eposter[0].tekst).toBe(forventet);
+  }, 30000);
+
+  it("kan droppes for en enkelt e-post", async () => {
+    const { prisma, magnus, magnusKasse } = await oppsett();
+    const { avsender, sendt } = lagAvsender();
+    await sendNyEpost(prisma, magnus.id, { ...ny({ postkasseId: magnusKasse }), medSignatur: false }, avsender);
+    expect(sendt[0].tekst).toBe("Hei, kan vi se boligen torsdag?");
   }, 30000);
 });

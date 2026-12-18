@@ -97,6 +97,9 @@ model AdminUser {
   passord            String
   navn               String
   rolle              String             @default("eier")
+  // E-postsignaturen: stillingen og telefonnummeret som står under navnet.
+  signaturTittel     String?
+  signaturTelefon    String?
   opprettet          DateTime           @default(now())
   timeregistreringer Timeregistrering[]
   innstempling       Innstempling?
