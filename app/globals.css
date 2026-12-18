@@ -179,7 +179,19 @@ body {
   from { opacity: 0; }
 }
 
+/* Handlingsarket i e-posten glir opp nederst på telefon. */
+@keyframes arkOpp {
+  from { transform: translateY(100%); }
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .ark-inn {
+    animation: arkOpp 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .ark-inn-bakgrunn {
+    animation: toneInn 0.2s ease-out backwards;
+  }
+
   .side-inn {
     animation: sideInn 0.35s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }

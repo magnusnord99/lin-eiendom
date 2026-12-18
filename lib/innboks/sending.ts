@@ -29,6 +29,9 @@ export type UtgaaendeEpost = {
   tekst: string;
   // Samme nøkkel gir samme e-post hos tjenesten, så et dobbeltklikk ikke sender to.
   idempotensNokkel: string;
+  // In-Reply-To og References på svar, så mottakerens e-postprogram legger svaret i samme tråd.
+  headers?: Record<string, string>;
+  vedlegg?: Array<{ filnavn: string; mimeType: string; innhold: Buffer }>;
 };
 
 export type Avsender = {
@@ -53,13 +56,27 @@ export function tolkMottakere(raa: string): string[] {
 }
 
 // Navnet mottakeren ser. Felleskassen sender som selskapet.
-function avsendernavn(postkasse: { adresse: string; navn: string }): string {
+export function avsendernavn(postkasse: { adresse: string; navn: string }): string {
   const navn = postkasse.adresse === FELLES_ADRESSE ? "Yappuccino AS" : postkasse.navn;
   return navn.replace(/["<>\\\r\n]/g, "").trim() || "Yappuccino AS";
 }
 
-function erUnikhetsbrudd(err: unknown): boolean {
+export function erUnikhetsbrudd(err: unknown): boolean {
   return typeof err === "object" && err != null && (err as { code?: string }).code === "P2002";
+}
+
+// Felles sjekk av mottakere, emne og tekst for alt som sendes.
+export function forberedUtgaaende(input: { til: string; kopi: string; emne: string; tekst: string }) {
+  const til = tolkMottakere(input.til);
+  const kopi = tolkMottakere(input.kopi).filter((a) => !til.includes(a));
+  if (til.length === 0) throw new Sendefeil(MANGLER_MOTTAKER);
+  if (til.length + kopi.length > MAKS_MOTTAKERE) throw new Sendefeil(FOR_MANGE_MOTTAKERE);
+
+  const emne = input.emne.replace(/\s+/g, " ").trim();
+  const melding = input.tekst.replace(/\r\n/g, "\n").trimEnd();
+  if (emne.length > MAKS_EMNE) throw new Sendefeil(FOR_LANGT_EMNE);
+  if (melding.length > MAKS_TEKST) throw new Sendefeil(FOR_LANG_TEKST);
+  return { til, kopi, emne, melding };
 }
 
 export async function sendNyEpost(
@@ -70,16 +87,8 @@ export async function sendNyEpost(
   avsender: Avsender,
   naa: Date = new Date()
 ): Promise<{ tradId: number }> {
-  const til = tolkMottakere(input.til);
-  const kopi = tolkMottakere(input.kopi).filter((a) => !til.includes(a));
-  if (til.length === 0) throw new Sendefeil(MANGLER_MOTTAKER);
-  if (til.length + kopi.length > MAKS_MOTTAKERE) throw new Sendefeil(FOR_MANGE_MOTTAKERE);
-
-  const emneInn = input.emne.replace(/\s+/g, " ").trim();
-  const melding = input.tekst.replace(/\r\n/g, "\n").trimEnd();
+  const { til, kopi, emne: emneInn, melding } = forberedUtgaaende(input);
   if (!emneInn && !melding.trim()) throw new Sendefeil(MANGLER_INNHOLD);
-  if (emneInn.length > MAKS_EMNE) throw new Sendefeil(FOR_LANGT_EMNE);
-  if (melding.length > MAKS_TEKST) throw new Sendefeil(FOR_LANG_TEKST);
   const emne = emneInn || "(uten emne)";
 
   const postkasse = await prisma.postkasse.findFirst({ where: { id: input.postkasseId, ...tilgangsfilter(brukerId) } });

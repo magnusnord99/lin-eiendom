@@ -71,7 +71,7 @@ export default function OnskeBoble({ apenFraStart = false }: { apenFraStart?: bo
   }
 
   return (
-    <div className="fixed z-40 bottom-4 right-4 flex flex-col items-end gap-3 print:hidden">
+    <div className={`fixed z-40 bottom-4 right-4 flex-col items-end gap-3 print:hidden ${sti.startsWith("/admin/epost") ? "hidden md:flex" : "flex"}`}>
       {apen && (
         <div
           id="onske-boble-panel"

@@ -1,46 +1,85 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { epostDomener } from "@/lib/innboks/adresse";
-import { hentPostkasser, sikreFelleskasse } from "@/lib/innboks/postkasse";
-import Sidemeny from "../Sidemeny";
-import { innloggetBrukerId } from "../felles";
-import NyEpostSkjema from "./NyEpostSkjema";
+import { erMappe } from "@/lib/innboks/postkasse";
+import { erSvartype, foreslaaMottakere, hentSvargrunnlag, lagSitat, lagVideresending, svarEmne, videresendEmne } from "@/lib/innboks/svar";
 import { hentSignaturinfo } from "@/lib/signatur";
+import Meldingsliste from "../Meldingsliste";
+import Postkassemeny from "../Postkassemeny";
+import Postvisning from "../Postvisning";
+import { hentPostvisning } from "../data";
+import { innloggetBrukerId } from "../felles";
+import Skriv, { type Svargrunnlag } from "./Skriv";
 
 export const dynamic = "force-dynamic";
 
-export default async function NyEpostPage({ searchParams }: { searchParams: Promise<{ postkasse?: string }> }) {
+export default async function NyEpostPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ postkasse?: string; svar?: string; type?: string }>;
+}) {
   const brukerId = await innloggetBrukerId();
   if (brukerId == null) redirect("/admin/innlogging");
 
-  await sikreFelleskasse(prisma);
-  const postkasser = await hentPostkasser(prisma, brukerId);
+  const valg = await searchParams;
   const domene = epostDomener()[0];
-  const onsket = (await searchParams).postkasse;
+
+  // Svar og videresending tar utgangspunkt i en e-post brukeren har tilgang til.
+  const original = valg.svar && erSvartype(valg.type) ? await hentSvargrunnlag(prisma, brukerId, parseInt(valg.svar, 10)) : null;
+  const type = original && erSvartype(valg.type) ? valg.type : null;
+
+  const v = await hentPostvisning(brukerId, {
+    postkasse: original?.postkasseId ?? valg.postkasse,
+    mappe: original && erMappe(original.trad.mappe) ? original.trad.mappe : null,
+  });
   const signatur = await hentSignaturinfo(prisma, brukerId);
-  const valgt = postkasser.find((p) => String(p.id) === onsket) ?? postkasser[0];
+
+  let grunnlag: Svargrunnlag | null = null;
+  let start = { til: "", kopi: "", emne: "", tekst: "" };
+  if (original && type) {
+    const mottakere = foreslaaMottakere(original, type);
+    grunnlag = {
+      epostId: original.id,
+      type,
+      original: type === "videresend" ? lagVideresending(original) : lagSitat(original),
+      vedlegg: type === "videresend" ? original.vedlegg.map((x) => x.filnavn) : [],
+    };
+    start = {
+      til: mottakere.til.join(", "),
+      kopi: mottakere.kopi.join(", "),
+      emne: type === "videresend" ? videresendEmne(original.emne) : svarEmne(original.trad.emne || original.emne),
+      tekst: "",
+    };
+  }
+
+  const avbryt = original ? `/admin/epost/${original.tradId}` : `/admin/epost?postkasse=${v.postkasse.id}`;
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold text-[var(--foreground)] mb-8">E-post</h1>
-      <div className="grid grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)] gap-6 items-start">
-        <div className="hidden md:block">
-          <Sidemeny postkasser={postkasser} domene={domene} valgtPostkasse={valgt.id} valgtMappe={null} />
-        </div>
-
-        <section className="min-w-0">
-          <Link href={`/admin/epost?postkasse=${valgt.id}`} className="text-sm text-[var(--primary-text)] hover:underline">
-            ← Innboks
-          </Link>
-          <h2 className="text-xl font-semibold text-[var(--foreground)] mt-2 mb-4">Ny e-post</h2>
-          <NyEpostSkjema
-            postkasser={postkasser.map((p) => ({ id: p.id, navn: p.navn, adresse: `${p.adresse}@${domene}` }))}
-            valgtPostkasse={valgt.id}
-            signatur={signatur}
-          />
-        </section>
-      </div>
-    </div>
+    <Postvisning
+      rute="les"
+      meny={<Postkassemeny postkasser={v.postkasser} domene={domene} valgtPostkasse={v.postkasse.id} valgtMappe={v.mappe} />}
+      liste={
+        <Meldingsliste
+          postkasse={v.postkasse}
+          mappe={v.mappe}
+          sok=""
+          trader={v.liste}
+          totalt={v.totalt}
+          flere={v.flere}
+          valgtTradId={original?.tradId ?? null}
+          ulest={v.ulest}
+        />
+      }
+      leser={
+        <Skriv
+          postkasser={v.postkasser.map((p) => ({ id: p.id, navn: p.navn, adresse: `${p.adresse}@${domene}` }))}
+          valgtPostkasse={v.postkasse.id}
+          signatur={signatur}
+          grunnlag={grunnlag}
+          start={start}
+          avbryt={avbryt}
+        />
+      }
+    />
   );
 }
