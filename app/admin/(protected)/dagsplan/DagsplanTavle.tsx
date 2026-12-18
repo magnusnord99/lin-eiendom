@@ -1,5 +1,6 @@
 "use client";
 
+import BoligLenke from "@/components/admin/BoligLenke";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -231,7 +232,7 @@ export default function DagsplanTavle({
             {grupper.length === 0 && <p className="text-sm text-[var(--muted)] px-1 py-4 text-center">Ingen uferdige oppgaver her.</p>}
             {grupper.map((gruppe) => (
               <div key={gruppe.id}>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)] px-1 mb-1.5">{gruppe.tittel}</h3>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)] px-1 mb-1.5"><BoligLenke id={gruppe.id} tittel={gruppe.tittel} /></h3>
                 <ul className="space-y-2">
                   {gruppe.oppgaver.map((o) => {
                     const satt = paOppgave.get(o.id);
