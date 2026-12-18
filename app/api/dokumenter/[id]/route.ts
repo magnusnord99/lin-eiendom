@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { del, get } from "@vercel/blob";
 import { krevInnloggetSesjon } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { DOKUMENT_FEIL, hentDokumentForNedlasting, slettDokumentRad } from "@/lib/dokument";
+import { DOKUMENT_FEIL, VISBARE_BILDETYPER, hentDokumentForNedlasting, slettDokumentRad } from "@/lib/dokument";
 
 const DOKUMENT_SLETTEFEIL = "Kunne ikke slette dokumentet fra lagring. Prøv igjen.";
 
@@ -25,7 +25,9 @@ export function contentDisposition(navn: string): string {
   return `attachment; filename="${asciiVariant}"; filename*=UTF-8''${rfc5987Kodet}`;
 }
 
-export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+// `?vis=1` viser et bilde i nettleseren i stedet for å laste det ned, og `?mini=1`
+// gir det lille forhåndsbildet. Andre filtyper lastes alltid ned som vedlegg.
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const bruker = await krevInnloggetSesjon();
   if (!bruker) return NextResponse.json({ error: "Ikke autorisert" }, { status: 401 });
 
@@ -36,7 +38,11 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const dokument = await hentDokumentForNedlasting(prisma, parsedId);
   if (!dokument) return NextResponse.json({ error: DOKUMENT_FEIL }, { status: 404 });
 
-  const resultat = await get(dokument.blobPathname, { access: "private" });
+  const sok = new URL(req.url).searchParams;
+  const mini = sok.get("mini") === "1" && dokument.miniatyrPathname != null;
+  const vis = mini || (sok.get("vis") === "1" && VISBARE_BILDETYPER.includes(dokument.mimeType));
+
+  const resultat = await get(mini ? dokument.miniatyrPathname! : dokument.blobPathname, { access: "private" });
   if (!resultat) {
     // DB-raden og Blob-objektet har kommet ut av synk; behandle det som manglende,
     // ikke en ukontrollert feil.
@@ -45,10 +51,11 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
   return new NextResponse(resultat.stream, {
     headers: {
-      "Content-Type": dokument.mimeType,
+      "Content-Type": mini ? "image/jpeg" : dokument.mimeType,
       "X-Content-Type-Options": "nosniff",
-      "Cache-Control": "private, no-store",
-      "Content-Disposition": contentDisposition(dokument.navn),
+      // Et opplastet bilde endrer seg aldri, så nettleseren kan beholde det den har vist.
+      "Cache-Control": vis ? "private, max-age=86400, immutable" : "private, no-store",
+      "Content-Disposition": vis ? "inline" : contentDisposition(dokument.navn),
     },
   });
 }
@@ -76,6 +83,15 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   }
 
   await slettDokumentRad(prisma, parsedId);
+
+  // Forhåndsbildet er bare en kopi. Blir det liggende igjen, gjør det ingen skade.
+  if (dokument.miniatyrPathname) {
+    try {
+      await del(dokument.miniatyrPathname);
+    } catch (error) {
+      console.error("Kunne ikke slette forhåndsbilde:", dokument.miniatyrPathname, error);
+    }
+  }
 
   return NextResponse.json({ ok: true });
 }
