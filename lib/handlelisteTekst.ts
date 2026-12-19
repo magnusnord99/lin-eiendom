@@ -8,6 +8,16 @@ export const LANG_VARE = `Teksten kan være på høyst ${MAKS_VARETEKST} tegn.`;
 export const FOR_MANGE_VARER = `Du kan legge til høyst ${MAKS_VARER_PER_GANG} varer om gangen.`;
 export const UGYLDIG_DATO = "Ugyldig dato.";
 export const VARE_FINNES_IKKE = "Varen finnes ikke lenger. Noen andre kan ha slettet den.";
+export const MAKS_NAVN = 60;
+export const TOMT_NAVN = "Skriv et navn.";
+export const LANGT_NAVN = `Navnet kan være på høyst ${MAKS_NAVN} tegn.`;
+export const LISTE_FINNES_IKKE = "Lista finnes ikke lenger. Noen andre kan ha slettet den.";
+export const LISTE_IKKE_TOM = "Lista har varer. Slett eller flytt dem først.";
+export const BUTIKK_FINNES_IKKE = "Butikken finnes ikke lenger. Noen andre kan ha slettet den.";
+export const BUTIKK_FINNES = "Det finnes allerede en butikk med det navnet.";
+
+export const FORSTE_LISTE = "Handletur 1";
+export const UTEN_BUTIKK = "Uten butikk";
 
 export type VareVisning = {
   id: number;
@@ -17,14 +27,48 @@ export type VareVisning = {
   kjopt: boolean;
   kjoptAv: string | null;
   lagtTilAv: string | null;
+  // Lista varen står i. Null bare når dagen ikke har noen lagret liste ennå.
+  listeId: number | null;
+  butikkId: number | null;
+  butikk: string | null;
 };
+
+// En liste på dagen. id er null for den tenkte første lista på en dag uten lagrede lister.
+export type ListeVisning = { id: number | null; navn: string };
+
+export type ButikkVisning = { id: number; navn: string };
 
 export type Handleliste = {
   dato: string;
+  lister: ListeVisning[];
+  // Alle varene på dagen, i alle listene.
   varer: VareVisning[];
   // Varer fra tidligere dager som aldri ble kjøpt. Bare fylt ut for dagens liste.
   tidligere: VareVisning[];
+  // Alle lagrede butikker, sist brukt først.
+  butikker: ButikkVisning[];
 };
+
+export function validerNavn(navn: unknown): string | null {
+  if (typeof navn !== "string" || navn.trim() === "") return TOMT_NAVN;
+  if (navn.trim().length > MAKS_NAVN) return LANGT_NAVN;
+  return null;
+}
+
+// «  Coop   Obs » og «coop obs» er samme butikk.
+export function navnNokkel(navn: string): string {
+  return navn.trim().replace(/\s+/g, " ").toLocaleLowerCase("nb-NO");
+}
+
+export function ryddNavn(navn: string): string {
+  return navn.trim().replace(/\s+/g, " ");
+}
+
+// Neste ledige «Handletur N» etter listene som finnes.
+export function nesteListenavn(navn: string[]): string {
+  const brukt = new Set(navn.map((n) => n.trim().toLocaleLowerCase("nb-NO")));
+  for (let n = navn.length + 1; ; n++) if (!brukt.has(`handletur ${n}`)) return `Handletur ${n}`;
+}
 
 // En regex alene godtar 2026-13-01 og 2026-02-31, så datoen sendes gjennom `Date`.
 export function erGyldigDato(verdi: unknown): verdi is string {

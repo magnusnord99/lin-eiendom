@@ -740,6 +740,9 @@ model HandlelisteVare {
   kjoptAvId   Int?
   kjoptTid    DateTime?
   lagtTilAvId Int?
+  // Lista på dagen varen står i. Null regnes som dagens første liste.
+  listeId     Int?
+  butikkId    Int?
   // Satt når varen er slettet. Beholdes en stund så slettingen kan angres.
   slettet     DateTime?
   opprettet   DateTime  @default(now())
@@ -747,4 +750,27 @@ model HandlelisteVare {
 
   @@index([dato, rekkefolge])
   @@index([kjopt, dato])
+  @@index([listeId])
+  @@index([butikkId])
+}
+
+// En av handlelistene på en dag, for når de handler flere ganger samme dag.
+model HandlelisteListe {
+  id         Int      @id @default(autoincrement())
+  dato       String
+  navn       String
+  rekkefolge Int      @default(0)
+  opprettet  DateTime @default(now())
+
+  @@index([dato, rekkefolge])
+}
+
+// Butikker som er brukt før, felles for alle, så navnet kan velges i stedet for å skrives.
+model HandlelisteButikk {
+  id        Int      @id @default(autoincrement())
+  navn      String
+  // Navnet i små bokstaver uten ekstra mellomrom, så «Byggern» og «byggern» blir samme butikk.
+  nokkel    String   @unique
+  sistBrukt DateTime @default(now())
+  opprettet DateTime @default(now())
 }
