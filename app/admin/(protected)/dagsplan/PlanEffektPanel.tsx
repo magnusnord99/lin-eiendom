@@ -1,5 +1,6 @@
 "use client";
 
+import BoligLenke from "@/components/admin/BoligLenke";
 import { useState } from "react";
 import TellOpp from "@/components/admin/TellOpp";
 import { formaterTimer } from "@/lib/kalenderplan";
@@ -135,7 +136,7 @@ export default function PlanEffektPanel({
               {eiendommer.map((e) => (
                 <li key={e.eiendomId}>
                   <div className="flex items-baseline justify-between gap-3 text-xs">
-                    <span className="font-medium text-[var(--foreground)] truncate">{e.navn}</span>
+                    <BoligLenke id={e.eiendomId} tittel={e.navn} className="font-medium text-[var(--foreground)] truncate" />
                     <span className="shrink-0 tabular-nums text-[var(--muted)]">
                       {formaterTimer(e.igjenNaa)} → <span className="text-[var(--foreground)] font-medium">{formaterTimer(e.igjenEtter)}</span>
                     </span>

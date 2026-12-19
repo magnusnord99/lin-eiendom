@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import BoligLenke from "@/components/admin/BoligLenke";
 import type { useRouter } from "next/navigation";
 import {
   settTilgjengelighetAction,
@@ -209,7 +210,7 @@ export default function DagDetaljer({
                   {o.tittel}
                 </Link>
                 <span className="text-[var(--muted)]">
-                  {o.eiendomTittel}
+                  <BoligLenke id={o.eiendomId} tittel={o.eiendomTittel} />
                   {o.delprosjektNavn ? ` · ${o.delprosjektNavn}` : ""}
                   {o.start ? ` · Start ${formaterDatoNorsk(o.start)}` : ""}
                   {o.frist ? ` · Ferdig ${formaterDatoNorsk(o.frist)}` : ""}
@@ -375,7 +376,7 @@ export default function DagDetaljer({
                 <li key={rad.id} className="py-2 flex items-start justify-between gap-2">
                   <div className="text-sm">
                     <p className="font-medium text-[var(--foreground)]">
-                      {rad.tittel} – {rad.eiendomTittel}
+                      {rad.tittel} – <BoligLenke id={rad.eiendomId} tittel={rad.eiendomTittel} />
                     </p>
                     <p className="text-[var(--muted)]">
                       {rad.fraKl && rad.tilKl ? `${rad.fraKl}–${rad.tilKl}` : "hele dagen"}

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import BoligLenke from "@/components/admin/BoligLenke";
 import { prisma } from "@/lib/prisma";
 import {
   beregnLangtidsprognose, hentForutsetninger, hentPrognoseEiendommer,
@@ -101,7 +102,9 @@ export default async function LangtidsprognosePage({ searchParams }: { searchPar
             return (
               <li key={e.id} className="flex items-center justify-between gap-4 px-4 py-2.5 text-sm">
                 <span className="min-w-0">
-                  <span className={`block font-medium truncate ${paa ? "text-[var(--foreground)]" : "text-[var(--muted)]"}`}>{e.tittel}</span>
+                  <span className={`block font-medium truncate ${paa ? "text-[var(--foreground)]" : "text-[var(--muted)]"}`}>
+                    {/^\d+$/.test(e.id) ? <BoligLenke id={e.id} tittel={e.tittel} /> : e.tittel}
+                  </span>
                   <span className="block text-xs text-[var(--muted)] truncate">
                     {egen.length > 0 ? egen.join(" · ") : "Selskapets forutsetninger"}
                     {slutt && ` · egenkapital år ${horisont}: ${kr(slutt.egenkapital)}`}
@@ -240,7 +243,7 @@ export default async function LangtidsprognosePage({ searchParams }: { searchPar
               {prognose.perEiendom.map((e) => (
                 <details key={e.id} className="bg-[var(--card)] rounded-xl border border-[var(--border)] overflow-hidden">
                   <summary className="px-6 py-3.5 cursor-pointer text-sm flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-                    <span className="font-medium text-[var(--foreground)]">{e.tittel}{e.planlagt && <span className="font-normal text-[var(--muted)]"> · vurderes</span>}</span>
+                    <span className="font-medium text-[var(--foreground)]">{/^\d+$/.test(e.id) ? <BoligLenke id={e.id} tittel={e.tittel} /> : e.tittel}{e.planlagt && <span className="font-normal text-[var(--muted)]"> · vurderes</span>}</span>
                     <span className="text-[var(--muted)] tabular-nums">
                       akkumulert {kr(e.aar[e.aar.length - 1].akkumulert)} · egenkapital {kr(e.aar[e.aar.length - 1].egenkapital)}
                     </span>

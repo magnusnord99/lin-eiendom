@@ -209,3 +209,31 @@ describe("DELETE /api/dokumenter/[id]", () => {
     expect(prismaMock.dokument.delete).not.toHaveBeenCalled();
   });
 });
+
+describe("GET /api/dokumenter/[id] som bilde", () => {
+  const bilde = { blobPathname: "dokumenter/eiendom-1/bad.jpg", mimeType: "image/jpeg", navn: "bad.jpg", miniatyrPathname: "dokumenter/eiendom-1/mini-bad.jpg" };
+  const hent = (sok: string) => GET(new Request(`http://localhost/api/dokumenter/1${sok}`) as never, paramsFor("1") as never);
+
+  it("viser bildet i nettleseren med ?vis=1 og gir forhåndsbildet med ?mini=1", async () => {
+    prismaMock.dokument.findUnique.mockResolvedValue(bilde);
+    getMock.mockImplementation(async () => ({ stream: readableFromString("x") }));
+
+    const vis = await hent("?vis=1");
+    expect(getMock).toHaveBeenLastCalledWith("dokumenter/eiendom-1/bad.jpg", { access: "private" });
+    expect(vis.headers.get("Content-Disposition")).toBe("inline");
+    expect(vis.headers.get("Cache-Control")).toContain("private");
+
+    const mini = await hent("?mini=1");
+    expect(getMock).toHaveBeenLastCalledWith("dokumenter/eiendom-1/mini-bad.jpg", { access: "private" });
+    expect(mini.headers.get("Content-Type")).toBe("image/jpeg");
+  });
+
+  it("laster alltid ned andre filtyper som vedlegg, også med ?vis=1", async () => {
+    prismaMock.dokument.findUnique.mockResolvedValue({ blobPathname: "dokumenter/eiendom-1/a.pdf", mimeType: "application/pdf", navn: "a.pdf", miniatyrPathname: null });
+    getMock.mockImplementation(async () => ({ stream: readableFromString("x") }));
+    const res = await hent("?vis=1&mini=1");
+    expect(getMock).toHaveBeenLastCalledWith("dokumenter/eiendom-1/a.pdf", { access: "private" });
+    expect(res.headers.get("Content-Disposition")).toContain("attachment");
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+});

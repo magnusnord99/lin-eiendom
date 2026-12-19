@@ -35,6 +35,7 @@ export default async function DokumenterPage({ params }: { params: Promise<{ id:
     mimeType: d.mimeType,
     storrelse: d.storrelse,
     opprettet: datoOsloISO(d.opprettet),
+    mappe: d.mappe,
     delprosjektId: d.delprosjektId,
     delprosjektNavn: d.delprosjektNavn,
     opplastetAvBrukerId: d.opplastetAvBrukerId,

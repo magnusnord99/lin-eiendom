@@ -153,6 +153,7 @@ describe("hentDokumentForNedlasting", () => {
       blobPathname: "boliger/1/tegning.png",
       mimeType: "image/png",
       navn: "tegning.png",
+      miniatyrPathname: null,
     });
   });
 
@@ -230,5 +231,72 @@ describe("harDokumenter", () => {
     });
 
     expect(await harDokumenter(prisma, eiendom.id)).toBe(true);
+  });
+});
+
+import {
+  BILDE_KATEGORI, MAPPE_FEIL, TEKST_FOR_LANG, erSystemfil, filtypeFor, hentBilderForEiendom, lagringsnavn, normaliserMappe,
+  oppdaterBildemerking, temaFraTekst, temaTilTekst, tolkBildemerking, erRegistrert, BILDE_FEIL,
+} from "./dokument";
+
+describe("mapper og filtyper", () => {
+  it("rydder mappestier og avviser stier som peker ut", () => {
+    expect(normaliserMappe(null)).toBeNull();
+    expect(normaliserMappe("  ")).toBeNull();
+    expect(normaliserMappe("/Boligmappe//Tegninger/ ")).toBe("Boligmappe/Tegninger");
+    expect(normaliserMappe("Boligmappe\\Bad")).toBe("Boligmappe/Bad");
+    for (const ugyldig of ["../hemmelig", "a/./b", "x".repeat(101), Array(13).fill("a").join("/"), 5]) {
+      expect(() => normaliserMappe(ugyldig)).toThrow(MAPPE_FEIL);
+    }
+  });
+
+  it("kjenner filtypene i en boligmappe og hopper over systemfiler", () => {
+    expect(filtypeFor("Tilstandsrapport.PDF")).toBe("application/pdf");
+    expect(filtypeFor("tegning.dwg")).toBe("application/acad");
+    expect(filtypeFor("IMG_1.HEIC")).toBe("image/heic");
+    expect(filtypeFor("virus.exe")).toBeNull();
+    expect(filtypeFor("side.html")).toBeNull();
+    expect(filtypeFor("utenendelse")).toBeNull();
+    expect([".DS_Store", "Mappe/Thumbs.db", "~$brev.docx", "brev.docx"].map(erSystemfil)).toEqual([true, true, true, false]);
+    expect(lagringsnavn("Bad 2. etasje – før (1).jpg")).toBe("Bad2.etasjefr1.jpg");
+    expect(lagringsnavn("æø.pdf")).toBe("fil.pdf");
+  });
+});
+
+describe("bildedokumentasjon", () => {
+  it("lagrer temaer i fast rekkefølge og avviser ukjente", () => {
+    expect(temaTilTekst(["vannror", "elektrisk"])).toBe("elektrisk,vannror");
+    expect(temaTilTekst([])).toBeNull();
+    expect(() => temaTilTekst(["tull"])).toThrow("Ugyldig tema.");
+    expect(temaFraTekst("elektrisk,vannror,ukjent")).toEqual(["elektrisk", "vannror"]);
+    expect(tolkBildemerking({ rom: " Bad ", temaer: ["avlop"], beskrivelse: "" })).toEqual({ rom: "Bad", tema: "avlop", beskrivelse: null });
+    expect(() => tolkBildemerking({ rom: "x".repeat(61) })).toThrow(TEKST_FOR_LANG);
+  });
+
+  it("ligger utenfor dokumentlisten, hentes med rom og tema, og kan rettes", async () => {
+    const prisma = await createTestDb();
+    const eiendom = await prisma.bolig.create({ data: { tittel: "KJV12", adresse: "A", by: "Ålesund", type: "salg", beskrivelse: "" } });
+    const bruker = await prisma.adminUser.create({ data: { brukernavn: "magnus", passord: "x", navn: "Magnus" } });
+    const felles = { eiendomId: eiendom.id, mimeType: "image/jpeg", storrelse: 1, opplastetAvBrukerId: bruker.id };
+    const bilde = await opprettDokument(prisma, {
+      ...felles, kategori: BILDE_KATEGORI, navn: "bad.jpg", blobPathname: "dokumenter/eiendom-1/bad.jpg", miniatyrPathname: "dokumenter/eiendom-1/mini-bad.jpg",
+      rom: "Bad", tema: "elektrisk,vannror", beskrivelse: "Vegg mot gang",
+    });
+    const dok = await opprettDokument(prisma, { ...felles, kategori: "tegning", navn: "plan.jpg", blobPathname: "dokumenter/eiendom-1/plan.jpg", mappe: "Boligmappe/Tegninger" });
+
+    const dokumenter = await hentDokumenterForEiendom(prisma, eiendom.id);
+    expect(dokumenter.map((d) => [d.id, d.mappe])).toEqual([[dok.id, "Boligmappe/Tegninger"]]);
+
+    const bilder = await hentBilderForEiendom(prisma, eiendom.id);
+    expect(bilder).toHaveLength(1);
+    expect(bilder[0]).toMatchObject({ id: bilde.id, rom: "Bad", temaer: ["elektrisk", "vannror"], beskrivelse: "Vegg mot gang", harMiniatyr: true, opplastetAvNavn: "Magnus" });
+
+    await oppdaterBildemerking(prisma, bilde.id, { rom: "Bad kjeller", tema: "avlop", beskrivelse: null });
+    expect((await hentBilderForEiendom(prisma, eiendom.id))[0]).toMatchObject({ rom: "Bad kjeller", temaer: ["avlop"], beskrivelse: null });
+    // Et vanlig dokument kan ikke merkes som bilde.
+    await expect(oppdaterBildemerking(prisma, dok.id, { rom: "Bad", tema: null, beskrivelse: null })).rejects.toThrow(BILDE_FEIL);
+
+    expect(await erRegistrert(prisma, "dokumenter/eiendom-1/bad.jpg")).toBe(true);
+    expect(await erRegistrert(prisma, "dokumenter/eiendom-1/annen.jpg")).toBe(false);
   });
 });

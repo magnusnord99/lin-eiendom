@@ -3,6 +3,9 @@ import { epostDomener, tolkAdresse } from "./adresse";
 import { FELLES_ADRESSE } from "./mottak";
 import { tilgangsfilter, POSTKASSE_FEIL } from "./postkasse";
 import { lagUtdrag, normaliserMessageId } from "./tekst";
+import { hentSignaturinfo, lagSignatur } from "../signatur";
+import type { LestVedlegg } from "./egneVedlegg";
+import { lagKropp } from "./lenker";
 
 // Utgående e-post: starte en ny samtale fra en av postkassene brukeren har tilgang til.
 
@@ -28,6 +31,11 @@ export type UtgaaendeEpost = {
   tekst: string;
   // Samme nøkkel gir samme e-post hos tjenesten, så et dobbeltklikk ikke sender to.
   idempotensNokkel: string;
+  // In-Reply-To og References på svar, så mottakerens e-postprogram legger svaret i samme tråd.
+  headers?: Record<string, string>;
+  // HTML-versjon når meldingen har lenker.
+  html?: string | null;
+  vedlegg?: Array<{ filnavn: string; mimeType: string; innhold: Buffer }>;
 };
 
 export type Avsender = {
@@ -52,32 +60,44 @@ export function tolkMottakere(raa: string): string[] {
 }
 
 // Navnet mottakeren ser. Felleskassen sender som selskapet.
-function avsendernavn(postkasse: { adresse: string; navn: string }): string {
+export function avsendernavn(postkasse: { adresse: string; navn: string }): string {
   const navn = postkasse.adresse === FELLES_ADRESSE ? "Yappuccino AS" : postkasse.navn;
   return navn.replace(/["<>\\\r\n]/g, "").trim() || "Yappuccino AS";
 }
 
-function erUnikhetsbrudd(err: unknown): boolean {
+export function erUnikhetsbrudd(err: unknown): boolean {
   return typeof err === "object" && err != null && (err as { code?: string }).code === "P2002";
 }
 
-export async function sendNyEpost(
-  prisma: PrismaClient,
-  brukerId: number,
-  input: { postkasseId: number; til: string; kopi: string; emne: string; tekst: string; nokkel: string },
-  avsender: Avsender,
-  naa: Date = new Date()
-): Promise<{ tradId: number }> {
+// Felles sjekk av mottakere, emne og tekst for alt som sendes.
+export function forberedUtgaaende(input: { til: string; kopi: string; emne: string; tekst: string }) {
   const til = tolkMottakere(input.til);
   const kopi = tolkMottakere(input.kopi).filter((a) => !til.includes(a));
   if (til.length === 0) throw new Sendefeil(MANGLER_MOTTAKER);
   if (til.length + kopi.length > MAKS_MOTTAKERE) throw new Sendefeil(FOR_MANGE_MOTTAKERE);
 
-  const emneInn = input.emne.replace(/\s+/g, " ").trim();
-  const tekst = input.tekst.replace(/\r\n/g, "\n").trimEnd();
-  if (!emneInn && !tekst.trim()) throw new Sendefeil(MANGLER_INNHOLD);
-  if (emneInn.length > MAKS_EMNE) throw new Sendefeil(FOR_LANGT_EMNE);
-  if (tekst.length > MAKS_TEKST) throw new Sendefeil(FOR_LANG_TEKST);
+  const emne = input.emne.replace(/\s+/g, " ").trim();
+  const melding = input.tekst.replace(/\r\n/g, "\n").trimEnd();
+  if (emne.length > MAKS_EMNE) throw new Sendefeil(FOR_LANGT_EMNE);
+  if (melding.length > MAKS_TEKST) throw new Sendefeil(FOR_LANG_TEKST);
+  return { til, kopi, emne, melding };
+}
+
+export async function sendNyEpost(
+  prisma: PrismaClient,
+  brukerId: number,
+  // medSignatur: legg avsenderens signatur under meldingen (standard).
+  input: {
+    postkasseId: number; til: string; kopi: string; emne: string; tekst: string; nokkel: string; medSignatur?: boolean;
+    // Filer brukeren har lagt ved, allerede lest fra lagringen (se egneVedlegg).
+    vedlegg?: LestVedlegg[];
+  },
+  avsender: Avsender,
+  naa: Date = new Date()
+): Promise<{ tradId: number }> {
+  const { til, kopi, emne: emneInn, melding } = forberedUtgaaende(input);
+  const vedlegg = input.vedlegg ?? [];
+  if (!emneInn && !melding.trim() && vedlegg.length === 0) throw new Sendefeil(MANGLER_INNHOLD);
   const emne = emneInn || "(uten emne)";
 
   const postkasse = await prisma.postkasse.findFirst({ where: { id: input.postkasseId, ...tilgangsfilter(brukerId) } });
@@ -86,6 +106,10 @@ export async function sendNyEpost(
   const fraAdresse = `${postkasse.adresse}@${epostDomener()[0]}`;
   const fraNavn = avsendernavn(postkasse);
 
+  // Signaturen lages her av det som er lagret, så den alltid følger malen.
+  const signaturinfo = input.medSignatur === false ? null : await hentSignaturinfo(prisma, brukerId);
+  const { tekst, html, ren } = lagKropp(melding, [signaturinfo ? lagSignatur(signaturinfo, fraAdresse) : null]);
+
   const { id: resendId } = await avsender.send({
     fra: `${fraNavn} <${fraAdresse}>`,
     til,
@@ -93,6 +117,8 @@ export async function sendNyEpost(
     emne,
     tekst,
     idempotensNokkel: `ny-epost/${brukerId}/${input.nokkel}`.slice(0, 256),
+    html,
+    vedlegg: vedlegg.map(({ filnavn, mimeType, innhold }) => ({ filnavn, mimeType, innhold })),
   });
 
   // Uten Message-ID kan ikke et svar kobles til samtalen. Mangler den nå, hentes den
@@ -114,8 +140,10 @@ export async function sendNyEpost(
         ulest: false,
         sistAktivitet: naa,
         sisteFra: `Til: ${mottakere}`.slice(0, 200),
-        utdrag: lagUtdrag(tekst, null),
+        // Utdraget i lista viser selve meldingen, ikke signaturen.
+        utdrag: lagUtdrag(ren.trim() ? ren : tekst, null),
         antall: 1,
+        harVedlegg: vedlegg.length > 0,
         eposter: {
           create: {
             postkasseId: postkasse.id,
@@ -128,7 +156,11 @@ export async function sendNyEpost(
             kopi: JSON.stringify(kopi),
             emne,
             tekst,
+            html,
             tidspunkt: naa,
+            vedlegg: {
+              create: vedlegg.map((v) => ({ filnavn: v.filnavn, mimeType: v.mimeType, storrelse: v.storrelse, blobPathname: v.blobPathname })),
+            },
           },
         },
       },

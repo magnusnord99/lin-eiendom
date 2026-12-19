@@ -63,6 +63,65 @@ export async function hentTrader(prisma: PrismaClient, brukerId: number, postkas
   return { trader, totalt };
 }
 
+export const MAKS_SOK = 100;
+
+// Varianter av søkeordet. SQLite skiller bare store og små bokstaver i a–z likt,
+// så «Ørsta» og «ørsta» må søkes på hver for seg.
+function sokevarianter(sok: string): string[] {
+  const lite = sok.toLocaleLowerCase("nb-NO");
+  const stor = lite.charAt(0).toLocaleUpperCase("nb-NO") + lite.slice(1);
+  return [...new Set([sok, lite, stor, sok.toLocaleUpperCase("nb-NO")])];
+}
+
+// Listen i en mappe, eller søketreff i hele postkassen. `antall` vokser når brukeren
+// blar videre, så listen blir lengre i stedet for å bytte side.
+export async function hentListe(
+  prisma: PrismaClient,
+  brukerId: number,
+  input: { postkasseId: number; mappe: Mappe; sok?: string | null; antall: number }
+) {
+  const sok = input.sok?.replace(/\s+/g, " ").trim().slice(0, MAKS_SOK) ?? "";
+  const treff = sokevarianter(sok).flatMap((v) => [
+    { emne: { contains: v } },
+    { sisteFra: { contains: v } },
+    { utdrag: { contains: v } },
+    { eposter: { some: { OR: [{ fraNavn: { contains: v } }, { fraAdresse: { contains: v } }, { til: { contains: v } }, { tekst: { contains: v } }] } } },
+  ]);
+  const where = {
+    postkasseId: input.postkasseId,
+    postkasse: tilgangsfilter(brukerId),
+    ...(sok ? { OR: treff } : { mappe: input.mappe }),
+  };
+  const antall = Math.min(Math.max(1, input.antall), 1000);
+  const [trader, totalt] = await Promise.all([
+    prisma.epostTrad.findMany({ where, orderBy: [{ sistAktivitet: "desc" }, { id: "desc" }], take: antall }),
+    prisma.epostTrad.count({ where }),
+  ]);
+  return { trader, totalt, sok };
+}
+
+// Samtalen over og under i samme mappe, til pilene i lesevisningen.
+export async function hentNaboer(
+  prisma: PrismaClient,
+  brukerId: number,
+  trad: { id: number; postkasseId: number; mappe: string; sistAktivitet: Date }
+): Promise<{ nyere: number | null; eldre: number | null }> {
+  const felles = { postkasseId: trad.postkasseId, mappe: trad.mappe, postkasse: tilgangsfilter(brukerId), id: { not: trad.id } };
+  const [nyere, eldre] = await Promise.all([
+    prisma.epostTrad.findFirst({
+      where: { ...felles, OR: [{ sistAktivitet: { gt: trad.sistAktivitet } }, { sistAktivitet: trad.sistAktivitet, id: { gt: trad.id } }] },
+      orderBy: [{ sistAktivitet: "asc" }, { id: "asc" }],
+      select: { id: true },
+    }),
+    prisma.epostTrad.findFirst({
+      where: { ...felles, OR: [{ sistAktivitet: { lt: trad.sistAktivitet } }, { sistAktivitet: trad.sistAktivitet, id: { lt: trad.id } }] },
+      orderBy: [{ sistAktivitet: "desc" }, { id: "desc" }],
+      select: { id: true },
+    }),
+  ]);
+  return { nyere: nyere?.id ?? null, eldre: eldre?.id ?? null };
+}
+
 export async function hentTrad(prisma: PrismaClient, brukerId: number, tradId: number) {
   return prisma.epostTrad.findFirst({
     where: { id: tradId, postkasse: tilgangsfilter(brukerId) },

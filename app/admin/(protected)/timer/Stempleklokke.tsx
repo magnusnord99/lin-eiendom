@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { AktivStempling } from "@/lib/stempling";
 import { medgaatt, useNaa } from "@/components/admin/useNaa";
+import BoligLenke from "@/components/admin/BoligLenke";
 
 const klokkeslett = new Intl.DateTimeFormat("nb-NO", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Oslo" });
 const dagOgKlokke = new Intl.DateTimeFormat("nb-NO", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Oslo" });
@@ -50,7 +51,7 @@ export default function Stempleklokke({
           </p>
           <p className="text-lg font-semibold text-[var(--foreground)]">
             {aktiv.delprosjektNavn}
-            {visHus ? ` (${aktiv.eiendomTittel})` : ""}
+            {visHus && <> (<BoligLenke id={aktiv.eiendomId} tittel={aktiv.eiendomTittel} />)</>}
           </p>
           <p className="text-sm text-[var(--muted)]">Siden {lenge ? dagOgKlokke.format(startet) : `kl. ${klokkeslett.format(startet)}`}</p>
         </div>

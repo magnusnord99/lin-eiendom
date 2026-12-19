@@ -97,6 +97,9 @@ model AdminUser {
   passord            String
   navn               String
   rolle              String             @default("eier")
+  // E-postsignaturen: stillingen og telefonnummeret som står under navnet.
+  signaturTittel     String?
+  signaturTelefon    String?
   opprettet          DateTime           @default(now())
   timeregistreringer Timeregistrering[]
   innstempling       Innstempling?
@@ -234,9 +237,22 @@ model Dokument {
   blobPathname        String
   mimeType            String
   storrelse           Int
+  // Mappen dokumentet ligger i, f.eks. «Boligmappe/Tegninger». Null = øverste nivå.
+  mappe               String?
+  // Bildedokumentasjon (kategori «dokumentasjon»): rommet bildet er tatt i, hva det
+  // viser (flere temaer skilt med komma), en kort tekst og et lite forhåndsbilde.
+  rom                 String?
+  tema                String?
+  beskrivelse         String?
+  miniatyrPathname    String?
+  // E-postvedlegget dokumentet ble lagret fra, når det kom inn på e-post.
+  epostVedleggId      Int?
   opplastetAvBrukerId Int
   opplastetAvBruker   AdminUser    @relation(fields: [opplastetAvBrukerId], references: [id])
   opprettet           DateTime     @default(now())
+
+  @@index([eiendomId, kategori])
+  @@index([epostVedleggId])
 }
 
 model Tilgjengelighet {
