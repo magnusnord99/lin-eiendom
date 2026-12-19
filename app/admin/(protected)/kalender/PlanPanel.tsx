@@ -1,4 +1,5 @@
 import Link from "next/link";
+import BoligLenke from "@/components/admin/BoligLenke";
 import { gjenstaendeTimer } from "@/lib/oppgave";
 import { formaterTimer, type Fordeling, type Oppsummering, type PersonSerie } from "@/lib/kalenderplan";
 import PlanGrafer from "./PlanGrafer";
@@ -84,7 +85,7 @@ export default function PlanPanel({
                 {valgt.oppgave.tittel}
               </Link>
               <p className="text-sm text-[var(--muted)]">
-                {valgt.oppgave.eiendomTittel} · {formaterDatoNorsk(valgt.periode.fra)} til {formaterDatoNorsk(valgt.periode.til)}
+                <BoligLenke id={valgt.oppgave.eiendomId} tittel={valgt.oppgave.eiendomTittel} /> · {formaterDatoNorsk(valgt.periode.fra)} til {formaterDatoNorsk(valgt.periode.til)}
                 {valgt.oppgave.ansvarlige.length > 0 ? ` · ${valgt.oppgave.ansvarlige.map((a) => a.navn).join(", ")}` : " · Ingen ansvarlig"}
               </p>
             </div>

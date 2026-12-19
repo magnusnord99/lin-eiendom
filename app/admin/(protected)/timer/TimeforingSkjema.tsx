@@ -7,6 +7,7 @@ import { slettTimeregistreringAction } from "@/app/admin/(protected)/boliger/[id
 import type { AktivStempling } from "@/lib/stempling";
 import { avbrytStemplingAction, forTimerAction, klokkInnAction, klokkUtAction } from "./actions";
 import Stempleklokke from "./Stempleklokke";
+import BoligLenke from "@/components/admin/BoligLenke";
 import TimeforingRediger from "@/components/admin/TimeforingRediger";
 
 // Timeføring med få trykk: hus og prosjekt er forhåndsvalgt fra forrige føring,
@@ -418,7 +419,7 @@ export default function TimeforingSkjema({
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-[var(--foreground)]">
                     <span className="tabular-nums">{timerFormat.format(rad.antallTimer)} t</span> · {rad.delprosjektNavn}
-                    {eiendommer.length > 1 ? ` (${rad.eiendomTittel})` : ""}
+                    {eiendommer.length > 1 && <> (<BoligLenke id={rad.eiendomId} tittel={rad.eiendomTittel} />)</>}
                   </p>
                   <p className="text-xs text-[var(--muted)] truncate">
                     {stor(dagNavn(rad.dato, iDag))}

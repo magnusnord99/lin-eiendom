@@ -1,5 +1,6 @@
 "use client";
 
+import BoligLenke from "@/components/admin/BoligLenke";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { MessageSquare } from "lucide-react";
@@ -589,7 +590,7 @@ export default function OppgaveTavle({
     const forfalt = erForfalt(oppgave);
     return (
       <p className="text-xs text-[var(--muted)] flex flex-wrap gap-x-3 gap-y-1">
-        {!valgtEiendom && <span className="font-medium text-[var(--foreground)]">{oppgave.eiendomTittel}</span>}
+        {!valgtEiendom && <BoligLenke id={oppgave.eiendomId} tittel={oppgave.eiendomTittel} className="font-medium text-[var(--foreground)]" />}
         {visProsjekt && oppgave.delprosjektNavn && <span>{oppgave.delprosjektNavn}</span>}
         {oppgave.start && <span>Start {formaterDato(oppgave.start)}</span>}
         {oppgave.frist && (
