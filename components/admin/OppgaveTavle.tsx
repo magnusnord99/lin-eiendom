@@ -14,7 +14,6 @@ import {
   starterForTidlig,
   maGjoresForst,
   oppgaveTilstand,
-  gjenstaendeTimer,
   type OppgaveTilstand,
   type OppgaveInput,
   type OppgaveKort,
@@ -30,6 +29,7 @@ import {
   slettOppgaveAction,
 } from "@/app/admin/(protected)/oppgaver/actions";
 import OppgaveChat from "./OppgaveChat";
+import Fremdriftsvelger from "./Fremdriftsvelger";
 import KalenderGrid, { type KalenderLenke } from "@/app/admin/(protected)/kalender/KalenderGrid";
 import { tilKalenderOppgaver } from "@/app/admin/(protected)/kalender/kalenderOppgaver";
 import type { ArbeidshendelseRad, TilgjengelighetRad } from "@/app/admin/(protected)/kalender/kalenderTyper";
@@ -145,45 +145,6 @@ function tilInput(skjema: Skjema): OppgaveInput | string {
     pauseFra: skjema.pauset ? skjema.pauseFra || null : null,
     avhengerAvIder: skjema.avhengerAvIder,
   };
-}
-
-// Skyver for hvor mye av oppgaven som er gjort. Teksten følger skyveren mens den dras,
-// og verdien lagres når den slippes.
-function Fremdriftsvelger({ oppgave, onLagre }: { oppgave: OppgaveKort; onLagre: (prosent: number) => void }) {
-  const [verdi, setVerdi] = useState(oppgave.prosentFerdig);
-  const lagret = useRef(oppgave.prosentFerdig);
-  const igjen = gjenstaendeTimer({ estimerteTimer: oppgave.estimerteTimer, prosentFerdig: verdi });
-  // Kortet kan dras mellom kolonnene. Det slås av mens skyveren brukes, ellers dras kortet i stedet.
-  const kortDrag = (el: HTMLElement, paa: boolean) => el.closest("[draggable]")?.setAttribute("draggable", paa ? "true" : "false");
-  const lagre = (el: HTMLInputElement) => {
-    kortDrag(el, true);
-    const ny = Number(el.value);
-    if (ny === lagret.current) return;
-    lagret.current = ny;
-    onLagre(ny);
-  };
-  return (
-    <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
-      <input
-        type="range"
-        min={0}
-        max={100}
-        step={5}
-        value={verdi}
-        aria-label={`Prosent ferdig for «${oppgave.tittel}»`}
-        onChange={(e) => setVerdi(Number(e.target.value))}
-        onPointerDown={(e) => kortDrag(e.currentTarget, false)}
-        onPointerUp={(e) => lagre(e.currentTarget)}
-        onPointerCancel={(e) => lagre(e.currentTarget)}
-        onKeyUp={(e) => lagre(e.currentTarget)}
-        onBlur={(e) => lagre(e.currentTarget)}
-        className="flex-1 min-w-0 h-6 accent-[var(--primary)] cursor-pointer"
-      />
-      <span className="shrink-0 tabular-nums">
-        {verdi} % ferdig{igjen != null ? ` · ${timerFormat.format(igjen)} t igjen` : ""}
-      </span>
-    </label>
-  );
 }
 
 function Fremdriftslinje({ oppgaver, className = "" }: { oppgaver: OppgaveKort[]; className?: string }) {
@@ -733,7 +694,7 @@ export default function OppgaveTavle({
                       {oppgave.tittel}
                     </button>
                     <Merkelapper oppgave={oppgave} />
-                    {status !== "ferdig" && <Fremdriftsvelger oppgave={oppgave} onLagre={(prosent) => byttFremdrift(oppgave, prosent)} />}
+                    {status !== "ferdig" && <Fremdriftsvelger tittel={oppgave.tittel} estimerteTimer={oppgave.estimerteTimer} prosentFerdig={oppgave.prosentFerdig} onLagre={(prosent) => byttFremdrift(oppgave, prosent)} />}
                     <div className="flex flex-wrap items-center gap-2">
                       <Statusvelger oppgave={oppgave} />
                       <Pauseknapp oppgave={oppgave} />
@@ -798,7 +759,7 @@ export default function OppgaveTavle({
                           <Merkelapper oppgave={oppgave} visProsjekt={!valgtEiendom} />
                           {!ferdig && (
                             <div className="max-w-sm">
-                              <Fremdriftsvelger oppgave={oppgave} onLagre={(prosent) => byttFremdrift(oppgave, prosent)} />
+                              <Fremdriftsvelger tittel={oppgave.tittel} estimerteTimer={oppgave.estimerteTimer} prosentFerdig={oppgave.prosentFerdig} onLagre={(prosent) => byttFremdrift(oppgave, prosent)} />
                             </div>
                           )}
                         </div>
