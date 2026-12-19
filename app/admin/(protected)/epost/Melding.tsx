@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Forward, Reply, ReplyAll, TriangleAlert } from "lucide-react";
 import EpostInnhold from "./EpostInnhold";
 import VedleggListe, { type VistVedlegg } from "./VedleggListe";
+import type { Arkivvalg } from "./TilDokumenter";
 
 export type VistMelding = {
   id: number;
@@ -27,7 +28,7 @@ export type VistMelding = {
 
 // Én e-post i samtalen. Lukkede e-poster viser bare avsender og første linje,
 // og innholdet hentes ikke før de åpnes.
-export default function Melding({ m, apenFraStart, vedleggAdresse }: { m: VistMelding; apenFraStart: boolean; vedleggAdresse: string }) {
+export default function Melding({ m, apenFraStart, vedleggAdresse, arkiv }: { m: VistMelding; apenFraStart: boolean; vedleggAdresse: string; arkiv?: Arkivvalg | null }) {
   const [apen, setApen] = useState(apenFraStart);
   const [detaljer, setDetaljer] = useState(false);
   const navn = m.fraNavn ?? m.fraAdresse;
@@ -103,7 +104,7 @@ export default function Melding({ m, apenFraStart, vedleggAdresse }: { m: VistMe
             </p>
           )}
           <EpostInnhold html={m.html} tekst={m.tekst} vedleggAdresse={vedleggAdresse} innebygde={m.innebygde} />
-          {m.vedlegg.length > 0 && <VedleggListe vedlegg={m.vedlegg} />}
+          {m.vedlegg.length > 0 && <VedleggListe vedlegg={m.vedlegg} arkiv={arkiv} />}
           <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
             <Link href={`/admin/epost/ny?svar=${m.id}&type=svar`} className="inline-flex items-center gap-1.5 text-[var(--accent)] hover:underline">
               <Reply className="w-4 h-4" aria-hidden="true" /> Svar

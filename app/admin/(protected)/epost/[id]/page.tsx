@@ -3,6 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { erMappe, hentNaboer, hentTrad, settUlest } from "@/lib/innboks/postkasse";
 import { lagUtdrag } from "@/lib/innboks/tekst";
+import { foreslaaBolig, hentBoligvalg, hentLagringer, type Lagring } from "@/lib/innboks/tilDokumenter";
+import type { Boligvalg } from "../TilDokumenter";
 import OppdaterMeny from "../OppdaterMeny";
 import Lesehandlinger from "../Lesehandlinger";
 import Eldre from "../Eldre";
@@ -51,6 +53,14 @@ export default async function TradPage({
   const protokoll = h.get("x-forwarded-proto") ?? (vert.startsWith("localhost") ? "http" : "https");
   const vedleggAdresse = `${protokoll}://${vert}/api/epost/vedlegg/`;
 
+  // Vedlegg kan legges i en boligs dokumenter. Boligen som er nevnt i e-posten foreslås.
+  const arkiverbare = trad.eposter.flatMap((e) => e.vedlegg.filter((x) => !x.innebygd).map((x) => x.id));
+  const [boliger, lagringer]: [Boligvalg[], Record<number, Lagring[]>] =
+    arkiverbare.length > 0 ? await Promise.all([hentBoligvalg(prisma), hentLagringer(prisma, arkiverbare)]) : [[], {}];
+  const sistLagret = Object.values(lagringer).flat().at(-1)?.eiendomId ?? null;
+  const tekstForForslag = [trad.emne, ...trad.eposter.map((e) => `${e.emne} ${(e.tekst ?? "").slice(0, 5000)}`)].join("\n");
+  const arkiv = arkiverbare.length > 0 ? { boliger, foreslatt: sistLagret ?? foreslaaBolig(boliger, tekstForForslag) } : null;
+
   const naa = new Date();
   const meldinger: VistMelding[] = trad.eposter.map((e) => {
     const navn = e.fraNavn ?? e.fraAdresse;
@@ -72,7 +82,10 @@ export default async function TradPage({
       innebygde: e.vedlegg.filter((x) => x.innebygd && x.blobPathname).map((x) => ({ id: x.id, contentId: x.contentId })),
       vedlegg: e.vedlegg
         .filter((x) => !x.innebygd || !e.html)
-        .map((x) => ({ id: x.id, filnavn: x.filnavn, storrelse: storrelseTekst(x.storrelse), lagret: x.blobPathname != null })),
+        .map((x) => ({
+          id: x.id, filnavn: x.filnavn, mimeType: x.mimeType, storrelse: storrelseTekst(x.storrelse), lagret: x.blobPathname != null,
+          kanArkiveres: !x.innebygd, lagringer: lagringer[x.id] ?? [],
+        })),
     };
   });
 
@@ -120,7 +133,7 @@ export default async function TradPage({
               {(() => {
                 // Den siste er åpen. I lange samtaler samles de midterste i én rad.
                 const vis = (m: VistMelding, i: number) => (
-                  <Melding key={m.id} m={m} apenFraStart={i === meldinger.length - 1 || (varUlest && i >= meldinger.length - 2)} vedleggAdresse={vedleggAdresse} />
+                  <Melding key={m.id} m={m} apenFraStart={i === meldinger.length - 1 || (varUlest && i >= meldinger.length - 2)} vedleggAdresse={vedleggAdresse} arkiv={arkiv} />
                 );
                 if (meldinger.length <= 4) return meldinger.map(vis);
                 const midt = meldinger.slice(1, -2);

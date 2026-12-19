@@ -4,6 +4,7 @@ import { epostDomener } from "@/lib/innboks/adresse";
 import { erMappe } from "@/lib/innboks/postkasse";
 import { erSvartype, foreslaaMottakere, hentSvargrunnlag, lagSitat, lagVideresending, svarEmne, videresendEmne } from "@/lib/innboks/svar";
 import { hentSignaturinfo } from "@/lib/signatur";
+import { hentKontakter } from "@/lib/innboks/kontakter";
 import Meldingsliste from "../Meldingsliste";
 import Postkassemeny from "../Postkassemeny";
 import Postvisning from "../Postvisning";
@@ -32,7 +33,7 @@ export default async function NyEpostPage({
     postkasse: original?.postkasseId ?? valg.postkasse,
     mappe: original && erMappe(original.trad.mappe) ? original.trad.mappe : null,
   });
-  const signatur = await hentSignaturinfo(prisma, brukerId);
+  const [signatur, kontakter] = await Promise.all([hentSignaturinfo(prisma, brukerId), hentKontakter(prisma, brukerId)]);
 
   let grunnlag: Svargrunnlag | null = null;
   let start = { til: "", kopi: "", emne: "", tekst: "" };
@@ -42,7 +43,7 @@ export default async function NyEpostPage({
       epostId: original.id,
       type,
       original: type === "videresend" ? lagVideresending(original) : lagSitat(original),
-      vedlegg: type === "videresend" ? original.vedlegg.map((x) => x.filnavn) : [],
+      vedlegg: type === "videresend" ? original.vedlegg.map((x) => ({ id: x.id, filnavn: x.filnavn, storrelse: x.storrelse })) : [],
     };
     start = {
       til: mottakere.til.join(", "),
@@ -78,6 +79,8 @@ export default async function NyEpostPage({
           grunnlag={grunnlag}
           start={start}
           avbryt={avbryt}
+          kontakter={kontakter}
+          brukerId={brukerId}
         />
       }
     />

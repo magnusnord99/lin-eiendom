@@ -86,6 +86,7 @@ export function lagAvsender(resend: Resend): Avsender {
           ...(epost.kopi.length > 0 ? { cc: epost.kopi } : {}),
           subject: epost.emne,
           text: epost.tekst,
+          ...(epost.html ? { html: epost.html } : {}),
           ...(epost.headers ? { headers: epost.headers } : {}),
           ...(epost.vedlegg && epost.vedlegg.length > 0
             ? { attachments: epost.vedlegg.map((v) => ({ filename: v.filnavn, content: v.innhold, contentType: v.mimeType })) }

@@ -245,11 +245,14 @@ model Dokument {
   tema                String?
   beskrivelse         String?
   miniatyrPathname    String?
+  // E-postvedlegget dokumentet ble lagret fra, når det kom inn på e-post.
+  epostVedleggId      Int?
   opplastetAvBrukerId Int
   opplastetAvBruker   AdminUser    @relation(fields: [opplastetAvBrukerId], references: [id])
   opprettet           DateTime     @default(now())
 
   @@index([eiendomId, kategori])
+  @@index([epostVedleggId])
 }
 
 model Tilgjengelighet {

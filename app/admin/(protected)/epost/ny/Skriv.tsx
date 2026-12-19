@@ -1,11 +1,16 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUp, Paperclip } from "lucide-react";
+import { uploadPresigned } from "@vercel/blob/client";
+import { ArrowUp, Link2, Paperclip, X } from "lucide-react";
 import { lagSignatur, type Signaturinfo } from "@/lib/signatur";
-import { sendNyEpostAction, sendSvarAction } from "../actions";
+import { finnForslag, somMottaker, type Kontakt } from "@/lib/innboks/kontaktforslag";
+import { FARLIG_FILTYPE, MAKS_ANTALL_VEDLEGG, MAKS_VEDLEGG_TOTALT, erBlokkertFiltype, vedleggssti } from "@/lib/innboks/vedleggsregler";
+import { tolkAdresse } from "@/lib/innboks/adresse";
+import { sendNyEpostAction, sendSvarAction, slettOpplastetVedleggAction } from "../actions";
+import Meldingsfelt, { type MeldingsfeltRef } from "./Meldingsfelt";
 
 type Postkasse = { id: number; navn: string; adresse: string };
 
@@ -14,40 +19,121 @@ export type Svargrunnlag = {
   type: "svar" | "svarAlle" | "videresend";
   // Teksten som legges under: sitatet eller den videresendte e-posten.
   original: string;
-  vedlegg: string[];
+  // Vedleggene som følger med en videresending.
+  vedlegg: Array<{ id: number; filnavn: string; storrelse: number }>;
 };
 
-// Adressefelt som vokser med innholdet, så alle mottakerne synes. Enter sender ikke og gir ikke ny linje.
-function Adressefelt({ id, verdi, onEndre, autoFocus, className }: { id: string; verdi: string; onEndre: (v: string) => void; autoFocus?: boolean; className: string }) {
+// Et vedlegg brukeren legger ved. `sti` er satt når filen er ferdig lastet opp.
+type EgetVedlegg = { nokkel: string; filnavn: string; storrelse: number; sti: string | null; fremdrift: number; feil: string | null };
+
+function storrelse(bytes: number): string {
+  if (bytes < 1000) return `${bytes} B`;
+  if (bytes < 1_000_000) return `${Math.round(bytes / 1000)} kB`;
+  return `${(bytes / 1_000_000).toLocaleString("nb-NO", { maximumFractionDigits: 1 })} MB`;
+}
+
+// Adressefelt som vokser med innholdet, så alle mottakerne synes. Foreslår folk man har
+// skrevet med før mens man skriver. Enter velger forslaget og gir ikke ny linje.
+function Adressefelt({
+  id, verdi, onEndre, autoFocus, className, kontakter,
+}: { id: string; verdi: string; onEndre: (v: string) => void; autoFocus?: boolean; className: string; kontakter: Kontakt[] }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const [fokus, setFokus] = useState(false);
+  const [aktiv, setAktiv] = useState(0);
+  const [lukket, setLukket] = useState(false);
   useLayoutEffect(() => {
     const t = ref.current;
     if (!t) return;
     t.style.height = "auto";
     t.style.height = `${t.scrollHeight}px`;
   }, [verdi]);
+
+  // Det som skrives nå: alt etter siste komma.
+  const skrevet = verdi.split(/[,;]/).pop() ?? "";
+  const forslag = useMemo(() => {
+    if (!fokus || lukket || skrevet.trim() === "") return [];
+    const brukt = verdi.split(/[,;]/).slice(0, -1).map((d) => tolkAdresse(d).adresse);
+    return finnForslag(kontakter, skrevet, brukt);
+  }, [fokus, lukket, skrevet, verdi, kontakter]);
+  const valgt = Math.min(aktiv, Math.max(0, forslag.length - 1));
+
+  function velg(k: Kontakt) {
+    const foran = verdi.slice(0, verdi.length - skrevet.length);
+    onEndre(`${foran.trim() ? `${foran.trimEnd()} ` : ""}${somMottaker(k)}, `);
+    setAktiv(0);
+    ref.current?.focus();
+  }
+
+  function tast(e: React.KeyboardEvent) {
+    if (forslag.length > 0) {
+      if (e.key === "ArrowDown") return (e.preventDefault(), setAktiv((valgt + 1) % forslag.length));
+      if (e.key === "ArrowUp") return (e.preventDefault(), setAktiv((valgt - 1 + forslag.length) % forslag.length));
+      if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) return (e.preventDefault(), velg(forslag[valgt]));
+      if (e.key === "Escape") return (e.preventDefault(), setLukket(true));
+    }
+    if (e.key === "Enter") e.preventDefault();
+  }
+
+  const listeId = `${id}-forslag`;
   return (
-    <textarea
-      ref={ref}
-      id={id}
-      rows={1}
-      value={verdi}
-      onChange={(e) => onEndre(e.target.value.replace(/\n/g, " "))}
-      onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
-      autoFocus={autoFocus}
-      autoComplete="email"
-      autoCapitalize="off"
-      autoCorrect="off"
-      spellCheck={false}
-      inputMode="email"
-      className={`${className} resize-none overflow-y-auto leading-snug max-h-[6.5rem] focus:max-h-[40vh]`}
-    />
+    <div className="relative flex-1 min-w-0 self-stretch flex items-center">
+      <textarea
+        ref={ref}
+        id={id}
+        rows={1}
+        value={verdi}
+        onChange={(e) => {
+          setLukket(false);
+          setAktiv(0);
+          onEndre(e.target.value.replace(/\n/g, " "));
+        }}
+        onKeyDown={tast}
+        onFocus={() => setFokus(true)}
+        onBlur={() => setFokus(false)}
+        autoFocus={autoFocus}
+        autoComplete="off"
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        inputMode="email"
+        role="combobox"
+        aria-expanded={forslag.length > 0}
+        aria-controls={listeId}
+        aria-autocomplete="list"
+        aria-activedescendant={forslag.length > 0 ? `${listeId}-${valgt}` : undefined}
+        className={`${className} w-full resize-none overflow-y-auto leading-snug max-h-[6.5rem] focus:max-h-[40vh]`}
+      />
+      {forslag.length > 0 && (
+        <ul
+          id={listeId}
+          role="listbox"
+          className="absolute left-0 right-0 top-full z-30 -ml-1 mt-px max-h-72 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl py-1"
+        >
+          {forslag.map((k, i) => (
+            <li
+              key={k.adresse}
+              id={`${listeId}-${i}`}
+              role="option"
+              aria-selected={i === valgt}
+              // Fokus blir i feltet, så tastaturet på telefonen ikke lukker seg.
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => velg(k)}
+              onMouseEnter={() => setAktiv(i)}
+              className={`px-3 py-2 cursor-pointer min-w-0 ${i === valgt ? "bg-[var(--accent)] text-white" : "text-[var(--foreground)]"}`}
+            >
+              <span className="block truncate text-[0.95rem] md:text-sm font-medium">{k.navn ?? k.adresse}</span>
+              {k.navn && <span className={`block truncate text-xs ${i === valgt ? "text-white/85" : "text-[var(--muted)]"}`}>{k.adresse}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
 const TITLER = { ny: "Ny e-post", svar: "Svar", svarAlle: "Svar alle", videresend: "Videresend" } as const;
 
-type Utkast = { til: string; kopi: string; emne: string; tekst: string };
+type Utkast = { til: string; kopi: string; emne: string; tekst: string; vedlegg?: Array<{ filnavn: string; storrelse: number; sti: string }> };
 
 export default function Skriv({
   postkasser,
@@ -56,6 +142,8 @@ export default function Skriv({
   grunnlag,
   start,
   avbryt,
+  kontakter,
+  brukerId,
 }: {
   postkasser: Postkasse[];
   valgtPostkasse: number;
@@ -64,6 +152,8 @@ export default function Skriv({
   start: Utkast;
   // Hvor «Avbryt» går.
   avbryt: string;
+  kontakter: Kontakt[];
+  brukerId: number;
 }) {
   const router = useRouter();
   const modus = grunnlag?.type ?? "ny";
@@ -79,8 +169,12 @@ export default function Skriv({
   const [feil, setFeil] = useState("");
   const [gjenopprettet, setGjenopprettet] = useState(false);
   const [sporAvbryt, setSporAvbryt] = useState(false);
-  const tekstfelt = useRef<HTMLTextAreaElement>(null);
+  const meldingsfelt = useRef<MeldingsfeltRef>(null);
+  const filvelger = useRef<HTMLInputElement>(null);
   const endret = useRef(false);
+  const [vedlegg, setVedlegg] = useState<EgetVedlegg[]>([]);
+  const [utenVedlegg, setUtenVedlegg] = useState<number[]>([]);
+  const [drar, setDrar] = useState(false);
 
   // Et utkast som ble liggende (f.eks. fordi telefonen låste seg), hentes fram igjen.
   useEffect(() => {
@@ -88,9 +182,11 @@ export default function Skriv({
       const lagret = localStorage.getItem(utkastNokkel);
       if (lagret) {
         const u = JSON.parse(lagret) as Utkast;
-        if (u.tekst?.trim() || u.emne !== start.emne || u.til !== start.til) {
+        if (u.tekst?.trim() || u.emne !== start.emne || u.til !== start.til || (u.vedlegg?.length ?? 0) > 0) {
           setFelt(u);
+          meldingsfelt.current?.settInnhold(u.tekst ?? "");
           if (u.kopi) setVisKopi(true);
+          if (u.vedlegg?.length) setVedlegg(u.vedlegg.map((v) => ({ ...v, nokkel: v.sti, fremdrift: 100, feil: null })));
           setGjenopprettet(true);
           endret.current = true;
         }
@@ -106,30 +202,24 @@ export default function Skriv({
     if (!endret.current) return;
     const tid = window.setTimeout(() => {
       try {
-        localStorage.setItem(utkastNokkel, JSON.stringify(felt));
+        const ferdige = vedlegg.filter((v) => v.sti).map((v) => ({ filnavn: v.filnavn, storrelse: v.storrelse, sti: v.sti as string }));
+        localStorage.setItem(utkastNokkel, JSON.stringify({ ...felt, vedlegg: ferdige }));
       } catch {
         // Fullt lager: utkastet lagres bare ikke.
       }
     }, 400);
     return () => window.clearTimeout(tid);
-  }, [felt, utkastNokkel]);
-
-  // Tekstfeltet vokser med innholdet, så hele e-posten ruller som én side.
-  useLayoutEffect(() => {
-    const t = tekstfelt.current;
-    if (!t) return;
-    t.style.height = "auto";
-    t.style.height = `${Math.max(t.scrollHeight, 192)}px`;
-  }, [felt.tekst]);
-
-  useEffect(() => {
-    if (modus !== "ny" && modus !== "videresend") tekstfelt.current?.focus({ preventScroll: true });
-  }, [modus]);
+  }, [felt, vedlegg, utkastNokkel]);
 
   function sett(navn: keyof Utkast, verdi: string) {
     endret.current = true;
     setFelt((f) => ({ ...f, [navn]: verdi }));
   }
+
+  const settTekst = useCallback((verdi: string) => {
+    endret.current = true;
+    setFelt((f) => ({ ...f, tekst: verdi }));
+  }, []);
 
   function forkast() {
     try {
@@ -139,7 +229,59 @@ export default function Skriv({
     }
   }
 
-  const harInnhold = felt.tekst.trim() !== "" || (modus === "ny" && (felt.til.trim() !== "" || felt.emne.trim() !== ""));
+  // Sletter opplastede filer som ikke ble sendt.
+  function ryddVedlegg(liste: EgetVedlegg[] = vedlegg) {
+    for (const v of liste) if (v.sti) void slettOpplastetVedleggAction(v.sti).catch(() => {});
+  }
+
+  // ---------- Vedlegg ----------
+
+  const oppdater = (nokkel: string, endring: Partial<EgetVedlegg>) => setVedlegg((l) => l.map((v) => (v.nokkel === nokkel ? { ...v, ...endring } : v)));
+  const videresendte = grunnlag?.vedlegg.filter((v) => !utenVedlegg.includes(v.id)) ?? [];
+  const totalt = vedlegg.reduce((sum, v) => sum + (v.feil ? 0 : v.storrelse), 0) + videresendte.reduce((sum, v) => sum + v.storrelse, 0);
+  const lasterOpp = vedlegg.some((v) => !v.sti && !v.feil);
+
+  function leggVed(filer: FileList | File[] | null) {
+    const liste = [...(filer ?? [])];
+    if (liste.length === 0) return;
+    endret.current = true;
+    let sum = totalt;
+    let antall = vedlegg.filter((v) => !v.feil).length + videresendte.length;
+    for (const fil of liste) {
+      const nokkel = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      let feilmelding: string | null = null;
+      if (erBlokkertFiltype(fil.name)) feilmelding = FARLIG_FILTYPE;
+      else if (antall >= MAKS_ANTALL_VEDLEGG) feilmelding = `Høyst ${MAKS_ANTALL_VEDLEGG} vedlegg.`;
+      else if (sum + fil.size > MAKS_VEDLEGG_TOTALT) feilmelding = "For stor. Vedleggene kan være 25 MB til sammen.";
+      const nytt: EgetVedlegg = { nokkel, filnavn: fil.name, storrelse: fil.size, sti: null, fremdrift: 0, feil: feilmelding };
+      setVedlegg((l) => [...l, nytt]);
+      if (feilmelding) continue;
+      sum += fil.size;
+      antall += 1;
+      const sti = vedleggssti(brukerId, fil.name);
+      uploadPresigned(sti, fil, {
+        access: "private",
+        handleUploadUrl: "/api/epost/opplasting",
+        contentType: fil.type || "application/octet-stream",
+        multipart: fil.size > 8_000_000,
+        onUploadProgress: (e) => oppdater(nokkel, { fremdrift: Math.round(e.percentage) }),
+      })
+        .then((res) => oppdater(nokkel, { sti: res.pathname, fremdrift: 100 }))
+        .catch((err) => {
+          console.error("Opplasting av vedlegg feilet:", err);
+          oppdater(nokkel, { feil: "Kunne ikke lastes opp. Fjern og prøv igjen." });
+        });
+    }
+  }
+
+  function fjernVedlegg(v: EgetVedlegg) {
+    endret.current = true;
+    setVedlegg((l) => l.filter((x) => x.nokkel !== v.nokkel));
+    ryddVedlegg([v]);
+  }
+
+  const harInnhold =
+    felt.tekst.trim() !== "" || vedlegg.length > 0 || (modus === "ny" && (felt.til.trim() !== "" || felt.emne.trim() !== ""));
 
   function avbrytKlikk(e: React.MouseEvent) {
     if (!harInnhold) {
@@ -154,14 +296,20 @@ export default function Skriv({
     e.preventDefault();
     if (laster) return;
     if (!felt.til.trim()) return setFeil("Skriv minst én mottaker.");
+    if (lasterOpp) return setFeil("Vent til vedleggene er lastet opp.");
+    if (vedlegg.some((v) => v.feil)) return setFeil("Fjern vedleggene som ikke kunne legges ved, før du sender.");
     if (modus === "ny" && !felt.emne.trim() && !window.confirm("E-posten har ikke noe emne. Vil du sende den likevel?")) return;
     setLaster(true);
     setFeil("");
     try {
       const kopi = visKopi ? felt.kopi : "";
+      const filer = vedlegg.filter((v) => v.sti).map((v) => ({ sti: v.sti as string, filnavn: v.filnavn }));
       const resultat = grunnlag
-        ? await sendSvarAction({ epostId: grunnlag.epostId, type: grunnlag.type, til: felt.til, kopi, emne: felt.emne, tekst: felt.tekst, nokkel, medSignatur: brukSignatur, medOriginal })
-        : await sendNyEpostAction({ postkasseId, til: felt.til, kopi, emne: felt.emne, tekst: felt.tekst, nokkel, medSignatur: brukSignatur });
+        ? await sendSvarAction({
+            epostId: grunnlag.epostId, type: grunnlag.type, til: felt.til, kopi, emne: felt.emne, tekst: felt.tekst, nokkel,
+            medSignatur: brukSignatur, medOriginal, vedlegg: filer, utenVedlegg,
+          })
+        : await sendNyEpostAction({ postkasseId, til: felt.til, kopi, emne: felt.emne, tekst: felt.tekst, nokkel, medSignatur: brukSignatur, vedlegg: filer });
       if (resultat.ok) {
         forkast();
         router.push(`/admin/epost/${resultat.tradId}`);
@@ -183,7 +331,7 @@ export default function Skriv({
     <button
       type="submit"
       form="skriv-epost"
-      disabled={laster}
+      disabled={laster || lasterOpp}
       aria-label="Send"
       title="Send"
       className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-[var(--accent)] text-white disabled:opacity-50 shrink-0"
@@ -193,7 +341,23 @@ export default function Skriv({
   );
 
   return (
-    <div className="min-h-full bg-[var(--card)] pb-24 md:pb-10">
+    <div
+      className={`relative min-h-full bg-[var(--card)] pb-24 md:pb-10 ${drar ? "ring-2 ring-inset ring-[var(--accent)]" : ""}`}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        setDrar(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrar(false);
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        setDrar(false);
+        leggVed(e.dataTransfer.files);
+      }}
+    >
       {/* Linjen øverst: Avbryt, tittel og send, som i Mail. */}
       <div className="sticky top-14 md:top-0 z-20 grid grid-cols-[1fr_auto_1fr] items-center gap-2 h-12 px-3 md:px-4 bg-[var(--card)]/95 backdrop-blur-md border-b border-[var(--border)]">
         <Link href={avbryt} onClick={avbrytKlikk} className="justify-self-start px-1 py-2 text-[1.0625rem] md:text-sm text-[var(--accent)]">
@@ -201,7 +365,7 @@ export default function Skriv({
         </Link>
         <h1 className="text-[1.0625rem] md:text-base font-semibold text-[var(--foreground)] truncate">{TITLER[modus]}</h1>
         <span className="justify-self-end flex items-center gap-2">
-          {laster && <span className="text-xs text-[var(--muted)]">Sender…</span>}
+          {laster ? <span className="text-xs text-[var(--muted)]">Sender…</span> : lasterOpp && <span className="text-xs text-[var(--muted)]">Laster opp…</span>}
           {sendKnapp}
         </span>
       </div>
@@ -215,7 +379,10 @@ export default function Skriv({
               className="text-[var(--accent)] hover:underline"
               onClick={() => {
                 forkast();
+                ryddVedlegg();
+                setVedlegg([]);
                 setFelt(start);
+                meldingsfelt.current?.settInnhold(start.tekst);
                 setGjenopprettet(false);
               }}
             >
@@ -232,6 +399,7 @@ export default function Skriv({
             onEndre={(v) => sett("til", v)}
             autoFocus={modus === "ny" || modus === "videresend"}
             className={inn}
+            kontakter={kontakter}
           />
           {!visKopi && (
             <button type="button" onClick={() => setVisKopi(true)} className="shrink-0 text-sm text-[var(--accent)]">
@@ -242,7 +410,7 @@ export default function Skriv({
         {visKopi && (
           <div className={rad}>
             <label htmlFor="epost-kopi" className={etikett}>Kopi:</label>
-            <Adressefelt id="epost-kopi" verdi={felt.kopi} onEndre={(v) => sett("kopi", v)} className={inn} />
+            <Adressefelt id="epost-kopi" verdi={felt.kopi} onEndre={(v) => sett("kopi", v)} className={inn} kontakter={kontakter} />
           </div>
         )}
         <div className={rad}>
@@ -270,14 +438,93 @@ export default function Skriv({
           </p>
         )}
 
-        <label htmlFor="epost-tekst" className="sr-only">Melding</label>
-        <textarea
-          id="epost-tekst"
-          ref={tekstfelt}
-          value={felt.tekst}
-          onChange={(e) => sett("tekst", e.target.value)}
-          className="block w-full resize-none bg-transparent px-4 md:px-6 py-4 text-[1rem] md:text-[0.95rem] leading-relaxed text-[var(--foreground)] focus:outline-none"
-        />
+        <Meldingsfelt ref={meldingsfelt} start={start.tekst} onEndre={settTekst} autoFocus={modus !== "ny" && modus !== "videresend"} />
+
+        {/* Verktøy under meldingen: vedlegg og lenke. */}
+        <div className="flex items-center gap-1 px-2 md:px-4 pb-2">
+          <input
+            ref={filvelger}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              leggVed(e.target.files);
+              e.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => filvelger.current?.click()}
+            className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm text-[var(--accent)] hover:bg-[var(--surface)]"
+          >
+            <Paperclip className="w-4 h-4" aria-hidden="true" />
+            Legg ved
+          </button>
+          <button
+            type="button"
+            // Markeringen i meldingen skal ikke forsvinne når knappen trykkes.
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => meldingsfelt.current?.lenke()}
+            title="Legg til lenke (⌘K)"
+            className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm text-[var(--accent)] hover:bg-[var(--surface)]"
+          >
+            <Link2 className="w-4 h-4" aria-hidden="true" />
+            Lenke
+          </button>
+          {(vedlegg.length > 0 || videresendte.length > 0) && (
+            <span className={`ml-auto pr-2 text-xs ${totalt > MAKS_VEDLEGG_TOTALT ? "text-red-600 dark:text-red-400" : "text-[var(--muted)]"}`}>
+              {storrelse(totalt)} av 25 MB
+            </span>
+          )}
+        </div>
+
+        {(vedlegg.length > 0 || (grunnlag?.vedlegg.length ?? 0) > 0) && (
+          <ul className="px-4 md:px-6 pb-4 grid grid-cols-1 sm:grid-cols-2 gap-2" aria-label="Vedlegg">
+            {grunnlag?.vedlegg.map((v) => {
+              const med = !utenVedlegg.includes(v.id);
+              return (
+                <li key={`v-${v.id}`} className={`flex items-center gap-2 min-w-0 pl-3 pr-1 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] ${med ? "" : "opacity-50"}`}>
+                  <Paperclip className="w-4 h-4 shrink-0 text-[var(--muted)]" aria-hidden="true" />
+                  <span className={`min-w-0 flex-1 truncate text-sm text-[var(--foreground)] ${med ? "" : "line-through"}`}>{v.filnavn}</span>
+                  <span className="shrink-0 text-xs text-[var(--muted)]">{storrelse(v.storrelse)}</span>
+                  <button
+                    type="button"
+                    onClick={() => setUtenVedlegg((l) => (med ? [...l, v.id] : l.filter((x) => x !== v.id)))}
+                    aria-label={med ? `Ikke send ${v.filnavn}` : `Send ${v.filnavn} likevel`}
+                    className="shrink-0 w-8 h-8 inline-flex items-center justify-center rounded-md text-[var(--muted)] hover:text-[var(--foreground)]"
+                  >
+                    {med ? <X className="w-4 h-4" aria-hidden="true" /> : <span className="text-xs text-[var(--accent)]">Angre</span>}
+                  </button>
+                </li>
+              );
+            })}
+            {vedlegg.map((v) => (
+              <li key={v.nokkel} className={`relative overflow-hidden flex items-center gap-2 min-w-0 pl-3 pr-1 py-1.5 rounded-lg border bg-[var(--surface)] ${v.feil ? "border-red-400" : "border-[var(--border)]"}`}>
+                {!v.sti && !v.feil && (
+                  <span aria-hidden="true" className="absolute left-0 bottom-0 h-0.5 bg-[var(--accent)] transition-[width]" style={{ width: `${v.fremdrift}%` }} />
+                )}
+                <Paperclip className="w-4 h-4 shrink-0 text-[var(--muted)]" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm text-[var(--foreground)]">{v.filnavn}</span>
+                  {v.feil ? (
+                    <span className="block text-xs text-red-600 dark:text-red-400">{v.feil}</span>
+                  ) : !v.sti ? (
+                    <span className="block text-xs text-[var(--muted)]">Laster opp … {v.fremdrift} %</span>
+                  ) : null}
+                </span>
+                <span className="shrink-0 text-xs text-[var(--muted)]">{storrelse(v.storrelse)}</span>
+                <button
+                  type="button"
+                  onClick={() => fjernVedlegg(v)}
+                  aria-label={`Fjern ${v.filnavn}`}
+                  className="shrink-0 w-8 h-8 inline-flex items-center justify-center rounded-md text-[var(--muted)] hover:text-[var(--foreground)]"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
 
         <div className="px-4 md:px-6 space-y-4">
           {signatur && (
@@ -308,16 +555,6 @@ export default function Skriv({
                   {grunnlag.original}
                 </pre>
               )}
-              {grunnlag.vedlegg.length > 0 && (
-                <ul className="mt-3 flex flex-wrap gap-2">
-                  {grunnlag.vedlegg.map((v, i) => (
-                    <li key={i} className="inline-flex items-center gap-1.5 max-w-full px-2.5 py-1 rounded-md bg-[var(--surface)] border border-[var(--border)] text-sm text-[var(--foreground)]">
-                      <Paperclip className="w-3.5 h-3.5 shrink-0 text-[var(--muted)]" aria-hidden="true" />
-                      <span className="truncate">{v}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
             </div>
           )}
         </div>
@@ -332,6 +569,7 @@ export default function Skriv({
                 type="button"
                 onClick={() => {
                   forkast();
+                  ryddVedlegg();
                   router.push(avbryt);
                 }}
                 className="w-full py-3.5 text-[1.0625rem] text-red-600 dark:text-red-400"

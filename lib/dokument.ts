@@ -285,3 +285,14 @@ export async function hentDelprosjektEiendomId(prisma: PrismaClient, delprosjekt
 export async function harDokumenter(prisma: PrismaClient, eiendomId: number): Promise<boolean> {
   return (await prisma.dokument.count({ where: { eiendomId } })) > 0;
 }
+
+// Kategorien vi foreslår ut fra filnavnet.
+export function gjettKategori(filnavn: string, mimeType: string): DokumentKategori {
+  const n = filnavn.toLowerCase();
+  if (/faktura|invoice|regning/.test(n)) return "faktura";
+  if (/kvittering|receipt|kvitt/.test(n)) return "kvittering";
+  if (/kontrakt|avtale|contract|agreement|kjøpekontrakt|leiekontrakt/.test(n)) return "kontrakt";
+  if (/tegning|plantegning|fasade|snitt|\.dwg$|\.dxf$/.test(n)) return "tegning";
+  if (mimeType.startsWith("image/")) return "bilde";
+  return "annet";
+}

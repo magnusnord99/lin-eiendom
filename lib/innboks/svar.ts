@@ -6,7 +6,9 @@ import {
   type Avsender,
 } from "./sending";
 import { htmlTilTekst, lagUtdrag, normaliserMessageId, tolkReferanser } from "./tekst";
-import { hentSignaturinfo, lagSignatur, medSignatur } from "../signatur";
+import { hentSignaturinfo, lagSignatur } from "../signatur";
+import type { LestVedlegg } from "./egneVedlegg";
+import { lagKropp } from "./lenker";
 
 // Svar, svar alle og videresending av en e-post brukeren har tilgang til.
 
@@ -132,6 +134,10 @@ export async function sendSvar(
     medSignatur?: boolean;
     // Ta med originalen sitert under svaret (standard).
     medOriginal?: boolean;
+    // Filer brukeren har lagt ved selv, allerede lest.
+    vedlegg?: LestVedlegg[];
+    // Videresendte vedlegg brukeren har tatt bort.
+    utenVedlegg?: number[];
   },
   sender: Avsender,
   lesVedlegg: LesVedlegg,
@@ -143,7 +149,8 @@ export async function sendSvar(
 
   const { til, kopi, emne: emneInn, melding } = forberedUtgaaende(input);
   const videresend = input.type === "videresend";
-  if (!melding.trim() && !videresend && input.medOriginal === false) throw new Sendefeil(MANGLER_INNHOLD);
+  const egne = input.vedlegg ?? [];
+  if (!melding.trim() && !videresend && input.medOriginal === false && egne.length === 0) throw new Sendefeil(MANGLER_INNHOLD);
   const emne = emneInn || (videresend ? videresendEmne(original.emne) : svarEmne(original.emne));
 
   const postkasse = original.postkasse;
@@ -151,9 +158,8 @@ export async function sendSvar(
   const fraNavn = avsendernavn(postkasse);
 
   const signaturinfo = input.medSignatur === false ? null : await hentSignaturinfo(prisma, brukerId);
-  const egenTekst = signaturinfo ? medSignatur(melding, lagSignatur(signaturinfo, fraAdresse)) : melding;
   const originalDel = videresend ? lagVideresending(original) : input.medOriginal === false ? "" : lagSitat(original);
-  const tekst = [egenTekst.trimEnd(), originalDel].filter((d) => d !== "").join("\n\n");
+  const { tekst, html, ren } = lagKropp(melding, [signaturinfo ? lagSignatur(signaturinfo, fraAdresse) : null, originalDel]);
 
   // Tråding: svaret peker på e-posten det svarer på og alt før den.
   const forrigeId = normaliserMessageId(original.messageId);
@@ -164,16 +170,20 @@ export async function sendSvar(
       : undefined;
 
   // Vedleggene følger med når e-posten videresendes.
-  const vedlegg: Array<{ filnavn: string; mimeType: string; innhold: Buffer; blobPathname: string; storrelse: number }> = [];
+  const vedlegg: LestVedlegg[] = [];
+  const egneStorrelse = egne.reduce((sum, v) => sum + v.storrelse, 0);
   if (videresend) {
-    if (original.vedlegg.reduce((sum, v) => sum + v.storrelse, 0) > MAKS_VIDERESENDT_VEDLEGG) throw new Sendefeil(VEDLEGG_FOR_STORE);
-    for (const v of original.vedlegg) {
+    const utenVedlegg = new Set(input.utenVedlegg ?? []);
+    const medfolgende = original.vedlegg.filter((v) => !utenVedlegg.has(v.id));
+    if (medfolgende.reduce((sum, v) => sum + v.storrelse, 0) + egneStorrelse > MAKS_VIDERESENDT_VEDLEGG) throw new Sendefeil(VEDLEGG_FOR_STORE);
+    for (const v of medfolgende) {
       if (!v.blobPathname) throw new Sendefeil(VEDLEGG_MANGLER);
       const innhold = await lesVedlegg(v.blobPathname);
       vedlegg.push({ filnavn: v.filnavn, mimeType: v.mimeType, innhold, blobPathname: v.blobPathname, storrelse: innhold.length });
     }
-    if (vedlegg.reduce((sum, v) => sum + v.storrelse, 0) > MAKS_VIDERESENDT_VEDLEGG) throw new Sendefeil(VEDLEGG_FOR_STORE);
   }
+  vedlegg.push(...egne);
+  if (vedlegg.reduce((sum, v) => sum + v.storrelse, 0) > MAKS_VIDERESENDT_VEDLEGG) throw new Sendefeil(VEDLEGG_FOR_STORE);
 
   const { id: resendId } = await sender.send({
     fra: `${fraNavn} <${fraAdresse}>`,
@@ -183,6 +193,7 @@ export async function sendSvar(
     tekst,
     idempotensNokkel: `${input.type}/${brukerId}/${input.epostId}/${input.nokkel}`.slice(0, 256),
     headers,
+    html,
     vedlegg: vedlegg.map(({ filnavn, mimeType, innhold }) => ({ filnavn, mimeType, innhold })),
   });
 
@@ -206,13 +217,14 @@ export async function sendSvar(
     kopi: JSON.stringify(kopi),
     emne,
     tekst,
+    html,
     tidspunkt: naa,
     vedlegg: {
       // Kopien i Sendt peker på de samme filene som originalen.
       create: vedlegg.map((v) => ({ filnavn: v.filnavn, mimeType: v.mimeType, storrelse: v.storrelse, blobPathname: v.blobPathname })),
     },
   };
-  const utdrag = lagUtdrag(melding.trim() ? melding : tekst, null);
+  const utdrag = lagUtdrag(ren.trim() ? ren : tekst, null);
 
   try {
     if (videresend) {
@@ -239,7 +251,7 @@ export async function sendSvar(
       prisma.epost.create({ data: { ...epostData, tradId: original.tradId } }),
       prisma.epostTrad.update({
         where: { id: original.tradId },
-        data: { sistAktivitet: naa, utdrag, antall: { increment: 1 }, ulest: false },
+        data: { sistAktivitet: naa, utdrag, antall: { increment: 1 }, ulest: false, ...(vedlegg.length > 0 ? { harVedlegg: true } : {}) },
       }),
     ]);
     return { tradId: original.tradId };
