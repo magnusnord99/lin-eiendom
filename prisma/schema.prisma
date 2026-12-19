@@ -710,3 +710,25 @@ model PlanlagtArbeid {
   @@unique([dato, oppgaveId, brukerId])
   @@index([dato])
 }
+
+// Felles handleliste: varer som skal kjøpes en bestemt dag. Ikke knyttet til bolig
+// ennå. Brukerne lagres som id uten relasjon, så en slettet bruker ikke tar varene med seg.
+model HandlelisteVare {
+  id          Int       @id @default(autoincrement())
+  // Dagen varen hører til, "YYYY-MM-DD" i norsk tid.
+  dato        String
+  // Fritekst, gjerne med en nettadresse i.
+  tekst       String
+  rekkefolge  Int       @default(0)
+  kjopt       Boolean   @default(false)
+  kjoptAvId   Int?
+  kjoptTid    DateTime?
+  lagtTilAvId Int?
+  // Satt når varen er slettet. Beholdes en stund så slettingen kan angres.
+  slettet     DateTime?
+  opprettet   DateTime  @default(now())
+  oppdatert   DateTime  @updatedAt
+
+  @@index([dato, rekkefolge])
+  @@index([kjopt, dato])
+}
