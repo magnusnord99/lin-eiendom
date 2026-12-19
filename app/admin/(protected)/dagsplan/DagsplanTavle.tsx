@@ -1,6 +1,7 @@
 "use client";
 
 import BoligLenke from "@/components/admin/BoligLenke";
+import Fremdriftsvelger from "@/components/admin/Fremdriftsvelger";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -11,7 +12,7 @@ import type { OppgaveTilstand } from "@/lib/oppgave";
 import { leggTilDager } from "@/lib/kalenderstriper";
 import { formaterDagManed } from "../kalender/kalenderTyper";
 import PlanEffektPanel from "./PlanEffektPanel";
-import { fjernAction, flyttAction, leggTilAction, settTimerAction, settValgAction, type DagsplanResultat } from "./actions";
+import { fjernAction, flyttAction, leggTilAction, settFremdriftAction, settTimerAction, settValgAction, type DagsplanResultat } from "./actions";
 
 export type TavleOppgave = {
   id: number;
@@ -42,7 +43,8 @@ const REGNEREGLER = [
   "Grafene øverst ser på alle uferdige oppgaver med estimat, eller på boligen du har valgt i listen. Planen tar aldri unna mer enn det som er igjen av en oppgave.",
   "«Må jobbe per dag» er det jevne tempoet som trengs for å rekke alle fristene. Oppgaver som er over fristen, regnes som om de må tas den dagen som planlegges.",
   "Linjen «Hver dag som denne» antar at det tas unna like mange timer hver dag framover, helger medregnet.",
-  "Planen endrer ikke oppgaven: status, prosent ferdig og ansvarlige er som før.",
+  "Å sette opp planen endrer ikke oppgaven: status, prosent ferdig og ansvarlige er som før.",
+  "Skyveren for prosent ferdig endrer selve oppgaven, som på oppgavesiden: 0 % er ikke startet, 100 % er ferdig.",
 ];
 
 const DRA_TYPE = "application/x-dagsplan";
@@ -198,7 +200,7 @@ export default function DagsplanTavle({
 
       <PlanEffektPanel effekt={effekt} dato={dato} omfang={eiendomFilter === "alle" ? null : (eiendomNavn.get(eiendomFilter) ?? null)} eiendomNavn={eiendomNavn} />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] items-start">
+      <div className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] items-start">
         {/* Oppgavene som kan settes opp */}
         <section aria-label="Oppgaver" className="bg-[var(--card)] rounded-xl border border-[var(--border)] lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] flex flex-col min-h-0">
           <div className="p-4 border-b border-[var(--border)] space-y-2">
@@ -250,15 +252,35 @@ export default function DagsplanTavle({
                           <GripVertical aria-hidden className="w-4 h-4 mt-0.5 shrink-0 text-[var(--muted)]" />
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-medium text-[var(--foreground)] break-words">{o.tittel}</p>
-                            <p className="text-xs text-[var(--muted)]">
-                              {o.timerIgjen != null ? `${formaterTimer(o.timerIgjen)} igjen` : "Mangler estimat"}
-                              {o.prosentFerdig > 0 && ` · ${o.prosentFerdig} % gjort`}
-                              {o.frist && (
-                                <span className={o.frist < dato ? "text-red-600 dark:text-red-400" : undefined}> · ferdig {formaterDagManed(o.frist)}</span>
-                              )}
-                              {merke && <span className="text-amber-700 dark:text-amber-300"> · {merke}</span>}
-                            </p>
+                            {(o.estimerteTimer == null || o.frist || merke) && (
+                              <p className="text-xs text-[var(--muted)]">
+                                {[
+                                  o.estimerteTimer == null && <span key="e">Mangler estimat</span>,
+                                  o.frist && (
+                                    <span key="f" className={o.frist < dato ? "text-red-600 dark:text-red-400" : undefined}>
+                                      ferdig {formaterDagManed(o.frist)}
+                                    </span>
+                                  ),
+                                  merke && (
+                                    <span key="m" className="text-amber-700 dark:text-amber-300">
+                                      {merke}
+                                    </span>
+                                  ),
+                                ]
+                                  .filter(Boolean)
+                                  .flatMap((del, i) => (i === 0 ? [del] : [" · ", del]))}
+                              </p>
+                            )}
                           </div>
+                        </div>
+                        <div className="mt-1">
+                          <Fremdriftsvelger
+                            key={o.prosentFerdig}
+                            tittel={o.tittel}
+                            estimerteTimer={o.estimerteTimer}
+                            prosentFerdig={o.prosentFerdig}
+                            onLagre={(prosent) => kjor(() => settFremdriftAction({ oppgaveId: o.id, prosentFerdig: prosent }))}
+                          />
                         </div>
                         <div className="flex flex-wrap gap-1.5 mt-2" role="group" aria-label={`Hvem skal jobbe på ${o.tittel}`}>
                           {brukere.map((b) => {
@@ -473,6 +495,15 @@ function PlanKort({
           </div>
         </>
       )}
+      <div className="mt-1">
+        <Fremdriftsvelger
+          key={oppgave.prosentFerdig}
+          tittel={oppgave.tittel}
+          estimerteTimer={oppgave.estimerteTimer}
+          prosentFerdig={oppgave.prosentFerdig}
+          onLagre={(prosent) => kjor(() => settFremdriftAction({ oppgaveId: oppgave.id, prosentFerdig: prosent }))}
+        />
+      </div>
     </li>
   );
 }

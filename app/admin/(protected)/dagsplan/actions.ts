@@ -14,6 +14,7 @@ import {
   settDagsplanTimer,
   settDagsplanValg,
 } from "@/lib/dagsplan";
+import { OPPGAVE_BRUKERFEIL, settOppgaveFremdrift } from "@/lib/oppgave";
 
 export type DagsplanResultat = { ok: true } | { ok: false; feilmelding: string };
 
@@ -35,7 +36,7 @@ async function utfor(handling: () => Promise<void>): Promise<DagsplanResultat> {
     revalidatePath("/admin", "layout");
     return { ok: true };
   } catch (err) {
-    if (err instanceof Error && DAGSPLAN_BRUKERFEIL.includes(err.message)) return { ok: false, feilmelding: err.message };
+    if (err instanceof Error && (DAGSPLAN_BRUKERFEIL.includes(err.message) || OPPGAVE_BRUKERFEIL.includes(err.message))) return { ok: false, feilmelding: err.message };
     console.error("Uventet feil i dagsplanen:", err);
     return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
   }
@@ -67,4 +68,11 @@ export async function settTimerAction(input: { id: number; timer: number }): Pro
 export async function fjernAction(input: { id: number }): Promise<DagsplanResultat> {
   if (!erId(input?.id)) return { ok: false, feilmelding: "Ugyldig valg." };
   return utfor(() => fjernFraDagsplan(prisma, input.id));
+}
+
+// Hvor mye av oppgaven som er gjort, satt rett fra planen. Endrer oppgaven selv,
+// med samme regel som på oppgavesiden: 0 % er ikke startet, 100 % er ferdig.
+export async function settFremdriftAction(input: { oppgaveId: number; prosentFerdig: number }): Promise<DagsplanResultat> {
+  if (!erId(input?.oppgaveId)) return { ok: false, feilmelding: "Ugyldig valg." };
+  return utfor(() => settOppgaveFremdrift(prisma, input.oppgaveId, input.prosentFerdig));
 }
