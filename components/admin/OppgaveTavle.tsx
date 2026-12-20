@@ -1,7 +1,7 @@
 "use client";
 
 import BoligLenke from "@/components/admin/BoligLenke";
-import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { MessageSquare } from "lucide-react";
 import {
@@ -14,6 +14,7 @@ import {
   starterForTidlig,
   maGjoresForst,
   oppgaveTilstand,
+  firmaerFra,
   type OppgaveTilstand,
   type OppgaveInput,
   type OppgaveKort,
@@ -80,6 +81,8 @@ type Skjema = {
   pauseFra: string;
   pauseTil: string;
   avhengerAvIder: number[];
+  ekstern: boolean;
+  firma: string;
 };
 
 const ALLE = "alle";
@@ -122,7 +125,8 @@ function tilLagring(skjema: Skjema): { input: OppgaveInput; nokkel: string } | {
 
 function tilInput(skjema: Skjema): OppgaveInput | string {
   const timer = skjema.estimerteTimer.trim() === "" ? null : tolkBelop(skjema.estimerteTimer);
-  if (skjema.estimerteTimer.trim() !== "" && timer == null) return "Estimerte timer må være et tall.";
+  if (!skjema.ekstern && skjema.estimerteTimer.trim() !== "" && timer == null) return "Estimerte timer må være et tall.";
+  if (skjema.ekstern && skjema.firma.trim().length > 100) return "Firmanavnet er for langt.";
   const kostnad = skjema.estimertKostnad.trim() === "" ? null : tolkBelop(skjema.estimertKostnad);
   if (skjema.estimertKostnad.trim() !== "" && (kostnad == null || !Number.isInteger(kostnad))) {
     return "Estimert kostnad må være et helt kronebeløp.";
@@ -134,7 +138,8 @@ function tilInput(skjema: Skjema): OppgaveInput | string {
     beskrivelse: skjema.beskrivelse.trim() || null,
     delprosjektId: skjema.delprosjektId ? Number(skjema.delprosjektId) : null,
     ansvarligIder: skjema.ansvarligIder,
-    estimerteTimer: timer,
+    // Et eksternt firma bruker ikke våre timer.
+    estimerteTimer: skjema.ekstern ? null : timer,
     estimertKostnad: kostnad,
     start: skjema.start || null,
     frist: skjema.frist || null,
@@ -144,6 +149,8 @@ function tilInput(skjema: Skjema): OppgaveInput | string {
     pauseTil: skjema.pauset ? skjema.pauseTil || null : null,
     pauseFra: skjema.pauset ? skjema.pauseFra || null : null,
     avhengerAvIder: skjema.avhengerAvIder,
+    ekstern: skjema.ekstern,
+    firma: skjema.ekstern ? skjema.firma.trim() || null : null,
   };
 }
 
@@ -198,6 +205,8 @@ export default function OppgaveTavle({
   );
 
   const laast = laastEiendomId != null;
+  // Firmaer som er brukt før, til forslag når man skriver.
+  const firmaer = useMemo(() => firmaerFra(oppgaver), [oppgaver]);
   const gyldigHus = (verdi?: string) => (verdi && eiendommer.some((e) => String(e.id) === verdi) ? verdi : ALLE);
   const [hus, setHus] = useState(laast ? String(laastEiendomId) : gyldigHus(start.hus));
   const valgtEiendom = eiendommer.find((e) => String(e.id) === hus) ?? null;
@@ -398,6 +407,8 @@ export default function OppgaveTavle({
       pauseFra: "",
       pauseTil: "",
       avhengerAvIder: [],
+      ekstern: false,
+      firma: "",
     };
   }
 
@@ -424,6 +435,8 @@ export default function OppgaveTavle({
       pauseFra: oppgave.pauseFra ?? "",
       pauseTil: oppgave.pauseTil ?? "",
       avhengerAvIder: oppgave.avhengerAv.map((a) => a.id),
+      ekstern: oppgave.ekstern,
+      firma: oppgave.firma ?? "",
     };
     const lagring = tilLagring(start);
     setRedigerId(oppgave.id);
@@ -560,7 +573,12 @@ export default function OppgaveTavle({
           </span>
         )}
         {oppgave.ansvarlige.length > 0 && <span>{oppgave.ansvarlige.map((a) => a.navn).join(", ")}</span>}
-        {oppgave.estimerteTimer != null && <span>{timerFormat.format(oppgave.estimerteTimer)} t</span>}
+        {oppgave.ekstern && (
+          <span data-ekstern title="Gjøres av et eksternt firma. Teller ikke i timene deres." className="px-2 py-0.5 rounded-full font-semibold bg-violet-100 text-violet-800 dark:bg-violet-400/15 dark:text-violet-300">
+            {oppgave.firma ? `Ekstern: ${oppgave.firma}` : "Ekstern"}
+          </span>
+        )}
+        {!oppgave.ekstern && oppgave.estimerteTimer != null && <span>{timerFormat.format(oppgave.estimerteTimer)} t</span>}
         {oppgave.estimertKostnad != null && <span>{formatHeleKr(oppgave.estimertKostnad)}</span>}
         {meldinger[oppgave.id] > 0 && (
           <span data-chat-merke title="Meldinger i chatten på oppgaven" className="inline-flex items-center gap-1">
@@ -967,13 +985,48 @@ export default function OppgaveTavle({
                   ))}
                 </select>
               </div>
+              <div className="sm:col-span-2 flex flex-wrap items-end gap-x-4 gap-y-2">
+                <label className="flex items-center gap-2 text-sm text-[var(--foreground)] py-2">
+                  <input
+                    type="checkbox"
+                    className="w-4 h-4"
+                    checked={skjema.ekstern}
+                    onChange={(e) => setSkjema({ ...skjema, ekstern: e.target.checked })}
+                  />
+                  Gjøres av eksternt firma
+                </label>
+                {skjema.ekstern && (
+                  <div className="flex-1 min-w-[12rem]">
+                    <label className={labelKlasse} htmlFor="oppgave-firma">Firma</label>
+                    <input
+                      id="oppgave-firma"
+                      list="oppgave-firmaer"
+                      maxLength={100}
+                      value={skjema.firma}
+                      onChange={(e) => setSkjema({ ...skjema, firma: e.target.value })}
+                      className={inputKlasse}
+                      placeholder="F.eks. Rørlegger Hansen AS"
+                    />
+                    <datalist id="oppgave-firmaer">
+                      {firmaer.map((navn) => (
+                        <option key={navn} value={navn} />
+                      ))}
+                    </datalist>
+                  </div>
+                )}
+                {skjema.ekstern && (
+                  <p className="basis-full text-xs text-[var(--muted)]">
+                    Teller ikke i timene deres. Start og ferdig under er når firmaet gjør jobben.
+                  </p>
+                )}
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className={labelKlasse} htmlFor="oppgave-start">Start</label>
+                  <label className={labelKlasse} htmlFor="oppgave-start">{skjema.ekstern ? "Firmaet starter" : "Start"}</label>
                   <input id="oppgave-start" type="date" value={skjema.start} max={skjema.frist || undefined} onChange={(e) => setSkjema({ ...skjema, start: e.target.value })} className={inputKlasse} />
                 </div>
                 <div>
-                  <label className={labelKlasse} htmlFor="oppgave-frist">Ferdig innen</label>
+                  <label className={labelKlasse} htmlFor="oppgave-frist">{skjema.ekstern ? "Firmaet er ferdig" : "Ferdig innen"}</label>
                   <input id="oppgave-frist" type="date" value={skjema.frist} min={skjema.start || undefined} onChange={(e) => setSkjema({ ...skjema, frist: e.target.value })} className={inputKlasse} />
                 </div>
               </div>
@@ -1077,7 +1130,7 @@ export default function OppgaveTavle({
                 );
               })()}
               <fieldset className="sm:col-span-2">
-                <legend className={labelKlasse}>Ansvarlig (én eller flere)</legend>
+                <legend className={labelKlasse}>{skjema.ekstern ? "Følges opp av (valgfritt)" : "Ansvarlig (én eller flere)"}</legend>
                 <div className="flex flex-wrap gap-2">
                   {brukere.map((bruker) => {
                     const valgt = skjema.ansvarligIder.includes(bruker.id);
@@ -1105,23 +1158,30 @@ export default function OppgaveTavle({
                   })}
                 </div>
               </fieldset>
-              <div>
-                <label className={labelKlasse} htmlFor="oppgave-timer">Estimerte timer</label>
-                <input id="oppgave-timer" inputMode="decimal" value={skjema.estimerteTimer} onChange={(e) => setSkjema({ ...skjema, estimerteTimer: e.target.value })} className={inputKlasse} placeholder="F.eks. 2,5" />
-              </div>
+              {skjema.ekstern ? (
+                <div>
+                  <p className={labelKlasse}>Estimerte timer</p>
+                  <p className="py-2 text-sm text-[var(--muted)]">Ingen. Firmaet gjør jobben.</p>
+                </div>
+              ) : (
+                <div>
+                  <label className={labelKlasse} htmlFor="oppgave-timer">Estimerte timer</label>
+                  <input id="oppgave-timer" inputMode="decimal" value={skjema.estimerteTimer} onChange={(e) => setSkjema({ ...skjema, estimerteTimer: e.target.value })} className={inputKlasse} placeholder="F.eks. 2,5" />
+                </div>
+              )}
               <div>
                 <label className={labelKlasse} htmlFor="oppgave-prosent">Prosent ferdig</label>
                 <input id="oppgave-prosent" type="number" min={0} max={100} step={5} inputMode="numeric" value={skjema.prosentFerdig} onChange={(e) => setSkjema({ ...skjema, prosentFerdig: e.target.value })} className={inputKlasse} />
                 {(() => {
                   const timer = tolkBelop(skjema.estimerteTimer);
                   const prosent = Number(skjema.prosentFerdig);
-                  if (timer == null || !Number.isFinite(prosent) || prosent < 0 || prosent > 100) return null;
+                  if (skjema.ekstern || timer == null || !Number.isFinite(prosent) || prosent < 0 || prosent > 100) return null;
                   return <p className="text-xs text-[var(--muted)] mt-1">{timerFormat.format((timer * (100 - prosent)) / 100)} t igjen av {timerFormat.format(timer)} t</p>;
                 })()}
               </div>
               <div>
                 <label className={labelKlasse} htmlFor="oppgave-kostnad">Estimert kostnad (kr)</label>
-                <input id="oppgave-kostnad" inputMode="numeric" value={skjema.estimertKostnad} onChange={(e) => setSkjema({ ...skjema, estimertKostnad: e.target.value })} className={inputKlasse} placeholder="Materialer o.l." />
+                <input id="oppgave-kostnad" inputMode="numeric" value={skjema.estimertKostnad} onChange={(e) => setSkjema({ ...skjema, estimertKostnad: e.target.value })} className={inputKlasse} placeholder={skjema.ekstern ? "Det firmaet skal ha" : "Materialer o.l."} />
               </div>
               <div className="sm:col-span-2">
                 <label className={labelKlasse} htmlFor="oppgave-beskrivelse">Detaljer</label>

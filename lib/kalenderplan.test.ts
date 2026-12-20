@@ -91,7 +91,7 @@ describe("oppsummer", () => {
   });
   it("lister det som ikke er med", () => {
     const s = oppsummer([o({ id: 1, estimerteTimer: null }), o({ id: 2, start: null, estimerteTimer: 6 }), o({ id: 3, frist: "2026-12-10", start: "2026-12-01", estimerteTimer: 4 })], [], desember, "2026-12-14");
-    expect(s.utenfor).toEqual({ utenEstimat: { antall: 1 }, utenPeriode: { antall: 1, timer: 6 }, forfalt: { antall: 1, timer: 4 }, pauset: { antall: 0, timer: 0 } });
+    expect(s.utenfor).toEqual({ utenEstimat: { antall: 1 }, utenPeriode: { antall: 1, timer: 6 }, forfalt: { antall: 1, timer: 4 }, pauset: { antall: 0, timer: 0 }, ekstern: { antall: 0 } });
     expect(s.timer).toBe(0);
     expect(s.snittPerArbeidsdag).toBeNull();
   });
@@ -112,7 +112,7 @@ describe("tellUtenfor", () => {
     const u = tellUtenfor(
       [o({ id: 1 }), o({ id: 2, estimerteTimer: null }), o({ id: 3, start: null, frist: null, estimerteTimer: 7 }), o({ id: 4, start: "2026-10-01", frist: "2026-10-05", estimerteTimer: 40 })],
       "2026-12-14");
-    expect(u).toEqual({ utenEstimat: { antall: 1 }, utenPeriode: { antall: 1, timer: 7 }, forfalt: { antall: 1, timer: 40 }, pauset: { antall: 0, timer: 0 } });
+    expect(u).toEqual({ utenEstimat: { antall: 1 }, utenPeriode: { antall: 1, timer: 7 }, forfalt: { antall: 1, timer: 40 }, pauset: { antall: 0, timer: 0 }, ekstern: { antall: 0 } });
   });
 });
 
@@ -186,5 +186,19 @@ describe("pause midt i en oppgave", () => {
 
   it("regner dagene før en pause uten slutt", () => {
     expect(fordelTimer(o({ pauset: true, pauseFra: "2026-12-16", pauseTil: null }), "2026-12-14")).toMatchObject({ type: "fordelt", dager: ["2026-12-14", "2026-12-15"] });
+  });
+});
+
+describe("eksterne oppgaver", () => {
+  it("fordeles aldri på dager og telles for seg", () => {
+    const ekstern = o({ id: 2, ekstern: true, estimerteTimer: null, ansvarligIder: [1] });
+    expect(fordelTimer(ekstern, "2026-12-14")).toEqual({ type: "ekstern" });
+    // Selv med timer liggende igjen tar den ikke av noens tid.
+    expect(fordelTimer(o({ ekstern: true }), "2026-12-14")).toEqual({ type: "ekstern" });
+
+    const s = oppsummer([o({ id: 1 }), ekstern], [], dagerMellom("2026-12-14", "2026-12-18"), "2026-12-14");
+    expect(s.timer).toBe(10);
+    expect(s.utenfor.ekstern).toEqual({ antall: 1 });
+    expect(s.utenfor.utenEstimat).toEqual({ antall: 0 });
   });
 });

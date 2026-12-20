@@ -13,6 +13,7 @@ import {
   hentPlanForBruker,
   DAGSPLAN_TIMER_FEIL,
   DAGSPLAN_OPPGAVE_FEIL,
+  DAGSPLAN_EKSTERN_FEIL,
   type PlanRad,
   type EffektOppgave,
 } from "./dagsplan";
@@ -124,6 +125,13 @@ describe("dagsplan mot databasen", () => {
     expect(rader.map((r) => r.brukerId)).toEqual([oskar.id]);
 
     await fjernFraDagsplan(prisma, rader[0].id);
+    expect(await hentDagsplan(prisma, dag)).toEqual([]);
+  });
+
+  it("avviser en oppgave et eksternt firma gjør", async () => {
+    const { prisma, magnus, male } = await oppsett();
+    await prisma.oppgave.update({ where: { id: male.id }, data: { ekstern: true, firma: "Maler AS" } });
+    await expect(leggTilIDagsplan(prisma, { dato: dag, oppgaveId: male.id, brukerId: magnus.id })).rejects.toThrow(DAGSPLAN_EKSTERN_FEIL);
     expect(await hentDagsplan(prisma, dag)).toEqual([]);
   });
 
