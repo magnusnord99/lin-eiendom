@@ -93,8 +93,9 @@ describe("hentProsjektoversikt", () => {
 
     expect(o.planlagteKostnader).toBe(300_000);
     expect(o.totalUtgifter).toBe(100_000.5);
-    // 7 000 000 − 4 000 000 − max(300 000 budsjett, 100 000,50 faktisk)
-    expect(o.estimertFortjeneste).toBe(2_700_000);
+    // 7 000 000 − 175 000 salgskostnad (2,5 %) − 4 000 000 − max(300 000 budsjett, 100 000,50 faktisk)
+    expect(o.estimertFortjeneste).toBe(2_525_000);
+    expect(o.resultat).toMatchObject({ salgskostnad: 175_000, salgskostnadEstimert: true, kjopsomkostninger: 0, finanskostnad: 0 });
     expect(o.fortjenesteErEstimat).toBe(true);
     expect(o.totaleTimer).toBe(40);
     // Innbetalt 400 000 (inkl. lånet) − 25 000,50 betalt fra driftskonto. Oskars utlegg trekkes ikke.

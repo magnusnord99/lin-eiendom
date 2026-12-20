@@ -1,4 +1,5 @@
 import { dagerMellom } from "./kalenderstriper";
+import { gjenstaendeTimer } from "./oppgave";
 
 // Regning for kalenderens planleggingsmodus: hvor mange timer som ligger på hver
 // dag og person, holdt opp mot hvem som er ledig. Reglene står i klartekst i
@@ -15,7 +16,14 @@ export type PlanOppgave = {
   start: string | null;
   frist: string | null;
   estimerteTimer: number | null;
+  // Hvor mange prosent som er gjort. Utelatt betyr 0.
+  prosentFerdig?: number;
   ansvarligIder: number[];
+  // På pause, og dagen den tas opp igjen (null = uten dato). Utelatt betyr ikke på pause.
+  pauset?: boolean;
+  pauseTil?: string | null;
+  // Dagen pausen starter (null = fra begynnelsen).
+  pauseFra?: string | null;
 };
 
 export type PlanTilg = {
@@ -28,19 +36,25 @@ export type PlanTilg = {
 
 export type Fordeling =
   | { type: "fordelt"; dager: string[]; timerPerDag: number; personer: number[]; timerPerPersonPerDag: number }
-  | { type: "uten_estimat" | "uten_periode" | "forfalt" };
+  | { type: "uten_estimat" | "uten_periode" | "forfalt" | "pauset" };
 
-// Hele estimatet fordeles jevnt på dagene som gjenstår (fra i dag eller start, til
-// ferdig), helger medregnet, og likt mellom de ansvarlige.
+// Timene som er igjen fordeles jevnt på dagene som gjenstår (fra i dag eller start, til
+// ferdig), helger medregnet, og likt mellom de ansvarlige. Dager oppgaven er på
+// pause får ingen timer. Dekker pausen alle dagene som gjenstår, fordeles den ikke.
 export function fordelTimer(oppgave: PlanOppgave, iDag: string): Fordeling {
   if (oppgave.estimerteTimer == null) return { type: "uten_estimat" };
   if (!oppgave.start || !oppgave.frist) return { type: "uten_periode" };
   if (oppgave.frist < iDag) return { type: "forfalt" };
 
-  const dager = dagerMellom(oppgave.start > iDag ? oppgave.start : iDag, oppgave.frist);
+  const fra = oppgave.start > iDag ? oppgave.start : iDag;
+  const { pauseFra, pauseTil } = oppgave;
+  const dager = dagerMellom(fra, oppgave.frist).filter(
+    (dato) => !(oppgave.pauset && (pauseFra == null || dato >= pauseFra) && (pauseTil == null || dato < pauseTil))
+  );
+  if (dager.length === 0) return { type: "pauset" };
   const unike = [...new Set(oppgave.ansvarligIder)].sort((a, b) => a - b);
   const personer = unike.length > 0 ? unike : [IKKE_TILDELT];
-  const timerPerDag = oppgave.estimerteTimer / dager.length;
+  const timerPerDag = (gjenstaendeTimer(oppgave) ?? 0) / dager.length;
   return { type: "fordelt", dager, timerPerDag, personer, timerPerPersonPerDag: timerPerDag / personer.length };
 }
 
@@ -134,6 +148,7 @@ export type Oppsummering = {
     utenEstimat: { antall: number };
     utenPeriode: { antall: number; timer: number };
     forfalt: { antall: number; timer: number };
+    pauset: { antall: number; timer: number };
   };
 };
 
@@ -197,14 +212,19 @@ export function oppsummer(oppgaver: PlanOppgave[], tilg: PlanTilg[], datoer: str
 // Oppgavene som ikke fordeles på dager, og hvorfor. Gjelder alle oppgavene som sendes
 // inn, uansett hvilken periode som vises.
 export function tellUtenfor(oppgaver: PlanOppgave[], iDag: string): Oppsummering["utenfor"] {
-  const utenfor = { utenEstimat: { antall: 0 }, utenPeriode: { antall: 0, timer: 0 }, forfalt: { antall: 0, timer: 0 } };
+  const utenfor = {
+    utenEstimat: { antall: 0 },
+    utenPeriode: { antall: 0, timer: 0 },
+    forfalt: { antall: 0, timer: 0 },
+    pauset: { antall: 0, timer: 0 },
+  };
   for (const oppgave of oppgaver) {
     const type = fordelTimer(oppgave, iDag).type;
     if (type === "uten_estimat") utenfor.utenEstimat.antall += 1;
-    else if (type === "uten_periode" || type === "forfalt") {
-      const gruppe = type === "uten_periode" ? utenfor.utenPeriode : utenfor.forfalt;
+    else if (type !== "fordelt") {
+      const gruppe = type === "uten_periode" ? utenfor.utenPeriode : type === "forfalt" ? utenfor.forfalt : utenfor.pauset;
       gruppe.antall += 1;
-      gruppe.timer += oppgave.estimerteTimer ?? 0;
+      gruppe.timer += gjenstaendeTimer(oppgave) ?? 0;
     }
   }
   return utenfor;
@@ -218,7 +238,14 @@ export function formaterTimer(timer: number): string {
 
 export type PersonSerie = {
   brukerId: number;
-  dager: Array<{ dato: string; planlagt: number; kapasitet: number | null; overbooket: boolean }>;
+  dager: Array<{
+    dato: string;
+    planlagt: number;
+    kapasitet: number | null;
+    overbooket: boolean;
+    // Oppgavene timene kommer fra, størst først.
+    oppgaver: Array<{ id: number; tittel: string; timer: number }>;
+  }>;
 };
 
 // Til grafene: for hver person som har timer eller markering i perioden, planlagte
@@ -239,7 +266,8 @@ export function byggPersonSerier(oppgaver: PlanOppgave[], tilg: PlanTilg[], dato
       dager: datoer.map((dato) => {
         const person = planer.get(dato)?.personer.find((p) => p.brukerId === brukerId);
         const kapasitet = brukerId === IKKE_TILDELT ? null : kapasitetTimer(oppslag.get(tilgNokkel(brukerId, dato)));
-        return { dato, planlagt: person?.planlagt ?? 0, kapasitet, overbooket: person?.overbooket ?? false };
+        const oppgaver = [...(person?.oppgaver ?? [])].sort((a, b) => b.timer - a.timer || a.id - b.id);
+        return { dato, planlagt: person?.planlagt ?? 0, kapasitet, overbooket: person?.overbooket ?? false, oppgaver };
       }),
     }));
 }

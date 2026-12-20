@@ -2,7 +2,7 @@ import type { Prisma, PrismaClient } from "@/app/generated/prisma/client";
 import { beregnKalkyle } from "../kalkyle";
 import { hentKalkyleStandard } from "../innstilling";
 import { synkroniserDelprosjektBudsjett, UKATEGORISERT } from "../budsjett";
-import { KANDIDAT_FEIL, SCENARIO_FEIL, tilKalkyleInput } from "./kandidat";
+import { gjeldendePoster, KANDIDAT_FEIL, SCENARIO_FEIL, tilKalkyleInput } from "./kandidat";
 
 export const ALLEREDE_EIENDOM_FEIL = "Kandidaten er allerede gjort om til eiendom.";
 export const MANGLER_KJOPESUM_FEIL = "Kandidaten må ha en kjøpesum før den kan gjøres om.";
@@ -64,6 +64,7 @@ export async function gjorOmTilEiendom(
           lat: kandidat.lat,
           lng: kandidat.lng,
           kjopesum: input.kjopesum,
+          kjopsomkostninger: kandidat.omkostninger,
           estimertVerdiNa: input.kjopesum,
           estimertVerdiEtterOppussing: verdiEtterGjettet ? null : input.verdiEtter,
           budsjettRamme: Math.round(kalkyle.oppussing),
@@ -85,19 +86,26 @@ export async function gjorOmTilEiendom(
         });
       }
 
-      const poster: Array<{ type: string; navn: string; belop: number; per: string }> = [
+      const poster: Array<{ type: string; navn: string; belop: number; per: string; sikkerhet?: string }> = [
         { type: "kostnad", navn: "Felleskostnader", belop: kandidat.felleskostMnd ?? 0, per: "maned" },
         { type: "kostnad", navn: "Kommunale avgifter", belop: kandidat.kommunaleAvgAar ?? 0, per: "aar" },
         { type: "kostnad", navn: "Eiendomsskatt", belop: kandidat.eiendomsskattAar ?? 0, per: "aar" },
         { type: "kostnad", navn: "Forsikring", belop: kandidat.forsikringAar ?? 0, per: "aar" },
         { type: "kostnad", navn: "Annet", belop: kandidat.annetAar ?? 0, per: "aar" },
       ];
-      if (valg.type === "leie" && !leieGjettet) poster.push({ type: "inntekt", navn: "Leie", belop: input.leieMnd, per: "maned" });
+      if (valg.type === "leie" && !leieGjettet) {
+        poster.push({ type: "inntekt", navn: "Leie", belop: input.leieMnd, per: "maned" });
+        // Samme avsetning som kalkylen regnet med, så yielden ikke hopper når kandidaten blir eiendom.
+        poster.push({
+          type: "kostnad", navn: "Vedlikehold (avsetning)", per: "maned", sikkerhet: "forventet",
+          belop: Math.round((input.leieMnd * input.vedlikeholdProsent) / 100),
+        });
+      }
       for (const post of poster.filter((p) => p.belop > 0)) {
         await tx.okonomipost.create({ data: { eiendomId: bolig.id, ...post } });
       }
 
-      for (const post of scenario.poster) {
+      for (const post of gjeldendePoster(scenario)) {
         const delprosjekt = await tx.delprosjekt.create({
           data: { eiendomId: bolig.id, navn: post.navn, status: "planlagt" },
         });

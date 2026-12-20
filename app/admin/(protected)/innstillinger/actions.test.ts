@@ -67,7 +67,7 @@ const kalkyle = {
   rente: 5.5, belaaningsgrad: 85, lopetidAar: 25, salgskostnadProsent: 2.5,
   skattProsent: 22, ledighetProsent: 5, vedlikeholdProsent: 5, leiePerM2: 200,
 };
-const pakke: PakkeInput = { navn: "Tak", enhet: "m2", enhetspris: 1000, standardMengde: null, mengdeFraAreal: true, aktiv: true };
+const pakke: PakkeInput = { navn: "Tak", enhet: "m2", enhetspris: 1000, standardMengde: null, mengdeFraAreal: true, standardUker: 2, aktiv: true };
 
 describe("kalkyle- og pakkeactions", () => {
   it("krever innlogging", async () => {

@@ -19,10 +19,12 @@ export type PakkeInput = {
   enhetspris: number;
   standardMengde: number | null;
   mengdeFraAreal: boolean;
+  // Standard arbeidstid i uker, eller null når den ikke er anslått.
+  standardUker?: number | null;
   aktiv: boolean;
 };
 
-export type PakkeRad = PakkeInput & { id: number; rekkefolge: number };
+export type PakkeRad = PakkeInput & { id: number; rekkefolge: number; standardUker: number | null };
 
 export function validerPakke(input: PakkeInput): string | null {
   const navn = typeof input.navn === "string" ? input.navn.trim() : "";
@@ -34,12 +36,15 @@ export function validerPakke(input: PakkeInput): string | null {
   if (input.standardMengde != null && !(Number.isFinite(input.standardMengde) && input.standardMengde > 0)) {
     return "Mengden må være større enn 0.";
   }
+  if (input.standardUker != null && !(Number.isFinite(input.standardUker) && input.standardUker >= 0 && input.standardUker <= 520)) {
+    return "Tiden må være fra 0 til 520 uker.";
+  }
   return null;
 }
 
 function tilRad(r: {
   id: number; navn: string; enhet: string; enhetspris: number; standardMengde: number | null;
-  mengdeFraAreal: boolean; rekkefolge: number; aktiv: boolean;
+  mengdeFraAreal: boolean; standardUker: number | null; rekkefolge: number; aktiv: boolean;
 }): PakkeRad {
   return {
     id: r.id,
@@ -48,6 +53,7 @@ function tilRad(r: {
     enhetspris: r.enhetspris,
     standardMengde: r.standardMengde,
     mengdeFraAreal: r.mengdeFraAreal,
+    standardUker: r.standardUker,
     rekkefolge: r.rekkefolge,
     aktiv: r.aktiv,
   };
@@ -73,6 +79,7 @@ export async function lagrePakke(prisma: PrismaClient, id: number | null, input:
     enhetspris: input.enhetspris,
     standardMengde: input.standardMengde,
     mengdeFraAreal: input.mengdeFraAreal,
+    standardUker: input.standardUker ?? null,
     aktiv: input.aktiv,
   };
 

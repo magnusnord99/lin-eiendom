@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { hentOkonomi, nokkeltallFor, beregnLaan, beregnPrognose, forstePlussManed, harKommendePoster } from "@/lib/okonomi";
+import { hentOkonomi, nokkeltallFor, beregnLaan, beregnPrognose, forstePlussManed, harKommendePoster, planlagtSalgFor } from "@/lib/okonomi";
+import { hentKalkyleStandard } from "@/lib/innstilling";
 import { formatHeleKr } from "@/lib/penger";
 import EiendomFaner from "@/components/admin/EiendomFaner";
 import PrognoseTabell, { manedLabel } from "@/components/admin/PrognoseTabell";
@@ -27,7 +28,8 @@ export default async function OkonomiPage({ params }: { params: Promise<{ id: st
 
   // «Når alt er i gang»: de samme tallene med løpende poster som ikke har startet ennå.
   const kommende = harKommendePoster(eiendom, iDag) ? nokkeltallFor(eiendom, iDag, 0, true) : null;
-  const prognose = beregnPrognose({ laan: eiendom.laan, poster: eiendom.poster, iDag });
+  const { salgskostnadProsent } = await hentKalkyleStandard(prisma);
+  const prognose = beregnPrognose({ laan: eiendom.laan, poster: eiendom.poster, iDag, salg: planlagtSalgFor(eiendom, salgskostnadProsent) });
   const harPrognose = eiendom.laan.length > 0 || eiendom.poster.length > 0;
   const pluss = forstePlussManed(prognose);
   const tjentInnAar = (kommende ?? tall).kontantstrom > 0 && tall.egenkapital > 0 ? tall.egenkapital / ((kommende ?? tall).kontantstrom * 12) : null;
@@ -45,7 +47,7 @@ export default async function OkonomiPage({ params }: { params: Promise<{ id: st
     { label: "Netto yield", verdi: pst(tall.nettoYield), hjelp: `Brutto ${pst(tall.bruttoYield)}` },
     { label: "Avkastning på egenkapital", verdi: pst(tall.egenkapitalavkastning), hjelp: `Egenkapital ${kr(tall.egenkapital)}` },
     { label: "Restgjeld", verdi: kr(tall.restgjeld), hjelp: `Belåningsgrad ${pst(tall.belaaningsgrad)}` },
-    { label: "Totalkostnad", verdi: kr(tall.totalkostnad), hjelp: `Kjøpesum ${eiendom.kjopesum != null ? kr(eiendom.kjopesum) : "mangler"} + utgifter ${kr(eiendom.sumUtgifter)}` },
+    { label: "Totalkostnad", verdi: kr(tall.totalkostnad), hjelp: `Kjøpesum ${eiendom.kjopesum != null ? kr(eiendom.kjopesum) : "mangler"} + omkostninger ${eiendom.kjopsomkostninger != null ? kr(eiendom.kjopsomkostninger) : "mangler"} + utgifter ${kr(eiendom.sumUtgifter)}` },
   ];
 
   const linjer: Array<{ tekst: string; belop: number; sum?: boolean }> = [

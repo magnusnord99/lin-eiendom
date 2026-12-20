@@ -31,7 +31,40 @@ export const LOPETID_FEIL = "Løpetiden må være et helt antall år fra 1 til 5
 export const LAANTYPE_FEIL = "Ugyldig lånetype.";
 export const HELTALL_FEIL = "Areal, rom og byggeår må være hele tall fra 0 og oppover.";
 export const SCENARIONAVN_FEIL = "Navnet må være mellom 1 og 100 tegn.";
+export const OPPUSSINGSVALG_FEIL = "Velg om boligen skal pusses opp eller ikke.";
 export const BYGGETID_FEIL = "Byggetiden må være fra 0 til 120 måneder.";
+// En kostnad brukeren selv har navngitt lagres som en post uten pakke, med denne enheten.
+export const EGEN_ENHET = "egen";
+export const EGEN_NAVN_FEIL = "Navnet på kostnaden må være mellom 1 og 100 tegn.";
+export const EGEN_FINNES_FEIL = "Det finnes allerede en kostnad med dette navnet.";
+export const STRATEGI_FEIL = "Ugyldig valg. Velg leie ut eller selge.";
+export const UKER_FEIL = "Tiden må være fra 0 til 520 uker.";
+export const KJOPSMANED_FEIL = "Ugyldig måned.";
+
+export const STRATEGIER = ["leie", "salg"] as const;
+export type Strategi = (typeof STRATEGIER)[number];
+export const STRATEGI_LABELS: Record<Strategi, string> = { leie: "Leie ut", salg: "Selge" };
+export const somStrategi = (verdi: string): Strategi => (verdi === "salg" ? "salg" : "leie");
+
+const UKER_PER_MND = 52 / 12;
+
+// Oppussingstiden i måneder når postene gjøres etter hverandre, med én desimal.
+export function byggetidFraPoster(poster: Array<{ uker: number | null }>): number {
+  const uker = poster.reduce((sum, p) => sum + (p.uker ?? 0), 0);
+  return Math.round((uker / UKER_PER_MND) * 10) / 10;
+}
+
+// Postene som teller i kalkylen. Et scenario uten oppussing beholder kryssene sine,
+// men ingen av dem regnes med.
+export function gjeldendePoster<T>(scenario: { utenOppussing?: boolean; poster: T[] }): T[] {
+  return scenario.utenOppussing ? [] : scenario.poster;
+}
+
+// Tiden kalkylen bruker: den overstyrte, eller summen av postene. Uten oppussing er den 0.
+export function byggetidFor(scenario: { utenOppussing?: boolean; byggetidAuto: boolean; byggetidMnd: number; poster: Array<{ uker: number | null }> }): number {
+  if (scenario.utenOppussing) return 0;
+  return scenario.byggetidAuto ? byggetidFraPoster(scenario.poster) : scenario.byggetidMnd;
+}
 export const MENGDE_FEIL = "Mengden må være større enn 0.";
 export const ENHETSPRIS_FEIL = "Enhetsprisen må være hele kroner, fra 0 og oppover.";
 
@@ -39,7 +72,8 @@ export const ENHETSPRIS_FEIL = "Enhetsprisen må være hele kroner, fra 0 og opp
 export const KANDIDAT_MELDINGER: readonly string[] = [
   KANDIDAT_FEIL, SCENARIO_FEIL, STATUS_FEIL, KJOPT_STATUS_FEIL, SISTE_SCENARIO_FEIL, ADRESSE_FEIL, TEKST_FEIL, KOORDINAT_FEIL,
   BELOP_FEIL, PROSENT_FEIL, LOPETID_FEIL, LAANTYPE_FEIL, HELTALL_FEIL, SCENARIONAVN_FEIL, BYGGETID_FEIL,
-  MENGDE_FEIL, ENHETSPRIS_FEIL, PAKKE_FEIL,
+  MENGDE_FEIL, ENHETSPRIS_FEIL, PAKKE_FEIL, STRATEGI_FEIL, UKER_FEIL, KJOPSMANED_FEIL, OPPUSSINGSVALG_FEIL,
+  EGEN_NAVN_FEIL, EGEN_FINNES_FEIL,
 ];
 
 export type KandidatFakta = {
@@ -325,12 +359,17 @@ export async function opprettScenario(
       navn: rensetNavn,
       rekkefolge: (maks._max.rekkefolge ?? -1) + 1,
       ...(kilde && {
+        strategi: kilde.strategi,
+        utenOppussing: kilde.utenOppussing,
         byggetidMnd: kilde.byggetidMnd,
+        byggetidAuto: kilde.byggetidAuto,
+        leieUnderOppussingMnd: kilde.leieUnderOppussingMnd,
+        salgstidMnd: kilde.salgstidMnd,
         verdiEtter: kilde.verdiEtter,
         leieMnd: kilde.leieMnd,
         poster: {
           create: kilde.poster.map((p) => ({
-            pakkeId: p.pakkeId, navn: p.navn, enhet: p.enhet, mengde: p.mengde, enhetspris: p.enhetspris,
+            pakkeId: p.pakkeId, navn: p.navn, enhet: p.enhet, mengde: p.mengde, enhetspris: p.enhetspris, uker: p.uker,
           })),
         },
       }),
@@ -343,17 +382,39 @@ export async function opprettScenario(
 export async function oppdaterScenario(
   prisma: PrismaClient,
   id: number,
-  endring: { navn?: string; byggetidMnd?: number; verdiEtter?: number | null; leieMnd?: number | null }
+  endring: ScenarioEndring
 ): Promise<void> {
   // Navngitte felt, aldri spre endringen inn i Prisma-kallet.
-  const data: { navn?: string; byggetidMnd?: number; verdiEtter?: number | null; leieMnd?: number | null } = {};
+  const data: {
+    navn?: string; strategi?: Strategi; byggetidMnd?: number; byggetidAuto?: boolean; salgstidMnd?: number;
+    verdiEtter?: number | null; leieMnd?: number | null; leieUnderOppussingMnd?: number | null; utenOppussing?: boolean;
+  } = {};
+  if (endring.utenOppussing !== undefined) {
+    if (typeof endring.utenOppussing !== "boolean") throw new Error(OPPUSSINGSVALG_FEIL);
+    data.utenOppussing = endring.utenOppussing;
+  }
   if (endring.navn !== undefined) data.navn = validerScenarionavn(endring.navn);
+  if (endring.strategi !== undefined) {
+    if (!(STRATEGIER as readonly unknown[]).includes(endring.strategi)) throw new Error(STRATEGI_FEIL);
+    data.strategi = endring.strategi;
+  }
+  // En byggetid overstyrer summen av pakkene; null går tilbake til summen.
   if (endring.byggetidMnd !== undefined) {
     const b = endring.byggetidMnd;
-    if (!erTall(b) || b < 0 || b > 120) throw new Error(BYGGETID_FEIL);
-    data.byggetidMnd = b;
+    if (b === null) {
+      data.byggetidAuto = true;
+    } else {
+      if (!erTall(b) || b < 0 || b > 120) throw new Error(BYGGETID_FEIL);
+      data.byggetidMnd = b;
+      data.byggetidAuto = false;
+    }
   }
-  for (const felt of ["verdiEtter", "leieMnd"] as const) {
+  if (endring.salgstidMnd !== undefined) {
+    const t = endring.salgstidMnd;
+    if (!erTall(t) || t < 0 || t > 120) throw new Error(BYGGETID_FEIL);
+    data.salgstidMnd = t;
+  }
+  for (const felt of ["verdiEtter", "leieMnd", "leieUnderOppussingMnd"] as const) {
     const verdi = endring[felt];
     if (verdi === undefined) continue;
     if (verdi !== null && !erBelop(verdi)) throw new Error(BELOP_FEIL);
@@ -364,6 +425,12 @@ export async function oppdaterScenario(
   if (Object.keys(data).length === 0) return;
   await prisma.scenario.update({ where: { id }, data });
 }
+
+export type ScenarioEndring = {
+  navn?: string; strategi?: Strategi; byggetidMnd?: number | null; salgstidMnd?: number;
+  verdiEtter?: number | null; leieMnd?: number | null; leieUnderOppussingMnd?: number | null;
+  utenOppussing?: boolean;
+};
 
 export async function slettScenario(prisma: PrismaClient, id: number): Promise<void> {
   const rad = await prisma.scenario.findUnique({ where: { id }, select: { kandidatId: true } });
@@ -378,11 +445,13 @@ export async function settScenarioPost(
   prisma: PrismaClient,
   scenarioId: number,
   pakkeId: number,
-  verdi: { mengde: number; enhetspris: number } | null
+  // Uten `uker` beholdes tiden posten har, og en ny post får pakkens standardtid.
+  verdi: { mengde: number; enhetspris: number; uker?: number | null } | null
 ): Promise<void> {
   if (verdi) {
     if (!erTall(verdi.mengde) || verdi.mengde <= 0) throw new Error(MENGDE_FEIL);
     if (!erBelop(verdi.enhetspris)) throw new Error(ENHETSPRIS_FEIL);
+    if (verdi.uker != null && (!erTall(verdi.uker) || verdi.uker < 0 || verdi.uker > 520)) throw new Error(UKER_FEIL);
   }
   if (!(await prisma.scenario.findUnique({ where: { id: scenarioId }, select: { id: true } }))) throw new Error(SCENARIO_FEIL);
 
@@ -391,14 +460,76 @@ export async function settScenarioPost(
     return;
   }
 
-  const pakke = await prisma.oppussingspakke.findUnique({ where: { id: pakkeId }, select: { navn: true, enhet: true } });
+  const pakke = await prisma.oppussingspakke.findUnique({ where: { id: pakkeId }, select: { navn: true, enhet: true, standardUker: true } });
   if (!pakke) throw new Error(PAKKE_FEIL);
 
   const felter = { navn: pakke.navn, enhet: pakke.enhet, mengde: verdi.mengde, enhetspris: verdi.enhetspris };
   await prisma.scenarioPost.upsert({
     where: { scenarioId_pakkeId: { scenarioId, pakkeId } },
-    update: felter,
-    create: { scenarioId, pakkeId, ...felter },
+    update: { ...felter, ...(verdi.uker !== undefined && { uker: verdi.uker }) },
+    create: { scenarioId, pakkeId, ...felter, uker: verdi.uker !== undefined ? verdi.uker : pakke.standardUker },
+  });
+}
+
+// ---------- Egne kostnader ----------
+
+
+function validerEgenPost(navn: unknown, verdi: { belop: number; uker?: number | null }): string {
+  const renset = typeof navn === "string" ? navn.trim() : "";
+  if (renset.length < 1 || renset.length > 100) throw new Error(EGEN_NAVN_FEIL);
+  if (!erBelop(verdi.belop)) throw new Error(ENHETSPRIS_FEIL);
+  if (verdi.uker != null && (!erTall(verdi.uker) || verdi.uker < 0 || verdi.uker > 520)) throw new Error(UKER_FEIL);
+  return renset;
+}
+
+// Setter, endrer eller fjerner (null) en egen kostnad i ett scenario. Navnet er nøkkelen.
+export async function settEgenPost(
+  prisma: PrismaClient,
+  scenarioId: number,
+  navn: string,
+  verdi: { belop: number; uker?: number | null } | null
+): Promise<void> {
+  const where = { scenarioId, pakkeId: null, enhet: EGEN_ENHET, navn: typeof navn === "string" ? navn.trim() : "" };
+  if (verdi === null) {
+    await prisma.scenarioPost.deleteMany({ where });
+    return;
+  }
+  const renset = validerEgenPost(navn, verdi);
+  const scenario = await prisma.scenario.findUnique({ where: { id: scenarioId }, select: { id: true } });
+  if (!scenario) throw new Error(SCENARIO_FEIL);
+
+  const finnes = await prisma.scenarioPost.findFirst({ where, select: { id: true } });
+  if (finnes) {
+    await prisma.scenarioPost.update({
+      where: { id: finnes.id },
+      data: { enhetspris: verdi.belop, ...(verdi.uker !== undefined && { uker: verdi.uker }) },
+    });
+  } else {
+    await prisma.scenarioPost.create({
+      data: { scenarioId, pakkeId: null, navn: renset, enhet: EGEN_ENHET, mengde: 1, enhetspris: verdi.belop, uker: verdi.uker ?? null },
+    });
+  }
+}
+
+// Legger en ny egen kostnad inn i alle scenariene til kandidaten.
+export async function leggTilEgenPost(
+  prisma: PrismaClient,
+  kandidatId: number,
+  navn: string,
+  verdi: { belop: number; uker?: number | null }
+): Promise<void> {
+  const renset = validerEgenPost(navn, verdi);
+  const scenarier = await prisma.scenario.findMany({
+    where: { kandidatId },
+    select: { id: true, poster: { where: { pakkeId: null, enhet: EGEN_ENHET, navn: renset }, select: { id: true } } },
+  });
+  if (scenarier.length === 0) throw new Error(KANDIDAT_FEIL);
+  const mangler = scenarier.filter((s) => s.poster.length === 0);
+  if (mangler.length === 0) throw new Error(EGEN_FINNES_FEIL);
+  await prisma.scenarioPost.createMany({
+    data: mangler.map((s) => ({
+      scenarioId: s.id, pakkeId: null, navn: renset, enhet: EGEN_ENHET, mengde: 1, enhetspris: verdi.belop, uker: verdi.uker ?? null,
+    })),
   });
 }
 
@@ -411,9 +542,16 @@ export async function slettScenarioPost(prisma: PrismaClient, postId: number): P
 // ---------- Kalkyle ----------
 
 export type ScenarioVisning = {
-  id: number; navn: string; byggetidMnd: number;
+  id: number; navn: string; strategi: Strategi;
+  // Kjøpes og brukes som den er: pakkene vises ikke og teller ikke.
+  utenOppussing: boolean;
+  // Tiden kalkylen bruker, og om den er regnet fra pakkene eller skrevet inn.
+  byggetidMnd: number; byggetidAuto: boolean; byggetidFraPakker: number;
+  salgstidMnd: number; leieUnderOppussingMnd: number;
   verdiEtter: number; verdiEtterGjettet: boolean; leieMnd: number; leieGjettet: boolean;
-  poster: Array<{ id: number; pakkeId: number | null; navn: string; enhet: string; mengde: number; enhetspris: number }>;
+  poster: Array<{ id: number; pakkeId: number | null; navn: string; enhet: string; mengde: number; enhetspris: number; uker: number | null }>;
+  // Grunnlaget kalkylen er regnet fra; tidslinjen bruker det samme.
+  input: KalkyleInput;
   kalkyle: Kalkyle; stresstest: Stresstest;
 };
 
@@ -478,7 +616,7 @@ export function tilKalkyleInput(
   const laanType: LaanType = (LAAN_TYPER as readonly string[]).includes(kandidat.laanType)
     ? (kandidat.laanType as LaanType)
     : "annuitet";
-  const poster = scenario.poster.map((p) => ({ mengde: p.mengde, enhetspris: p.enhetspris }));
+  const poster = gjeldendePoster(scenario).map((p) => ({ mengde: p.mengde, enhetspris: p.enhetspris }));
   const oppussing = poster.reduce((sum, p) => sum + p.mengde * p.enhetspris, 0);
 
   const leieGjettet = scenario.leieMnd == null;
@@ -497,7 +635,10 @@ export function tilKalkyleInput(
         lopetidAar: kandidat.lopetidAar ?? standard.lopetidAar,
       },
       poster,
-      byggetidMnd: scenario.byggetidMnd,
+      byggetidMnd: byggetidFor(scenario),
+      leieUnderOppussingMnd: scenario.utenOppussing ? 0 : scenario.leieUnderOppussingMnd ?? 0,
+      // Ved salg koster boligen renter og drift også mens den ligger ute.
+      ventetidMnd: somStrategi(scenario.strategi) === "salg" ? scenario.salgstidMnd : 0,
       verdiEtter: scenario.verdiEtter ?? Math.round(kjopesum + oppussing),
       leieMnd: scenario.leieMnd ?? (kandidat.braI ?? 0) * standard.leiePerM2,
       salgskostnadProsent: standard.salgskostnadProsent,
@@ -515,14 +656,21 @@ function tilVisning(kandidat: KandidatRad, scenario: ScenarioRad, standard: Kalk
   return {
     id: scenario.id,
     navn: scenario.navn,
-    byggetidMnd: scenario.byggetidMnd,
+    strategi: somStrategi(scenario.strategi),
+    utenOppussing: scenario.utenOppussing,
+    byggetidMnd: input.byggetidMnd,
+    byggetidAuto: scenario.byggetidAuto,
+    byggetidFraPakker: byggetidFraPoster(scenario.poster),
+    salgstidMnd: scenario.salgstidMnd,
+    leieUnderOppussingMnd: scenario.leieUnderOppussingMnd ?? 0,
     verdiEtter: input.verdiEtter,
     verdiEtterGjettet,
     leieMnd: input.leieMnd,
     leieGjettet,
     poster: scenario.poster.map((p) => ({
-      id: p.id, pakkeId: p.pakkeId, navn: p.navn, enhet: p.enhet, mengde: p.mengde, enhetspris: p.enhetspris,
+      id: p.id, pakkeId: p.pakkeId, navn: p.navn, enhet: p.enhet, mengde: p.mengde, enhetspris: p.enhetspris, uker: p.uker,
     })),
+    input,
     kalkyle: beregnKalkyle(input),
     stresstest: beregnStresstest(input),
   };
@@ -585,4 +733,17 @@ export async function hentKandidatliste(
     kandidat,
     beste: bestescenario(scenarier.map((s) => tilVisning(kandidat, s, standard))),
   }));
+}
+
+// ---------- Kjøpsmåned ----------
+
+// Måneden kjøpet er tenkt gjennomført, som åååå-mm. Null fjerner valget.
+export async function settPlanlagtKjop(prisma: PrismaClient, id: number, maned: string | null): Promise<void> {
+  let dato: Date | null = null;
+  if (maned !== null) {
+    if (typeof maned !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(maned)) throw new Error(KJOPSMANED_FEIL);
+    dato = new Date(`${maned}-01T00:00:00.000Z`);
+  }
+  const { count } = await prisma.kandidat.updateMany({ where: { id }, data: { planlagtKjop: dato } });
+  if (count === 0) throw new Error(KANDIDAT_FEIL);
 }

@@ -34,11 +34,12 @@ const IDAG = "2026-12-04";
 describe("gjorOmTilEiendom", () => {
   it("oppretter eiendom med lån, poster og delprosjekter", async () => {
     const prisma = await createTestDb();
-    const { id, scenarioId } = await nyKandidat(prisma);
+    const { id, scenarioId } = await nyKandidat(prisma, { omkostninger: 51_000 });
     const { eiendomId } = await gjorOmTilEiendom(prisma, id, { scenarioId, type: "leie" }, IDAG);
 
     const bolig = await prisma.bolig.findUniqueOrThrow({ where: { id: eiendomId } });
     expect(bolig).toMatchObject({
+      kjopsomkostninger: 51_000,
       tittel: "Testveien 1", adresse: "Testveien 1", by: "Bergen", status: "kjopt", type: "leie", aktiv: true,
       kjopesum: 2_000_000, estimertVerdiNa: 2_000_000, estimertVerdiEtterOppussing: 2_600_000,
       budsjettRamme: 190_000, bilder: "[]", storrelse: 70, rom: 3, lat: 60.1, lng: 5.2,
@@ -54,6 +55,8 @@ describe("gjorOmTilEiendom", () => {
     expect(poster.map((p) => [p.type, p.navn, p.belop, p.per]).sort()).toEqual([
       ["inntekt", "Leie", 15_000, "maned"],
       ["kostnad", "Kommunale avgifter", 20_000, "aar"],
+      // 5 % av leien, som i kalkylen.
+      ["kostnad", "Vedlikehold (avsetning)", 750, "maned"],
     ]);
 
     const delprosjekter = await prisma.delprosjekt.findMany({
@@ -67,6 +70,18 @@ describe("gjorOmTilEiendom", () => {
 
     const kandidat = await prisma.kandidat.findUniqueOrThrow({ where: { id } });
     expect(kandidat).toMatchObject({ status: "kjopt", eiendomId });
+  });
+
+  it("scenario uten oppussing gir ingen delprosjekter og ramme 0, men leie fra første dag", async () => {
+    const prisma = await createTestDb();
+    const { id, scenarioId } = await nyKandidat(prisma);
+    await prisma.scenario.update({ where: { id: scenarioId }, data: { utenOppussing: true } });
+    const { eiendomId } = await gjorOmTilEiendom(prisma, id, { scenarioId, type: "leie" }, IDAG);
+
+    expect(await prisma.delprosjekt.count({ where: { eiendomId } })).toBe(0);
+    expect((await prisma.bolig.findUniqueOrThrow({ where: { id: eiendomId } })).budsjettRamme).toBe(0);
+    const leie = await prisma.okonomipost.findFirst({ where: { eiendomId, type: "inntekt" } });
+    expect(leie).toMatchObject({ navn: "Leie", belop: 15_000 });
   });
 
   it("salg gir ingen leieinntekt", async () => {
@@ -104,7 +119,7 @@ describe("gjorOmTilEiendom", () => {
     expect(await prisma.bolig.count()).toBe(1);
     expect(await prisma.laan.count()).toBe(1);
     expect(await prisma.delprosjekt.count()).toBe(2);
-    expect(await prisma.okonomipost.count()).toBe(2);
+    expect(await prisma.okonomipost.count()).toBe(3);
   });
 
   it("ukjent scenario eller scenario fra en annen kandidat gir SCENARIO_FEIL og oppretter ingenting", async () => {

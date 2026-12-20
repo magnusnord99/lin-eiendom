@@ -97,6 +97,10 @@ describe("beregnLangtidsprognose", () => {
     expect(samlet[1].kontantstrom).toBeCloseTo(70_000 - 7 * 5_000 + 1_500_000, 1);
     expect(samlet[2]).toMatchObject({ inntekt: 0, renter: 0, kontantstrom: 0, verdi: 0 });
 
+    // Salgskostnader trekkes fra salgssummen før lånet innfris: 2 500 000 × 0,975 − 1 000 000.
+    const medKostnad = beregnLangtidsprognose({ eiendommer: [{ ...e, salg: { dato: "2028-06-15", sum: 2_500_000, kostnadProsent: 2.5 } }], forutsetninger: FLATT, iDag, aar: 3 }).samlet;
+    expect(medKostnad[1].salg).toBe(1_437_500);
+
     // Uten salgssum selges boligen for beregnet verdi.
     const utenSum = beregnLangtidsprognose({ eiendommer: [eiendom({ salg: { dato: "2027-11-30", sum: null } })], forutsetninger: { ...FLATT, prisvekst: 5 }, iDag, aar: 1 }).samlet;
     expect(utenSum[0].salg).toBeCloseTo(2_100_000, 0);
@@ -178,9 +182,9 @@ describe("prognosegrunnlag i databasen", () => {
 
     const felles = { adresse: "Gata 1", by: "Ålesund", type: "leie", beskrivelse: "x" };
     const eid = await prisma.bolig.create({
-      data: { ...felles, tittel: "A eid", status: "under_oppussing", kjopesum: 2_000_000, estimertVerdiEtterOppussing: 2_800_000, planlagtFerdig: new Date("2027-03-01T00:00:00Z") },
+      data: { ...felles, tittel: "A eid", status: "under_oppussing", kjopesum: 2_000_000, kjopsomkostninger: 50_000, estimertVerdiEtterOppussing: 2_800_000, planlagtFerdig: new Date("2027-03-01T00:00:00Z") },
     });
-    await prisma.bolig.create({ data: { ...felles, tittel: "B vurderes", status: "vurderes", kjopesum: 3_000_000, kjopsdato: new Date("2027-06-01T00:00:00Z") } });
+    await prisma.bolig.create({ data: { ...felles, tittel: "B vurderes", status: "vurderes", kjopesum: 3_000_000, kjopsomkostninger: 75_000, kjopsdato: new Date("2027-06-01T00:00:00Z") } });
     await prisma.bolig.create({ data: { ...felles, tittel: "C solgt", status: "solgt", kjopesum: 1_000_000 } });
     await opprettLaan(prisma, eid.id, { navn: "Lån", belop: 1_500_000, rente: 5, type: "annuitet", lopetidAar: 25, startDato: "2026-06-01", termingebyr: 0 });
     await opprettPost(prisma, eid.id, { type: "inntekt", navn: "Leie", belop: 15_000, per: "maned", fraDato: "2027-03-01" });
@@ -191,11 +195,12 @@ describe("prognosegrunnlag i databasen", () => {
     expect(eiendommer.map((e) => e.tittel)).toEqual(["A eid", "B vurderes"]);
     expect(eiendommer[0]).toMatchObject({
       id: String(eid.id), planlagt: false, verdiNa: 2_000_000, verdiloft: { dato: "2027-03-01", verdi: 2_800_000 },
-      prisvekst: 5, leievekst: null, salg: { dato: "2031-06-01", sum: 3_500_000 }, kjop: null,
+      // Salgskostnaden er standardprosenten fra innstillingene. Kjøpsomkostninger er ikke en del av verdien.
+      prisvekst: 5, leievekst: null, salg: { dato: "2031-06-01", sum: 3_500_000, kostnadProsent: 2.5 }, kjop: null,
     });
     expect(eiendommer[0].laan).toHaveLength(1);
     expect(eiendommer[0].poster).toHaveLength(1);
-    expect(eiendommer[1]).toMatchObject({ planlagt: true, verdiNa: 3_000_000, kjop: { dato: "2027-06-01", kjopesum: 3_000_000, omkostninger: 0 } });
+    expect(eiendommer[1]).toMatchObject({ planlagt: true, verdiNa: 3_000_000, kjop: { dato: "2027-06-01", kjopesum: 3_000_000, omkostninger: 75_000 } });
 
     // Et kjøp som vurderes uten kjøpsdato regnes som kjøpt i dag, og en ferdig oppusset bolig får ikke noe verdiløft.
     const [a, b] = await hentOkonomi(prisma);

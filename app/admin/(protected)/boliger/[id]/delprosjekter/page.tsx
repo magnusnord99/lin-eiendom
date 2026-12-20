@@ -31,6 +31,7 @@ export default async function DelprosjekterPage({ params }: { params: Promise<{ 
     dato: t.dato.toISOString().slice(0, 10),
     antallTimer: t.antallTimer,
     beskrivelse: t.beskrivelse,
+    delprosjektId: t.delprosjektId,
     delprosjektNavn: t.delprosjektNavn,
     brukerId: t.brukerId,
     brukerNavn: t.brukerNavn,
@@ -73,7 +74,7 @@ export default async function DelprosjekterPage({ params }: { params: Promise<{ 
         </div>
       )}
 
-      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-4 sm:p-6">
         <h2 className="font-semibold text-[var(--foreground)] mb-5">Utgifter</h2>
         <UtgiftPanel
           eiendomId={eiendomId}
@@ -84,7 +85,7 @@ export default async function DelprosjekterPage({ params }: { params: Promise<{ 
         />
       </div>
 
-      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 mt-8">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-4 sm:p-6 mt-8">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
           <h2 className="font-semibold text-[var(--foreground)]">Timeregistrering</h2>
           <Link href={`/admin/timer?hus=${eiendomId}`} className="text-sm text-[var(--primary-text)] hover:underline">

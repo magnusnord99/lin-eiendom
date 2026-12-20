@@ -1,4 +1,6 @@
 import Link from "next/link";
+import BoligLenke from "@/components/admin/BoligLenke";
+import { gjenstaendeTimer } from "@/lib/oppgave";
 import { formaterTimer, type Fordeling, type Oppsummering, type PersonSerie } from "@/lib/kalenderplan";
 import PlanGrafer from "./PlanGrafer";
 import type { Periode } from "@/lib/kalenderstriper";
@@ -6,20 +8,22 @@ import { formaterDatoNorsk, type KalenderOppgave } from "./kalenderTyper";
 
 // Reglene `lib/kalenderplan.ts` regner etter, i klartekst. Endres de der, må de endres her.
 const REGNEREGLER = [
-  "Estimerte timer fordeles jevnt på dagene fra i dag til ferdigdato, helger medregnet.",
-  "Hele estimatet regnes som gjenstående. Førte timer trekkes ikke fra.",
+  "Timene som er igjen fordeles jevnt på dagene fra i dag til ferdigdato, helger medregnet.",
+  "Timer igjen er estimatet minus den andelen som er meldt ferdig (prosent ferdig). Førte timer trekkes ikke fra.",
   "Timene deles likt mellom de ansvarlige.",
   "Ledig hele dagen regnes som 8 timer. Ledig med klokkeslett gir timene mellom klokkeslettene.",
   "Ikke ledig med klokkeslett gir 8 timer minus de timene.",
   "Dager uten markering har ukjent kapasitet og gir ingen dom.",
   "Kapasitet og differanse regnes bare fra i dag, og bare på dager med markering.",
   "Oppgaver uten både start og ferdigdato fordeles ikke.",
+  "Dager en oppgave er på pause får ingen timer. Er alle dagene som gjenstår på pause, fordeles den ikke.",
 ];
 
 const IKKE_FORDELT_TEKST: Record<Exclude<Fordeling["type"], "fordelt">, string> = {
   uten_estimat: "Mangler estimat.",
   uten_periode: "Mangler start eller ferdigdato.",
   forfalt: "Over ferdigdato.",
+  pauset: "På pause.",
 };
 
 const antallOppgaver = (antall: number) => (antall === 1 ? "1 oppgave" : `${antall} oppgaver`);
@@ -61,6 +65,7 @@ export default function PlanPanel({
       ? `${antallOppgaver(utenfor.utenPeriode.antall)} uten både start og ferdig (${formaterTimer(utenfor.utenPeriode.timer)})`
       : null,
     utenfor.forfalt.antall > 0 ? `${antallOppgaver(utenfor.forfalt.antall)} over ferdigdato (${formaterTimer(utenfor.forfalt.timer)})` : null,
+    utenfor.pauset.antall > 0 ? `${antallOppgaver(utenfor.pauset.antall)} på pause (${formaterTimer(utenfor.pauset.timer)})` : null,
   ].filter((linje): linje is string => linje != null);
 
   const celle = "px-3 py-2 text-right whitespace-nowrap";
@@ -80,7 +85,7 @@ export default function PlanPanel({
                 {valgt.oppgave.tittel}
               </Link>
               <p className="text-sm text-[var(--muted)]">
-                {valgt.oppgave.eiendomTittel} · {formaterDatoNorsk(valgt.periode.fra)} til {formaterDatoNorsk(valgt.periode.til)}
+                <BoligLenke id={valgt.oppgave.eiendomId} tittel={valgt.oppgave.eiendomTittel} /> · {formaterDatoNorsk(valgt.periode.fra)} til {formaterDatoNorsk(valgt.periode.til)}
                 {valgt.oppgave.ansvarlige.length > 0 ? ` · ${valgt.oppgave.ansvarlige.map((a) => a.navn).join(", ")}` : " · Ingen ansvarlig"}
               </p>
             </div>
@@ -90,14 +95,21 @@ export default function PlanPanel({
           </div>
           {valgt.fordeling.type === "fordelt" ? (
             <div className="grid grid-cols-2 @2xl:grid-cols-4 gap-3">
-              <Nokkeltall navn="Estimert" verdi={formaterTimer(valgt.oppgave.estimerteTimer ?? 0)} />
+              <Nokkeltall
+                navn={valgt.oppgave.prosentFerdig > 0 ? `Igjen (${valgt.oppgave.prosentFerdig} % ferdig)` : "Estimert"}
+                verdi={formaterTimer(gjenstaendeTimer(valgt.oppgave) ?? 0)}
+              />
               <Nokkeltall navn="Dager igjen" verdi={String(valgt.fordeling.dager.length)} />
               <Nokkeltall navn="Snitt per dag" verdi={formaterTimer(valgt.fordeling.timerPerDag)} />
               <Nokkeltall navn="Per person per dag" verdi={formaterTimer(valgt.fordeling.timerPerPersonPerDag)} />
             </div>
           ) : (
             <p className="text-sm text-[var(--foreground)]">
-              {valgt.oppgave.estimerteTimer != null ? `Estimert ${formaterTimer(valgt.oppgave.estimerteTimer)}. ` : ""}
+              {valgt.oppgave.estimerteTimer != null
+                ? valgt.oppgave.prosentFerdig > 0
+                  ? `${formaterTimer(gjenstaendeTimer(valgt.oppgave) ?? 0)} igjen av ${formaterTimer(valgt.oppgave.estimerteTimer)}. `
+                  : `Estimert ${formaterTimer(valgt.oppgave.estimerteTimer)}. `
+                : ""}
               Fordeles ikke på dager: {IKKE_FORDELT_TEKST[valgt.fordeling.type]}
             </p>
           )}

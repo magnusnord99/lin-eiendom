@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { beregnKalkyle, beregnStresstest, type KalkyleInput } from "./kalkyle";
+import { beregnKalkyle, beregnRegnestykke, beregnStresstest, type KalkyleInput } from "./kalkyle";
 
 const grunn: KalkyleInput = {
   kjopesum: 2_000_000, omkostninger: 50_000, fellesgjeld: 0, lopendePerAar: 24_000,
@@ -20,6 +20,7 @@ describe("beregnKalkyle", () => {
     expect(beregnKalkyle(grunn)).toEqual({
       oppussing: 190_000, baerekostnad: 21_000, totalinvestering: 2_261_000, laan: 1_700_000, egenkapital: 561_000,
       leie: { bruttoYield: 8.0, nettoYield: 6.1, kontantstromMnd: 3_000, egenkapitalavkastning: 6.4 },
+      verdi: expect.objectContaining({ etter: 2_600_000, verdiskaping: 274_000 + 2_600_000 * 2.5 / 100 }),
       salg: { fortjenesteForSkatt: 274_000, skatt: 60_280, fortjeneste: 213_720, egenkapitalavkastning: 38.1, verdiPerOppussingskrone: 3.16 },
     });
   });
@@ -86,9 +87,72 @@ describe("beregnKalkyle", () => {
 describe("beregnStresstest", () => {
   it("øker renten, oppussingen og senker leien", () => {
     const s = beregnStresstest(grunn);
-    expect(s.rente.baerekostnad).toBe(26_666.66);
-    expect(s.rente.leie.kontantstromMnd).toBe(166.67);
+    // Rente 6 + 3 = 9 %: 1 700 000 × 0,09 / 12 = 12 750 i renter, + 2 000 i drift, i to måneder.
+    expect(s.rente.baerekostnad).toBe(29_500);
+    // (180 000 × 0,95 − 24 000 − 9 000) / 12 − 12 750
+    expect(s.rente.leie.kontantstromMnd).toBe(-1_250);
     expect(s.oppussing.oppussing).toBe(228_000);
     expect(s.leie.leie.bruttoYield).toBe(7.2);
+  });
+});
+
+describe("boligen som verdi", () => {
+  it("regner verdiskaping, egenkapital i boligen og belåningsgrad", () => {
+    const k = beregnKalkyle({
+      kjopesum: 2_000_000, omkostninger: 50_000, fellesgjeld: 100_000, lopendePerAar: 0,
+      laan: { belop: 1_700_000, rente: 0, type: "avdragsfri", lopetidAar: 25 },
+      poster: [{ mengde: 1, enhetspris: 300_000 }], byggetidMnd: 0, verdiEtter: 2_800_000, leieMnd: 15_000,
+      salgskostnadProsent: 2, skattProsent: 22, ledighetProsent: 0, vedlikeholdProsent: 0,
+    });
+    // 2 800 000 − (2 000 000 + 50 000 + 300 000). Fellesgjelden følger boligen og holdes utenfor.
+    expect(k.verdi.verdiskaping).toBe(450_000);
+    expect(k.verdi.egenkapitalIBoligen).toBe(1_100_000);
+    // Fellesgjelden er med på begge sider: (1 700 000 + 100 000) / (2 800 000 + 100 000).
+    expect(k.verdi.belaaningsgrad).toBe(62.1);
+    // Verdiskapingen er fortjenesten før salgskostnader og skatt.
+    expect(k.salg.fortjenesteForSkatt).toBe(450_000 - 56_000);
+  });
+});
+
+describe("beregnRegnestykke", () => {
+  const sum = (linjer: Array<{ belop: number }>) => Math.round(linjer.reduce((s, l) => s + l.belop, 0) * 100) / 100;
+
+  it("salgslinjene summerer seg til fortjenesten på kortet", () => {
+    const r = beregnRegnestykke(grunn);
+    const k = beregnKalkyle(grunn);
+    expect(r.salg.linjer.map((l) => [l.navn, l.belop])).toEqual([
+      ["Salgspris", 2_600_000],
+      ["Salgskostnader", -65_000],
+      ["Kjøpesum", -2_000_000],
+      ["Omkostninger ved kjøpet", -50_000],
+      ["Oppussing", -190_000],
+      ["Renter til boligen er solgt", -17_000],
+      ["Felleskost, avgifter og forsikring", -4_000],
+    ]);
+    expect(sum(r.salg.linjer)).toBe(k.salg.fortjenesteForSkatt);
+    expect(r.salg.forSkatt).toBe(k.salg.fortjenesteForSkatt);
+    expect(r.salg.skatt.belop).toBe(-k.salg.skatt);
+    expect(r.salg.etterSkatt).toBe(k.salg.fortjeneste);
+  });
+
+  it("månedslinjene summerer seg til kontantstrømmen på kortet", () => {
+    for (const input of [grunn, { ...grunn, laan: { ...grunn.laan, type: "annuitet" as const } }]) {
+      const r = beregnRegnestykke(input);
+      expect(sum(r.leie.linjer)).toBeCloseTo(beregnKalkyle(input).leie.kontantstromMnd, 1);
+      expect(r.leie.kontantstrom).toBe(beregnKalkyle(input).leie.kontantstromMnd);
+    }
+    expect(beregnRegnestykke(grunn).leie.linjer.map((l) => l.belop)).toEqual([15_000, -750, -2_000, -750, -8_500, 0]);
+  });
+
+  it("et tap gir ingen skatt, og salgstid og leie under oppussingen er med", () => {
+    const tap = { ...grunn, verdiEtter: 2_000_000, ventetidMnd: 3, leieUnderOppussingMnd: 5_000, fellesgjeld: 300_000 };
+    const r = beregnRegnestykke(tap);
+    const k = beregnKalkyle(tap);
+    expect(k.salg.fortjeneste).toBeLessThan(0);
+    expect(r.salg.skatt).toMatchObject({ belop: 0, hjelp: "Ingen skatt når det går med tap" });
+    expect(r.salg.etterSkatt).toBe(k.salg.fortjeneste);
+    expect(sum(r.salg.linjer)).toBe(k.salg.fortjenesteForSkatt);
+    expect(r.salg.linjer.find((l) => l.navn === "Leie under oppussingen")).toMatchObject({ belop: 10_000, hjelp: "2 måneder" });
+    expect(r.salg.linjer.find((l) => l.navn === "Renter til boligen er solgt")?.hjelp).toBe("5 måneder à 8\u00a0500 kr");
   });
 });

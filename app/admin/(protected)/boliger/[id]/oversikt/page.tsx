@@ -2,16 +2,17 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { hentProsjektoversikt } from "@/lib/oversikt";
-import { formatHeleKr, formatKr } from "@/lib/penger";
+import { formatHeleKr } from "@/lib/penger";
 import { statusLabel } from "@/lib/eiendom-status";
 import EiendomFaner from "@/components/admin/EiendomFaner";
 import BurnupDiagram from "./BurnupDiagram";
+import TellOpp from "@/components/admin/TellOpp";
 
 export const dynamic = "force-dynamic";
 
 const timerFormat = new Intl.NumberFormat("nb-NO", { maximumFractionDigits: 1 });
 
-function Nokkeltall({ label, verdi, hjelp }: { label: string; verdi: string; hjelp?: string }) {
+function Nokkeltall({ label, verdi, hjelp }: { label: string; verdi: React.ReactNode; hjelp?: string }) {
   return (
     <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-5">
       <p className="text-xs text-[var(--muted)] mb-1">{label}</p>
@@ -26,7 +27,7 @@ function Forbruk({ brukt, ramme }: { brukt: number; ramme: number }) {
   const over = brukt > ramme;
   return (
     <div className="h-2 rounded-full bg-[var(--surface)] overflow-hidden" aria-hidden>
-      <div className={`h-full rounded-full ${over ? "bg-red-600" : "bg-[var(--secondary)]"}`} style={{ width: `${andel}%` }} />
+      <div className={`voks-bredde h-full rounded-full ${over ? "bg-red-600" : "bg-[var(--secondary)]"}`} style={{ width: `${andel}%` }} />
     </div>
   );
 }
@@ -50,39 +51,37 @@ export default async function OversiktPage({ params }: { params: Promise<{ id: s
         <span className="text-xs font-medium px-2 py-1 rounded-full bg-[var(--surface)] text-[var(--muted)]">{statusLabel(eiendom.status)}</span>
       </EiendomFaner>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-        <Nokkeltall label="Kjøpesum" verdi={o.kjopesum != null ? formatHeleKr(o.kjopesum) : "–"} />
+      <div className="inn-rekke grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+        <Nokkeltall label="Kjøpesum" verdi={o.kjopesum != null ? <TellOpp verdi={o.kjopesum} format="heleKr" /> : "–"} />
         <Nokkeltall
           label={o.salgssum != null ? "Salgssum" : "Forventet salgspris"}
-          verdi={salgspris != null ? formatHeleKr(salgspris) : "–"}
+          verdi={salgspris != null ? <TellOpp verdi={salgspris} format="heleKr" /> : "–"}
         />
         <Nokkeltall
           label={o.fortjenesteErEstimat ? "Estimert fortjeneste" : "Fortjeneste"}
-          verdi={o.estimertFortjeneste != null ? formatHeleKr(o.estimertFortjeneste) : "–"}
+          verdi={o.estimertFortjeneste != null ? <TellOpp verdi={o.estimertFortjeneste} format="heleKr" /> : "–"}
           hjelp={
             o.estimertFortjeneste != null
-              ? o.fortjenesteErEstimat
-                ? "Salgspris − kjøpesum − det høyeste av budsjett og utgifter"
-                : "Salgssum − kjøpesum − utgifter"
+              ? `Før skatt. Etter salgskostnader, omkostninger, ${o.fortjenesteErEstimat ? "det høyeste av budsjett og utgifter" : "utgifter"} og renter. Se Fortjeneste`
               : "Sett kjøpesum og forventet salgspris under Detaljer"
           }
         />
         <Nokkeltall
           label="Saldo driftskonto"
-          verdi={formatKr(o.driftskonto.saldo)}
+          verdi={<TellOpp verdi={o.driftskonto.saldo} format="kr" />}
           hjelp={`${formatHeleKr(o.driftskonto.innbetalt)} inn − ${formatHeleKr(o.driftskonto.betaltFraDriftskonto)} betalt fra kontoen`}
         />
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div className="inn-rekke grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <Nokkeltall
           label="Totale utgifter"
-          verdi={formatKr(o.totalUtgifter)}
+          verdi={<TellOpp verdi={o.totalUtgifter} format="kr" />}
           hjelp={ramme > 0 ? `${Math.round((o.totalUtgifter / ramme) * 100)} % av ${o.budsjettRamme != null ? "kostnadsrammen" : "budsjettet"}` : undefined}
         />
         <Nokkeltall
           label="Budsjett (planlagte kostnader)"
-          verdi={formatHeleKr(o.planlagteKostnader)}
+          verdi={<TellOpp verdi={o.planlagteKostnader} format="heleKr" />}
           hjelp={
             o.budsjettRamme != null
               ? `Ramme ${formatHeleKr(o.budsjettRamme)} · ${o.budsjettRamme - o.planlagteKostnader >= 0 ? "ledig" : "over"} ${formatHeleKr(Math.abs(o.budsjettRamme - o.planlagteKostnader))}`
@@ -91,10 +90,10 @@ export default async function OversiktPage({ params }: { params: Promise<{ id: s
         />
         <Nokkeltall
           label="Totale timer"
-          verdi={`${timerFormat.format(o.totaleTimer)} t`}
+          verdi={<TellOpp verdi={o.totaleTimer} format="timer" />}
           hjelp={o.estimerteTimer != null ? `av ${timerFormat.format(o.estimerteTimer)} estimerte` : undefined}
         />
-        <Nokkeltall label="Investert av eierne" verdi={formatKr(o.totalInvestert)} hjelp="Innskudd + egne utlegg" />
+        <Nokkeltall label="Investert av eierne" verdi={<TellOpp verdi={o.totalInvestert} format="kr" />} hjelp="Innskudd + egne utlegg" />
       </div>
 
       <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6 mb-8">

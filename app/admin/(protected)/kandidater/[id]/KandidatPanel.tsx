@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LAAN_TYPER, LAAN_TYPE_LABELS } from "@/lib/okonomi";
 import { formatHeleKr, tolkBelop } from "@/lib/penger";
+import BildeGalleri from "./BildeGalleri";
 import Link from "next/link";
 import {
   KANDIDAT_STATUSER, KANDIDAT_STATUS_LABELS, paakrevdeKostnadsfelt,
@@ -171,9 +172,20 @@ function Rad({ label, hjelp, children }: { label: string; hjelp?: string; childr
 
 const kortKlasse = "bg-[var(--card)] rounded-xl border border-[var(--border)] p-5";
 
+function Pristall({ label, verdi }: { label: string; verdi: string }) {
+  return (
+    <div className="pb-0.5">
+      <p className="text-xs text-[var(--muted)]">{label}</p>
+      <p className="text-base font-semibold tabular-nums text-[var(--foreground)]">{verdi}</p>
+    </div>
+  );
+}
+
 export default function KandidatPanel({
-  kandidat, feltkilder, standard, grunnlag, bilder, scenarier, eiendomFinnes,
+  kandidat, feltkilder, standard, grunnlag, bilder, scenarier, eiendomFinnes, resultat,
 }: {
+  // Resultatkortene, vist rett under overskriften.
+  resultat?: React.ReactNode;
   scenarier: ScenarioVisning[];
   // Kjøpesum, løpende kostnader og lån regnet på serveren på samme måte som kalkylen.
   grunnlag: KandidatGrunnlag;
@@ -230,6 +242,25 @@ export default function KandidatPanel({
                 </a>
               )}
             </p>
+            {/* Prisen kalkylen regner med, godt synlig. */}
+            <div className="flex flex-wrap items-end gap-x-8 gap-y-2 mt-4">
+              <div>
+                <p className="text-xs text-[var(--muted)]">
+                  {kandidat.kjopesum != null ? "Kjøpesum" : kandidat.prisantydning != null ? "Prisantydning" : "Pris"}
+                </p>
+                <p className="text-3xl font-bold tabular-nums text-[var(--foreground)]">
+                  {kandidat.kjopesum != null || kandidat.prisantydning != null ? kr(grunnlag.kjopesum) : "Ikke satt"}
+                </p>
+              </div>
+              {kandidat.kjopesum != null && kandidat.prisantydning != null && kandidat.kjopesum !== kandidat.prisantydning && (
+                <Pristall label="Prisantydning" verdi={kr(kandidat.prisantydning)} />
+              )}
+              {(kandidat.omkostninger ?? 0) > 0 && <Pristall label="Omkostninger" verdi={kr(kandidat.omkostninger ?? 0)} />}
+              {(kandidat.fellesgjeld ?? 0) > 0 && <Pristall label="Fellesgjeld" verdi={kr(kandidat.fellesgjeld ?? 0)} />}
+              {(kandidat.braI ?? 0) > 0 && grunnlag.kjopesum > 0 && (
+                <Pristall label="Pris per m²" verdi={kr(Math.round((grunnlag.kjopesum + (kandidat.fellesgjeld ?? 0)) / (kandidat.braI ?? 1)))} />
+              )}
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {kandidat.status === "kjopt" ? (
@@ -272,27 +303,20 @@ export default function KandidatPanel({
           </div>
         </div>
         {feil && <p className="text-sm text-red-600 dark:text-red-400 mt-2">{feil}</p>}
-        {bilder.length > 0 && (
-          <div className="flex gap-2 mt-4 overflow-x-auto pb-1">
-            {bilder.slice(0, 8).map((url) => (
-              <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="shrink-0">
-                {/* eslint-disable-next-line @next/next/no-img-element -- annonsebilder vises direkte fra FINN */}
-                <img src={url} alt="" loading="lazy" className="h-24 w-36 object-cover rounded-md border border-[var(--border)]" />
-              </a>
-            ))}
-          </div>
-        )}
+        <BildeGalleri bilder={bilder} />
       </header>
+
+      {resultat}
 
       <details className={kortKlasse} open={faktaAapen}>
         <summary className="font-semibold text-[var(--foreground)] cursor-pointer">Fakta om boligen</summary>
         <div className="grid md:grid-cols-2 gap-x-8 mt-3">
-          <Rad label="Adresse"><span className="w-64"><TekstFelt aria="Adresse" verdi={kandidat.adresse} etikett={fraFinn("adresse")} lagre={lagre("adresse")} /></span></Rad>
-          <Rad label="Tittel"><span className="w-64"><TekstFelt aria="Tittel" verdi={kandidat.tittel} etikett={fraFinn("tittel")} lagre={lagre("tittel")} /></span></Rad>
-          <Rad label="Postnummer"><span className="w-64"><TekstFelt aria="Postnummer" verdi={kandidat.postnummer} etikett={fraFinn("postnummer")} lagre={lagre("postnummer")} /></span></Rad>
-          <Rad label="Poststed"><span className="w-64"><TekstFelt aria="Poststed" verdi={kandidat.poststed} etikett={fraFinn("poststed")} lagre={lagre("poststed")} /></span></Rad>
-          <Rad label="Boligtype"><span className="w-64"><TekstFelt aria="Boligtype" verdi={kandidat.boligtype} etikett={fraFinn("boligtype")} lagre={lagre("boligtype")} /></span></Rad>
-          <Rad label="Eieform"><span className="w-64"><TekstFelt aria="Eieform" verdi={kandidat.eieform} etikett={fraFinn("eieform")} lagre={lagre("eieform")} /></span></Rad>
+          <Rad label="Adresse"><span className="w-44 sm:w-64"><TekstFelt aria="Adresse" verdi={kandidat.adresse} etikett={fraFinn("adresse")} lagre={lagre("adresse")} /></span></Rad>
+          <Rad label="Tittel"><span className="w-44 sm:w-64"><TekstFelt aria="Tittel" verdi={kandidat.tittel} etikett={fraFinn("tittel")} lagre={lagre("tittel")} /></span></Rad>
+          <Rad label="Postnummer"><span className="w-44 sm:w-64"><TekstFelt aria="Postnummer" verdi={kandidat.postnummer} etikett={fraFinn("postnummer")} lagre={lagre("postnummer")} /></span></Rad>
+          <Rad label="Poststed"><span className="w-44 sm:w-64"><TekstFelt aria="Poststed" verdi={kandidat.poststed} etikett={fraFinn("poststed")} lagre={lagre("poststed")} /></span></Rad>
+          <Rad label="Boligtype"><span className="w-44 sm:w-64"><TekstFelt aria="Boligtype" verdi={kandidat.boligtype} etikett={fraFinn("boligtype")} lagre={lagre("boligtype")} /></span></Rad>
+          <Rad label="Eieform"><span className="w-44 sm:w-64"><TekstFelt aria="Eieform" verdi={kandidat.eieform} etikett={fraFinn("eieform")} lagre={lagre("eieform")} /></span></Rad>
           <Rad label="BRA-i" hjelp="Brukes til å gjette leie">
             <TallFelt aria="BRA-i" verdi={kandidat.braI} etikett={fraFinn("braI")} enhet="m²" bredde="w-24" lagre={lagre("braI")} />
           </Rad>
@@ -311,7 +335,7 @@ export default function KandidatPanel({
           <Rad label="Byggeår">
             <TallFelt aria="Byggeår" verdi={kandidat.byggeaar} etikett={fraFinn("byggeaar")} gruppering={false} bredde="w-24" lagre={lagre("byggeaar")} />
           </Rad>
-          <Rad label="Energimerke"><span className="w-64"><TekstFelt aria="Energimerke" verdi={kandidat.energimerke} etikett={fraFinn("energimerke")} lagre={lagre("energimerke")} /></span></Rad>
+          <Rad label="Energimerke"><span className="w-44 sm:w-64"><TekstFelt aria="Energimerke" verdi={kandidat.energimerke} etikett={fraFinn("energimerke")} lagre={lagre("energimerke")} /></span></Rad>
           <Rad label="Formuesverdi">
             <TallFelt aria="Formuesverdi" verdi={kandidat.formuesverdi} etikett={fraFinn("formuesverdi")} enhet="kr" lagre={lagre("formuesverdi")} />
           </Rad>

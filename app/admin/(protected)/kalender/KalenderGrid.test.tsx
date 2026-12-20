@@ -10,10 +10,12 @@ vi.mock("./actions", () => ({
   opprettArbeidshendelseAction: vi.fn(),
   slettArbeidshendelseAction: vi.fn(),
   settOppgaveDatoerAction: vi.fn(),
+  settPauseAction: vi.fn(),
   flyttTilgjengelighetKantAction: vi.fn(),
   gjenopprettTilgjengelighetAction: vi.fn(),
 }));
 
+import DagDetaljer from "./DagDetaljer";
 import KalenderGrid, { type KalenderOppgave } from "./KalenderGrid";
 
 // Uke 49 i 2026: mandag 30. november til søndag 6. desember.
@@ -22,7 +24,7 @@ const uke = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04
 function oppgave(felter: Partial<KalenderOppgave>): KalenderOppgave {
   return {
     id: 1, tittel: "Male stue", eiendomId: 1, eiendomTittel: "KJV12", delprosjektNavn: null, status: "apen",
-    start: null, frist: null, fra: "2026-12-01", til: "2026-12-01", forfalt: false, ansvarlige: [], estimerteTimer: null, ...felter,
+    start: null, frist: null, fra: "2026-12-01", til: "2026-12-01", forfalt: false, ansvarlige: [], estimerteTimer: null, prosentFerdig: 0, ...felter,
   };
 }
 
@@ -43,6 +45,61 @@ function tegn(oppgaver: KalenderOppgave[], tilgjengelighet: Tilg[] = [], ekstra:
 const antall = (html: string, tekst: string) => html.split(tekst).length - 1;
 
 describe("KalenderGrid med oppgaver", () => {
+  it("tegner pausen som et eget felt på stripen, med håndtak i begge ender", () => {
+    const html = tegn([
+      oppgave({ start: "2026-12-01", frist: "2026-12-05", fra: "2026-12-01", til: "2026-12-05", pauset: true, pauseFra: "2026-12-02", pauseTil: "2026-12-04" }),
+    ]);
+    expect(antall(html, "data-pause-stripe")).toBe(1);
+    // 2. og 3. desember er kolonne 3 og 4 i uka som starter 30. november.
+    expect(html).toMatch(/data-pause-stripe[^>]*grid-column:3 \/ 5/);
+    expect(antall(html, 'data-pause-handtak="start"')).toBe(1);
+    expect(antall(html, 'data-pause-handtak="slutt"')).toBe(1);
+  });
+
+  it("har en knapp på stripen for å sette på pause, og for å ta av pause", () => {
+    expect(tegn([oppgave({ tittel: "Male" })])).toContain('aria-label="Sett «Male» på pause"');
+    const pauset = tegn([oppgave({ tittel: "Male", pauset: true, pauseFra: "2026-12-01", pauseTil: null, paPause: true })]);
+    expect(pauset).toContain('aria-label="Ta «Male» av pause"');
+    expect(pauset).not.toContain('aria-label="Sett «Male» på pause"');
+  });
+
+  it("skjuler pauseknappen på endagsstriper på smale skjermer, der det ikke er plass", () => {
+    const endags = tegn([oppgave({ tittel: "Male" })]);
+    expect(endags).toMatch(/aria-label="Sett «Male» på pause"[^>]*class="hidden sm:inline-block/);
+    const flerdags = tegn([oppgave({ tittel: "Male", fra: "2026-12-01", til: "2026-12-03" })]);
+    expect(flerdags).not.toMatch(/aria-label="Sett «Male» på pause"[^>]*class="hidden/);
+  });
+
+  it("har pauseknapp i dagens detaljer, så pause virker på mobil uansett", () => {
+    const felles = { dato: "2026-12-01", onLukk: () => {}, boliger: [], tilgjengelighetRader: [], arbeidshendelseRader: [], naavaerendeBrukerId: 1, router: {} as never };
+    const uten = renderToStaticMarkup(createElement(DagDetaljer, { ...felles, oppgaveRader: [oppgave({ tittel: "Male" })] }));
+    expect(uten).not.toContain("Sett på pause");
+    const html = renderToStaticMarkup(
+      createElement(DagDetaljer, {
+        ...felles,
+        onByttPause: () => {},
+        oppgaveRader: [oppgave({ id: 1, tittel: "Male" }), oppgave({ id: 2, tittel: "Gipse", pauset: true, paPause: true })],
+      })
+    );
+    expect(html).toContain("Sett på pause");
+    expect(html).toContain("Ta av pause");
+    expect(html).toContain("På pause");
+  });
+
+  it("merker oppgaver på pause og oppgaver som venter på andre", () => {
+    const html = tegn([
+      oppgave({ id: 1, tittel: "Liste", paPause: true, pauset: true, pauseTil: "2026-12-05" }),
+      oppgave({ id: 2, tittel: "Gipse", venterPa: ["Lekte"], starterForTidlig: ["Lekte"] }),
+      oppgave({ id: 3, tittel: "Male" }),
+    ]);
+    expect(html).toContain('title="Liste – KJV12. På pause til 05.12.2026."');
+    expect(html).toContain('title="Gipse – KJV12. Venter på: Lekte. Starter før «Lekte» er ferdig."');
+    expect(html).toContain('title="Male – KJV12"');
+    expect(antall(html, 'data-pause=""')).toBe(1);
+    expect(antall(html, "data-venter")).toBe(1);
+    expect(html).toContain("På pause");
+  });
+
   it("viser en oppgave som én stripe over dagene, med hake på ferdigdagen", () => {
     const html = tegn([oppgave({ start: "2026-12-01", frist: "2026-12-03", fra: "2026-12-01", til: "2026-12-03", status: "pagar" })]);
     expect(antall(html, "Male stue – KJV12")).toBe(1);
@@ -75,6 +132,12 @@ describe("KalenderGrid med oppgaver", () => {
     const html = tegn([oppgave({ start: "2026-11-20", frist: "2026-12-20", fra: "2026-11-20", til: "2026-12-20" })]);
     expect(html).toContain("grid-column:1 / 8");
     expect(html).not.toContain("✓");
+  });
+
+  it("lar oppgavestriper gripes for å flyttes, men ikke ledig-markeringer", () => {
+    const html = tegn([oppgave({ start: "2026-12-01", frist: "2026-12-03" })], [tilg(1, "2026-12-01", { brukerId: 1 })]);
+    expect(antall(html, "data-flytt=")).toBe(1);
+    expect(html).toContain("cursor-grab");
   });
 
   it("gir håndtak i begge ender av en oppgave som ligger helt i uka", () => {
@@ -190,10 +253,17 @@ describe("KalenderGrid i planleggingsmodus", () => {
     expect(html).toContain("Timer per dag");
     expect(antall(html, "data-graf-dag=")).toBe(7); // én person, sju dager
     expect(antall(html, "data-graf-kapasitet")).toBe(2);
-    expect(html).toContain('title="Tir 01.12: 10 t planlagt, kapasitet 8 t (over kapasitet)"');
-    expect(html).toContain('title="Tor 03.12: 10 t planlagt, ukjent kapasitet"');
+    expect(html).toContain('aria-label="Tir 01.12: 10 t planlagt, kapasitet 8 t (over kapasitet)"');
+    expect(html).toContain('aria-label="Tor 03.12: 10 t planlagt, ukjent kapasitet"');
     expect(html).toContain("Planlagt mot kapasitet");
     expect(html).toContain("20 t av 16 t");
+  });
+
+  it("holder oppgaver på pause utenfor timene og sier det i panelet", () => {
+    const html = tegn([{ ...male, paPause: true, pauset: true, pauseTil: null }], [], plan);
+    expect(html).toContain("1 oppgave på pause (40 t)");
+    expect(html).not.toContain("Timer per dag");
+    expect(html).toContain("Dager en oppgave er på pause får ingen timer.");
   });
 
   it("viser ingen grafer når det ikke er noe å tegne, og ikke i vanlig modus", () => {
@@ -212,6 +282,16 @@ describe("KalenderGrid i planleggingsmodus", () => {
   it("gjør oppgavestripene klikkbare bare i planleggingsmodus", () => {
     expect(tegn([male], [], plan)).toContain('role="button"');
     expect(tegn([male])).not.toContain('role="button"');
+  });
+
+  it("bruker lenkene den får utenfra når kalenderen står på en annen side", () => {
+    const html = tegn([], [], {
+      lagLenke: (m) => `/admin/oppgaver?visning=kalender&d=${m.dato ?? "idag"}&kal=${m.visning}${m.planlegg ? "&p=1" : ""}`,
+    });
+    expect(html).toContain('href="/admin/oppgaver?visning=kalender&amp;d=2026-11-01&amp;kal=maned"');
+    expect(html).toContain('href="/admin/oppgaver?visning=kalender&amp;d=idag&amp;kal=maned"');
+    expect(html).toContain('href="/admin/oppgaver?visning=kalender&amp;d=2026-12-09&amp;kal=uke"');
+    expect(html).not.toContain("/admin/kalender");
   });
 
   it("tar med modus i lenkene for å bla", () => {

@@ -6,16 +6,20 @@ import { useRouter } from "next/navigation";
 import {
   dagerMellom,
   oppgaveDatoerEtterDrag,
+  pauseEtterDrag,
+  pauseVist,
   slaaSammenTilgjengelighet,
   type Periode,
   type Stripe,
 } from "@/lib/kalenderstriper";
-import { settOppgaveDatoerAction, flyttTilgjengelighetKantAction, gjenopprettTilgjengelighetAction } from "./actions";
+import { settOppgaveDatoerAction, settPauseAction, flyttTilgjengelighetKantAction, gjenopprettTilgjengelighetAction } from "./actions";
+import { erPaPause, type OppgavePause } from "@/lib/oppgave";
 import { byggDagPlaner, byggPersonSerier, fordelTimer, formaterTimer, oppsummer, tellUtenfor, type PlanOppgave, type PlanTilg } from "@/lib/kalenderplan";
 import { useDra, type Dra } from "./useDra";
 import PlanPanel from "./PlanPanel";
 import {
   formaterDagManed,
+  refNokkel,
   SKRAVERT,
   type ArbeidshendelseRad,
   type KalenderOppgave,
@@ -43,6 +47,15 @@ interface KalenderGridProps {
   andrePlanOppgaver?: PlanOppgave[];
   ledigTelling: Record<string, number>;
   naavaerendeBrukerId: number | null;
+  // Adressen for å bla. Settes når kalenderen står inne på en annen side enn /admin/kalender.
+  lagLenke?: (maal: KalenderLenke) => string;
+}
+
+// Hvor en bla-lenke skal: uten dato betyr i dag.
+export type KalenderLenke = { dato?: string; visning: "maned" | "uke"; planlegg: boolean };
+
+function standardLenke({ dato, visning, planlegg }: KalenderLenke): string {
+  return `/admin/kalender?${dato ? `dato=${dato}&` : ""}visning=${visning}${planlegg ? "&modus=planlegg" : ""}`;
 }
 
 const INGEN_OPPGAVER: KalenderOppgave[] = [];
@@ -87,7 +100,11 @@ const ANGRE_MS = 8000;
 
 // En stripe som er dratt og lagres (eller nettopp er lagret): vises slik til ferske
 // data kommer fra serveren.
-type Overstyring = { periode: Periode; datoer?: { start: string | null; frist: string | null } };
+type Overstyring = { periode: Periode; datoer?: { start: string | null; frist: string | null }; pause?: OppgavePause };
+
+function medPause(o: KalenderOppgave, pause: OppgavePause, iDag: string): KalenderOppgave {
+  return { ...o, ...pause, paPause: erPaPause({ status: o.status, ...pause }, iDag) };
+}
 type Melding = { tekst: string; angre: (() => Promise<{ ok: true } | { ok: false; feilmelding: string }>) | null };
 
 function medPeriode(o: KalenderOppgave, periode: Periode, datoer: { start: string | null; frist: string | null }, iDag: string): KalenderOppgave {
@@ -141,6 +158,7 @@ export default function KalenderGrid({
   andrePlanOppgaver = INGEN_PLANOPPGAVER,
   ledigTelling,
   naavaerendeBrukerId,
+  lagLenke = standardLenke,
 }: KalenderGridProps) {
   const router = useRouter();
   // Seeded from the `?visning=` search param (via page.tsx), not hardcoded to "maned" —
@@ -156,7 +174,6 @@ export default function KalenderGrid({
   const planlegger = modus === "planlegg";
   const planPlass = useSyncExternalStore<PlanPlass>(abonnerPlanPlass, lesPlanPlass, () => "under");
   const tilSiden = planlegger && planPlass === "side";
-  const modusParam = planlegger ? "&modus=planlegg" : "";
 
   const tilgjengelighetPerDag = useMemo(() => {
     const map = new Map<string, TilgjengelighetRad[]>();
@@ -200,7 +217,9 @@ export default function KalenderGrid({
     () =>
       oppgaver.map((o) => {
         const ov = overstyring[`oppgave-${o.id}`];
-        return ov?.datoer ? medPeriode(o, ov.periode, ov.datoer, iDag) : o;
+        const flyttet = ov?.datoer ? medPeriode(o, ov.periode, ov.datoer, iDag) : o;
+        const pause = overstyring[`pause-${o.id}`]?.pause;
+        return pause ? medPause(flyttet, pause, iDag) : flyttet;
       }),
     [oppgaver, overstyring, iDag]
   );
@@ -209,6 +228,10 @@ export default function KalenderGrid({
     if (ref.type === "oppgave") {
       const o = overstyrteOppgaver.find((x) => x.id === ref.id);
       return o ? { fra: o.fra, til: o.til } : null;
+    }
+    if (ref.type === "pause") {
+      const o = overstyrteOppgaver.find((x) => x.id === ref.id);
+      return o ? pauseVist(o) : null;
     }
     const stripe = grunnTilgStriper.find((x) => x.nokkel === ref.nokkel);
     return stripe ? (overstyring[stripe.nokkel]?.periode ?? { fra: stripe.fra, til: stripe.til }) : null;
@@ -222,9 +245,64 @@ export default function KalenderGrid({
     });
   }
 
+  // Setter, endrer eller opphever pausen på en oppgave: vis med en gang, lagre, og tilby angring.
+  async function lagrePause(o: KalenderOppgave, pause: OppgavePause, tekst: string) {
+    const nokkel = `pause-${o.id}`;
+    setDraFeil("");
+    setMelding(null);
+    setLagrer(true);
+    try {
+      setOverstyring((forrige) => ({ ...forrige, [nokkel]: { periode: { fra: o.fra, til: o.til }, pause } }));
+      const resultat = await settPauseAction({ id: o.id, ...pause });
+      if (!resultat.ok) {
+        fjernOverstyring(nokkel);
+        setDraFeil(resultat.feilmelding);
+        router.refresh();
+        return;
+      }
+      const forrige = resultat.data.forrige;
+      setMelding({
+        tekst,
+        angre: async () => {
+          const r = await settPauseAction({ id: o.id, ...forrige });
+          return r.ok ? { ok: true } : r;
+        },
+      });
+      router.refresh();
+    } catch {
+      fjernOverstyring(nokkel);
+      setDraFeil("Noe gikk galt. Prøv igjen.");
+    } finally {
+      setLagrer(false);
+    }
+  }
+
+  // Pauseknappen på en stripe. Ny pause starter i dag når oppgaven er i gang, ellers
+  // gjelder den hele oppgaven. Start og slutt kan dras etterpå.
+  function byttPause(id: number) {
+    if (lagrer) return;
+    const o = overstyrteOppgaver.find((x) => x.id === id);
+    if (!o) return;
+    if (o.pauset) {
+      void lagrePause(o, { pauset: false, pauseFra: null, pauseTil: null }, `Tok «${o.tittel}» av pause.`);
+    } else {
+      const pauseFra = o.fra < iDag && iDag <= o.til ? iDag : null;
+      void lagrePause(o, { pauset: true, pauseFra, pauseTil: null }, `Satte «${o.tittel}» på pause. Dra i kantene for å endre når.`);
+    }
+  }
+
   // En kant er sluppet på en ny dag: vis endringen med en gang, lagre, og tilby angring.
   async function lagreDra(d: Dra) {
-    const nokkel = d.ref.type === "oppgave" ? `oppgave-${d.ref.id}` : d.ref.nokkel;
+    if (d.ref.type === "pause") {
+      const id = d.ref.id;
+      const o = overstyrteOppgaver.find((x) => x.id === id);
+      if (o && d.kant !== "flytt") {
+        const pause = pauseEtterDrag(o, { pauseFra: o.pauseFra ?? null, pauseTil: o.pauseTil ?? null }, d.kant, d.forhandsvisning);
+        await lagrePause(o, { pauset: true, ...pause }, `Endret pausen på «${o.tittel}».`);
+      }
+      return;
+    }
+    const nokkel = refNokkel(d.ref);
     setDraFeil("");
     setMelding(null);
     setLagrer(true);
@@ -245,13 +323,14 @@ export default function KalenderGrid({
         }
         const forrigeDatoer = resultat.data.forrige;
         setMelding({
-          tekst: `Endret «${o.tittel}».`,
+          tekst: `${d.kant === "flytt" ? "Flyttet" : "Endret"} «${o.tittel}».`,
           angre: async () => {
             const r = await settOppgaveDatoerAction({ id, ...forrigeDatoer });
             return r.ok ? { ok: true } : r;
           },
         });
       } else {
+        if (d.kant === "flytt") return; // Ledig-markeringer flyttes ikke, bare kantene dras.
         setOverstyring((forrige) => ({ ...forrige, [nokkel]: { periode: d.forhandsvisning } }));
         const resultat = await flyttTilgjengelighetKantAction({
           kant: d.kant,
@@ -303,7 +382,7 @@ export default function KalenderGrid({
   }
 
   const { dra, startDra } = useDra({ finnPeriode, onSlipp: lagreDra, sperret: lagrer });
-  const aktivNokkel = dra ? (dra.ref.type === "oppgave" ? `oppgave-${dra.ref.id}` : dra.ref.nokkel) : null;
+  const aktivNokkel = dra ? refNokkel(dra.ref) : null;
 
   useEffect(() => {
     if (!melding) return;
@@ -314,11 +393,15 @@ export default function KalenderGrid({
   // Det som faktisk tegnes: sluppet endring eller kanten som dras akkurat nå.
   const visteOppgaver = useMemo(
     () =>
-      overstyrteOppgaver.map((o) =>
-        dra && dra.ref.type === "oppgave" && dra.ref.id === o.id
-          ? medPeriode(o, dra.forhandsvisning, oppgaveDatoerEtterDrag(o, dra.opprinnelig, dra.kant, dra.forhandsvisning), iDag)
-          : o
-      ),
+      overstyrteOppgaver.map((o) => {
+        if (!dra || dra.ref.type === "tilg" || dra.ref.id !== o.id) return o;
+        if (dra.ref.type === "oppgave") {
+          return medPeriode(o, dra.forhandsvisning, oppgaveDatoerEtterDrag(o, dra.opprinnelig, dra.kant, dra.forhandsvisning), iDag);
+        }
+        if (dra.kant === "flytt") return o;
+        const pause = pauseEtterDrag(o, { pauseFra: o.pauseFra ?? null, pauseTil: o.pauseTil ?? null }, dra.kant, dra.forhandsvisning);
+        return medPause(o, { pauset: true, ...pause }, iDag);
+      }),
     [overstyrteOppgaver, dra, iDag]
   );
 
@@ -376,7 +459,11 @@ export default function KalenderGrid({
       start: o.start,
       frist: o.frist,
       estimerteTimer: o.estimerteTimer,
+      prosentFerdig: o.prosentFerdig,
       ansvarligIder: o.ansvarlige.map((a) => a.id),
+      pauset: o.pauset,
+      pauseTil: o.pauseTil,
+      pauseFra: o.pauseFra,
     }));
     // Én rad per person og dag. En stripe som er dratt over en annen vinner dagen.
     const perDag = new Map<string, PlanTilg>();
@@ -433,40 +520,40 @@ export default function KalenderGrid({
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link
-            href={`/admin/kalender?dato=${forsteIManed(anker, -1)}&visning=maned${modusParam}`}
-            className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
+            href={lagLenke({ dato: forsteIManed(anker, -1), visning: "maned", planlegg: planlegger })}
+            className="px-3 py-1.5 rounded border border-[var(--border)] text-sm whitespace-nowrap hover:bg-[var(--surface)]"
           >
             ‹ Forrige måned
           </Link>
           <Link
-            href={`/admin/kalender?visning=maned${modusParam}`}
-            className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
+            href={lagLenke({ visning: "maned", planlegg: planlegger })}
+            className="px-3 py-1.5 rounded border border-[var(--border)] text-sm whitespace-nowrap hover:bg-[var(--surface)]"
           >
             I dag
           </Link>
           <Link
-            href={`/admin/kalender?dato=${forsteIManed(anker, 1)}&visning=maned${modusParam}`}
-            className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
+            href={lagLenke({ dato: forsteIManed(anker, 1), visning: "maned", planlegg: planlegger })}
+            className="px-3 py-1.5 rounded border border-[var(--border)] text-sm whitespace-nowrap hover:bg-[var(--surface)]"
           >
             Neste måned ›
           </Link>
-          <span className="ml-2 font-semibold text-[var(--foreground)] capitalize">{manedNavn(anker)}</span>
+          <span className="ml-2 font-semibold text-[var(--foreground)] capitalize whitespace-nowrap">{manedNavn(anker)}</span>
         </div>
 
         <div className="flex items-center gap-2">
           {visning === "uke" && (
             <>
               <Link
-                href={`/admin/kalender?dato=${leggTilDager(anker, -7)}&visning=uke${modusParam}`}
-                className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
+                href={lagLenke({ dato: leggTilDager(anker, -7), visning: "uke", planlegg: planlegger })}
+                className="px-3 py-1.5 rounded border border-[var(--border)] text-sm whitespace-nowrap hover:bg-[var(--surface)]"
               >
                 ‹ Forrige uke
               </Link>
               <Link
-                href={`/admin/kalender?dato=${leggTilDager(anker, 7)}&visning=uke${modusParam}`}
-                className="px-3 py-1.5 rounded border border-[var(--border)] text-sm hover:bg-[var(--surface)]"
+                href={lagLenke({ dato: leggTilDager(anker, 7), visning: "uke", planlegg: planlegger })}
+                className="px-3 py-1.5 rounded border border-[var(--border)] text-sm whitespace-nowrap hover:bg-[var(--surface)]"
               >
                 Neste uke ›
               </Link>
@@ -498,6 +585,12 @@ export default function KalenderGrid({
           >
             Planlegg
           </button>
+          <Link
+            href="/admin/dagsplan"
+            className="px-3 py-1.5 rounded-md border border-[var(--border)] text-sm bg-[var(--card)] hover:bg-[var(--surface)]"
+          >
+            Planlegg dag
+          </Link>
           {planlegger && (
             <div className="flex rounded-md border border-[var(--border)] overflow-hidden text-sm" role="group" aria-label="Plassering av planleggingstall">
               {(["under", "side"] as const).map((plass) => (
@@ -528,6 +621,9 @@ export default function KalenderGrid({
         </span>
         <span className="flex items-center gap-1">
           <span className="inline-block w-3 h-2.5 rounded-sm bg-blue-300" /> Oppgave pågår
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="inline-block w-3 h-2.5 rounded-sm bg-amber-300/60 dark:bg-amber-400/40" style={{ backgroundImage: SKRAVERT }} /> På pause
         </span>
         <span className="flex items-center gap-1">
           <span className="inline-block w-3 h-2.5 rounded-sm bg-red-300" /> Over ferdigdato
@@ -577,6 +673,7 @@ export default function KalenderGrid({
             valgtOppgaveId={valgtOppgave?.id ?? null}
             onVelgDag={setValgtDato}
             onStartDra={startDra}
+            onByttPause={byttPause}
             aktivNokkel={aktivNokkel}
           />
         ))}
@@ -635,6 +732,7 @@ export default function KalenderGrid({
           tilgjengelighetRader={tilgjengelighetPerDag.get(valgtDato) ?? []}
           arbeidshendelseRader={arbeidshendelserPerDag.get(valgtDato) ?? []}
           oppgaveRader={oppgaverPaaValgtDato}
+          onByttPause={byttPause}
           naavaerendeBrukerId={naavaerendeBrukerId}
           dagPlan={plan?.dagPlaner.get(valgtDato)}
           navn={navn}

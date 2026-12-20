@@ -22,6 +22,8 @@ export function dagerMellom(fra: string, til: string): string[] {
 
 export type Periode = { fra: string; til: string };
 export type Kant = "start" | "slutt";
+// Hvor en stripe er tatt tak i: en av kantene, eller midt på for å flytte hele.
+export type Grep = Kant | "flytt";
 export type Stripe<T> = Periode & { nokkel: string; data: T };
 
 export type StripeSegment<T> = {
@@ -103,22 +105,53 @@ export function slaaSammenTilgjengelighet(rader: TilgRad[]): Stripe<TilgStripeDa
   return striper;
 }
 
+function dagerFra(fra: string, til: string): number {
+  return Math.round((Date.parse(`${til}T00:00:00Z`) - Date.parse(`${fra}T00:00:00Z`)) / 86_400_000);
+}
+
 // Perioden etter at én kant er dratt til `dato`. Kanten stopper på den motsatte,
-// så perioden er alltid minst én dag.
-export function nyPeriodeVedDrag(periode: Periode, kant: Kant, dato: string): Periode {
+// så perioden er alltid minst én dag. Ved flytting følger hele perioden pekeren:
+// like mange dager som `dato` ligger fra `grepDato`, dagen pekeren tok tak i.
+export function nyPeriodeVedDrag(periode: Periode, kant: Grep, dato: string, grepDato?: string): Periode {
+  if (kant === "flytt") {
+    const dager = dagerFra(grepDato ?? periode.fra, dato);
+    return dager === 0 ? periode : { fra: leggTilDager(periode.fra, dager), til: leggTilDager(periode.til, dager) };
+  }
   if (kant === "slutt") return { fra: periode.fra, til: dato < periode.fra ? periode.fra : dato };
   return { fra: dato > periode.til ? periode.til : dato, til: periode.til };
 }
 
 // Start og ferdig som skal lagres på oppgaven. Slutt-kanten setter ferdig, og fyller
 // inn start fra der stripen begynte når oppgaven manglet start (ellers ville stripen
-// krympet til ferdigdagen). Start-kanten setter bare start.
+// krympet til ferdigdagen). Start-kanten setter bare start. Flytting lagrer perioden
+// slik den vises, bortsett fra at en oppgave med bare ferdigdato fortsatt bare har det.
 export function oppgaveDatoerEtterDrag(
   oppgave: { start: string | null; frist: string | null },
   vist: Periode,
-  kant: Kant,
+  kant: Grep,
   ny: Periode
 ): { start: string | null; frist: string | null } {
+  if (kant === "flytt") return { start: oppgave.start == null && oppgave.frist != null ? null : ny.fra, frist: ny.til };
   if (kant === "slutt") return { start: oppgave.start ?? vist.fra, frist: ny.til };
   return { start: ny.fra, frist: oppgave.frist };
+}
+
+// Pausen på en oppgave: fra og med `pauseFra` (null = fra begynnelsen) til dagen før
+// `pauseTil` (null = uten slutt).
+export type PauseDatoer = { pauseFra: string | null; pauseTil: string | null };
+
+// Dagene pausen dekker på oppgavens stripe, eller null når den ikke er på pause der.
+export function pauseVist(o: Periode & { pauset?: boolean; pauseFra?: string | null; pauseTil?: string | null }): Periode | null {
+  if (!o.pauset) return null;
+  const fra = o.pauseFra && o.pauseFra > o.fra ? o.pauseFra : o.fra;
+  const sisteDag = o.pauseTil ? leggTilDager(o.pauseTil, -1) : o.til;
+  const til = sisteDag < o.til ? sisteDag : o.til;
+  return fra <= til ? { fra, til } : null;
+}
+
+// Ny pause etter at en kant på pausefeltet er dratt. Bare kanten som dras endres, og
+// pausen holdes innenfor oppgavens stripe.
+export function pauseEtterDrag(stripe: Periode, pause: PauseDatoer, kant: Kant, ny: Periode): PauseDatoer {
+  if (kant === "start") return { pauseFra: ny.fra < stripe.fra ? stripe.fra : ny.fra, pauseTil: pause.pauseTil };
+  return { pauseFra: pause.pauseFra, pauseTil: leggTilDager(ny.til > stripe.til ? stripe.til : ny.til, 1) };
 }

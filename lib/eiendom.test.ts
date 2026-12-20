@@ -51,6 +51,12 @@ describe("validerBoligPengefelt", () => {
   it("godtar et kjopesum nøyaktig på øvre grense", () => {
     expect(validerBoligPengefelt({ kjopesum: 2_147_483_647 })).toBeNull();
   });
+
+  it("validerer kjøpsomkostninger og salgskostnad som hele kronebeløp, og godtar 0", () => {
+    expect(validerBoligPengefelt({ kjopsomkostninger: 76_000, salgskostnad: 0 })).toBeNull();
+    expect(validerBoligPengefelt({ kjopsomkostninger: -1 })).toBe("Ugyldige kjøpsomkostninger.");
+    expect(validerBoligPengefelt({ salgskostnad: 1.5 })).toBe("Ugyldig salgskostnad.");
+  });
 });
 
 describe("hentOffentligSynligeBoliger", () => {
