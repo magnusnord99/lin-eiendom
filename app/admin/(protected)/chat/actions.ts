@@ -2,7 +2,19 @@
 
 import { krevInnloggetSesjon } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { apneSamtale, sendMelding, CHAT_BRUKERFEIL, type ApnetSamtale, type MeldingVisning } from "@/lib/chat";
+import {
+  apneSamtale,
+  hentSamtaleTopp,
+  sendMelding,
+  tilSamtaleMal,
+  CHAT_BRUKERFEIL,
+  SAMTALE_FEIL,
+  type ApnetSamtale,
+  type ChatValg,
+  type MeldingVisning,
+  type SamtaleTopp,
+} from "@/lib/chat";
+import { varsleOmNevninger, varsleTrygt } from "@/lib/varsler";
 
 type Feil = { ok: false; feilmelding: string };
 
@@ -22,7 +34,9 @@ function tilFeil(err: unknown, hva: string): Feil {
 export async function sendMeldingAction(samtaleId: number, tekst: string): Promise<{ ok: true; melding: MeldingVisning } | Feil> {
   const brukerId = await krevBrukerId();
   try {
-    return { ok: true, melding: await sendMelding(prisma, samtaleId, brukerId, tekst) };
+    const melding = await sendMelding(prisma, samtaleId, brukerId, tekst);
+    await varsleTrygt("nevning", () => varsleOmNevninger(prisma, { samtaleId, tekst: melding.tekst, avsenderId: brukerId }));
+    return { ok: true, melding };
   } catch (err) {
     return tilFeil(err, "sending av melding");
   }
@@ -35,5 +49,20 @@ export async function apneOppgavetradAction(oppgaveId: number): Promise<({ ok: t
     return { ok: true, brukerId, ...(await apneSamtale(prisma, brukerId, { type: "oppgave", oppgaveId })) };
   } catch (err) {
     return tilFeil(err, "åpning av oppgavetråd");
+  }
+}
+
+export type ApnetChatvindu = { ok: true; brukerId: number; topp: SamtaleTopp } & ApnetSamtale;
+
+// Åpner en samtale i et chatvindu: overskriften og de nyeste meldingene.
+export async function apneChatvinduAction(valg: ChatValg): Promise<ApnetChatvindu | Feil> {
+  const brukerId = await krevBrukerId();
+  try {
+    if (!valg || !["prosjekt", "bruker", "oppgave"].includes(valg.type)) return { ok: false, feilmelding: SAMTALE_FEIL };
+    const topp = await hentSamtaleTopp(prisma, valg);
+    if (!topp) return { ok: false, feilmelding: SAMTALE_FEIL };
+    return { ok: true, brukerId, topp, ...(await apneSamtale(prisma, brukerId, tilSamtaleMal(valg))) };
+  } catch (err) {
+    return tilFeil(err, "åpning av chatvindu");
   }
 }

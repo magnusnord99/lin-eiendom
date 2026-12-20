@@ -17,12 +17,16 @@ import {
   OPPGAVE_BRUKERFEIL,
   type OppgaveInput,
 } from "@/lib/oppgave";
+import { medOppgavevarsler } from "@/lib/varsler";
 
 export type HandlingResultat = { ok: true } | { ok: false; feilmelding: string };
 
-async function krevInnlogget() {
+// Gir id-en til brukeren som gjør endringen, så hen ikke får varsel om sitt eget.
+async function krevInnlogget(): Promise<number | null> {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) throw new Error("Ikke autorisert.");
+  const id = Number(session.user.id);
+  return Number.isInteger(id) ? id : null;
 }
 
 // Plukker kun de kjente feltene og sjekker at delprosjekt og ansvarlige finnes.
@@ -71,13 +75,13 @@ async function validerMotDatabase(
 }
 
 export async function opprettOppgaveAction(eiendomId: number, raa: OppgaveInput): Promise<HandlingResultat> {
-  await krevInnlogget();
+  const aktorId = await krevInnlogget();
 
   const validert = await validerMotDatabase(eiendomId, raa);
   if (!validert.ok) return validert;
 
   try {
-    await opprettOppgave(prisma, eiendomId, validert.input);
+    await medOppgavevarsler(prisma, null, aktorId, () => opprettOppgave(prisma, eiendomId, validert.input), (o) => o.id);
     return { ok: true };
   } catch (err) {
     if (err instanceof Error && OPPGAVE_BRUKERFEIL.includes(err.message)) return { ok: false, feilmelding: err.message };
@@ -93,14 +97,14 @@ async function tilhorerEiendom(id: number, eiendomId: number): Promise<boolean> 
 }
 
 export async function oppdaterOppgaveAction(eiendomId: number, id: number, raa: OppgaveInput): Promise<HandlingResultat> {
-  await krevInnlogget();
+  const aktorId = await krevInnlogget();
 
   const validert = await validerMotDatabase(eiendomId, raa);
   if (!validert.ok) return validert;
   if (!(await tilhorerEiendom(id, eiendomId))) return { ok: false, feilmelding: OPPGAVE_FEIL };
 
   try {
-    await oppdaterOppgave(prisma, id, validert.input);
+    await medOppgavevarsler(prisma, id, aktorId, () => oppdaterOppgave(prisma, id, validert.input));
     return { ok: true };
   } catch (err) {
     if (err instanceof Error && OPPGAVE_BRUKERFEIL.includes(err.message)) return { ok: false, feilmelding: err.message };
@@ -110,13 +114,13 @@ export async function oppdaterOppgaveAction(eiendomId: number, id: number, raa: 
 }
 
 export async function settOppgaveStatusAction(eiendomId: number, id: number, status: string): Promise<HandlingResultat> {
-  await krevInnlogget();
+  const aktorId = await krevInnlogget();
 
   if (!erGyldigOppgaveStatus(status)) return { ok: false, feilmelding: "Ugyldig status." };
   if (!(await tilhorerEiendom(id, eiendomId))) return { ok: false, feilmelding: OPPGAVE_FEIL };
 
   try {
-    await settOppgaveStatus(prisma, id, status);
+    await medOppgavevarsler(prisma, id, aktorId, () => settOppgaveStatus(prisma, id, status));
     return { ok: true };
   } catch (err) {
     if (err instanceof Error && err.message === OPPGAVE_FEIL) return { ok: false, feilmelding: OPPGAVE_FEIL };
@@ -150,12 +154,12 @@ export async function settOppgavePauseAction(
 
 // Oppdaterer hvor mange prosent av oppgaven som er gjort (0-100).
 export async function settOppgaveFremdriftAction(eiendomId: number, id: number, prosentFerdig: number): Promise<HandlingResultat> {
-  await krevInnlogget();
+  const aktorId = await krevInnlogget();
 
   if (!(await tilhorerEiendom(id, eiendomId))) return { ok: false, feilmelding: OPPGAVE_FEIL };
 
   try {
-    await settOppgaveFremdrift(prisma, id, prosentFerdig);
+    await medOppgavevarsler(prisma, id, aktorId, () => settOppgaveFremdrift(prisma, id, prosentFerdig));
     return { ok: true };
   } catch (err) {
     if (err instanceof Error && OPPGAVE_BRUKERFEIL.includes(err.message)) return { ok: false, feilmelding: err.message };

@@ -121,6 +121,7 @@ model AdminUser {
   samtaleDeltakelser SamtaleDeltaker[]
   meldinger          Melding[]
   planlagtArbeid     PlanlagtArbeid[]
+  varsler            Varsel[]
 }
 
 model Delprosjekt {
@@ -792,4 +793,20 @@ model HandlelisteButikk {
   nokkel    String   @unique
   sistBrukt DateTime @default(now())
   opprettet DateTime @default(now())
+}
+
+// Et varsel i bjella i menyen. `lenke` er der varselet tar brukeren; peker den på en
+// samtale (/admin/chat?...) åpnes den som chatvindu.
+model Varsel {
+  id        Int       @id @default(autoincrement())
+  brukerId  Int
+  bruker    AdminUser @relation(fields: [brukerId], references: [id], onDelete: Cascade)
+  type      String
+  tittel    String
+  tekst     String?
+  lenke     String?
+  lest      Boolean   @default(false)
+  opprettet DateTime  @default(now())
+
+  @@index([brukerId, lest, id])
 }

@@ -54,6 +54,7 @@ import {
   tilOppgaveKort,
   gjenstaendeTimer,
 } from "@/lib/oppgave";
+import { medOppgavevarsler } from "@/lib/varsler";
 import { hentOnsker, opprettOnske, settOnskeStatus, validerOnske, erApent, ONSKE_FEIL, ONSKE_TYPER, ONSKE_STATUSER } from "@/lib/onske";
 import {
   hentTabellerForEiendom,
@@ -724,7 +725,7 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker, hentFinn =
     };
     const feil = validerOppgave(input);
     if (feil) throw new Brukerfeil(feil);
-    return somBrukerfeil(() => opprettOppgave(prisma, eiendomId, input));
+    return somBrukerfeil(() => medOppgavevarsler(prisma, null, bruker.id, () => opprettOppgave(prisma, eiendomId, input), (o) => o.id));
   });
 
   async function krevOppgave(oppgaveId: number, eiendomId: number) {
@@ -755,7 +756,7 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker, hentFinn =
       };
       const feil = validerOppgave(input);
       if (feil) throw new Brukerfeil(feil);
-      await somBrukerfeil(() => oppdaterOppgave(prisma, oppgaveId, input));
+      await somBrukerfeil(() => medOppgavevarsler(prisma, oppgaveId, bruker.id, () => oppdaterOppgave(prisma, oppgaveId, input)));
       return { ok: true };
     }
   );
@@ -763,7 +764,7 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker, hentFinn =
   verktoy("sett_oppgave_status", "Markerer en oppgave som ikke startet (apen), pågår (pagar) eller ferdig.", { eiendomId: idSkjema, oppgaveId: idSkjema, status: z.enum(OPPGAVE_STATUSER) }, { skriver: true },
     async ({ eiendomId, oppgaveId, status }) => {
       await krevOppgave(oppgaveId, eiendomId);
-      await settOppgaveStatus(prisma, oppgaveId, status);
+      await medOppgavevarsler(prisma, oppgaveId, bruker.id, () => settOppgaveStatus(prisma, oppgaveId, status));
       return { ok: true };
     }
   );

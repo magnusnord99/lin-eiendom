@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { krevInnloggetSesjon } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { apneSamtale, hentSamtaleoversikt, tellUlesteMeldinger, CHAT_BRUKERFEIL, type SamtaleMal } from "@/lib/chat";
+import { apneSamtale, hentSamtaleTopp, hentSamtaleoversikt, tellUlesteMeldinger, tilSamtaleMal, CHAT_BRUKERFEIL } from "@/lib/chat";
 import ChatPanel from "@/components/admin/ChatPanel";
 import ChatOppfrisker from "@/components/admin/ChatOppfrisker";
 import SamtaleListe, { type ValgtSamtale } from "@/components/admin/SamtaleListe";
@@ -25,49 +25,14 @@ function valgtFraSok(sok: Sok): ValgtSamtale {
   return null;
 }
 
-type Topp = { tittel: string; undertittel: string; lenke: { href: string; tekst: string } | null };
-
-// Overskriften over samtalen, eller null om det den peker på ikke finnes.
-async function hentTopp(valgt: NonNullable<ValgtSamtale>): Promise<Topp | null> {
-  if (valgt.type === "prosjekt") {
-    const eiendom = await prisma.bolig.findUnique({ where: { id: valgt.id }, select: { tittel: true } });
-    return eiendom && {
-      tittel: eiendom.tittel,
-      undertittel: "Hovedtråd for prosjektet",
-      lenke: { href: `/admin/boliger/${valgt.id}/oversikt`, tekst: "Til prosjektet" },
-    };
-  }
-  if (valgt.type === "oppgave") {
-    const oppgave = await prisma.oppgave.findUnique({
-      where: { id: valgt.id },
-      select: { tittel: true, eiendomId: true, eiendom: { select: { tittel: true } } },
-    });
-    return oppgave && {
-      tittel: oppgave.tittel,
-      undertittel: `Oppgave i ${oppgave.eiendom.tittel}`,
-      lenke: { href: `/admin/boliger/${oppgave.eiendomId}/oppgaver`, tekst: "Til oppgavene" },
-    };
-  }
-  const bruker = await prisma.adminUser.findUnique({ where: { id: valgt.id }, select: { navn: true } });
-  return bruker && { tittel: bruker.navn, undertittel: "Direktemelding, bare dere to ser den", lenke: null };
-}
-
 export default async function ChatPage({ searchParams }: { searchParams: Promise<Sok> }) {
   const sesjon = await krevInnloggetSesjon();
   const brukerId = Number(sesjon?.id);
   if (!sesjon || !Number.isInteger(brukerId)) redirect("/admin/innlogging");
 
   const valgt = valgtFraSok(await searchParams);
-  const mal: SamtaleMal | null =
-    valgt == null
-      ? null
-      : valgt.type === "prosjekt"
-        ? { type: "prosjekt", eiendomId: valgt.id }
-        : valgt.type === "oppgave"
-          ? { type: "oppgave", oppgaveId: valgt.id }
-          : { type: "direkte", brukerId: valgt.id };
-
-  const topp = valgt ? await hentTopp(valgt) : null;
+  const mal = valgt ? tilSamtaleMal(valgt) : null;
+  const topp = valgt ? await hentSamtaleTopp(prisma, valgt) : null;
   if (valgt && !topp) notFound();
   const apnet = mal
     ? await apneSamtale(prisma, brukerId, mal).catch((err: unknown) => {

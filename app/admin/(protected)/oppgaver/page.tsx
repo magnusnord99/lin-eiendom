@@ -72,6 +72,7 @@ export default async function AlleOppgaverPage({
           ansvarlig: forste(sok.ansvarlig),
           visning: forste(sok.visning),
           vis: forste(sok.vis),
+          oppgave: forste(sok.oppgave),
         }}
       />
     </div>
