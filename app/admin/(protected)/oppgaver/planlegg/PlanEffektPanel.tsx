@@ -5,7 +5,7 @@ import { useState } from "react";
 import TellOpp from "@/components/admin/TellOpp";
 import { formaterTimer } from "@/lib/kalenderplan";
 import type { PlanEffekt } from "@/lib/dagsplan";
-import { formaterDagManed } from "../kalender/kalenderTyper";
+import { formaterDagManed } from "../../kalender/kalenderTyper";
 
 const B = 640;
 const H = 220;

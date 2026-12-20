@@ -1,7 +1,7 @@
 import type { PrismaClient } from "@/app/generated/prisma/client";
 import { beregnDriftskonto, beregnEierandeler } from "./kapitalinnskudd";
 import { beregnArbeidstimerAndeler, beregnProsjektresultat, hentResultatgrunnlag, type Prosjektresultat } from "./fortjeneste";
-import { hentBudsjettForEiendom } from "./budsjett";
+import { hentBudsjettForEiendom, planlagtKostnad } from "./budsjett";
 import { rundTilOre } from "./penger";
 
 const DAG_MS = 24 * 60 * 60 * 1000;
@@ -161,13 +161,13 @@ export async function hentProsjektoversikt(
 
   const timerPerBruker = new Map(timeandeler.map((rad) => [rad.brukerId, rad]));
   const fortjenesteErEstimat = eiendom.salgssum == null;
+  // Det detaljerte budsjettet, eller kostnadsrammen når det ikke er budsjettert ennå. Brukes
+  // både i fortjenesten og som planen i burn-up.
+  const planlagtUtgift = planlagtKostnad(budsjett.totalBudsjett, eiendom.budsjettRamme);
   const resultat = grunnlag
-    ? beregnProsjektresultat({ ...grunnlag, totalUtgifter: budsjett.totalFaktisk, budsjettert: budsjett.totalBudsjett })
+    ? beregnProsjektresultat({ ...grunnlag, totalUtgifter: budsjett.totalFaktisk, budsjettert: planlagtUtgift })
     : null;
   const estimertFortjeneste = resultat?.fortjeneste ?? null;
-
-  // Planen i burn-up er det detaljerte budsjettet, eller kostnadsrammen når det ikke er budsjettert ennå.
-  const planlagtUtgift = budsjett.totalBudsjett > 0 ? budsjett.totalBudsjett : eiendom.budsjettRamme ?? 0;
 
   let burnup: BurnupPunkt[] | null = null;
   let burnupMangler: string | null = null;

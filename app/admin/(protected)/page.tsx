@@ -79,7 +79,7 @@ export default async function AdminDashboard() {
             Før timer
           </Link>
           <Link
-            href="/admin/dagsplan"
+            href="/admin/oppgaver/planlegg"
             className="border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] px-4 py-2 rounded-md text-sm font-medium hover:bg-[var(--surface)] transition-colors"
           >
             Planlegg dag
@@ -115,7 +115,7 @@ export default async function AdminDashboard() {
         <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] mb-8">
           <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border)]">
             <h2 className="font-semibold text-[var(--foreground)]">Planen din</h2>
-            <Link href={`/admin/dagsplan?dato=${planDager[0].dato}`} className="text-[var(--primary-text)] text-sm hover:underline">
+            <Link href={`/admin/oppgaver/planlegg?dato=${planDager[0].dato}`} className="text-[var(--primary-text)] text-sm hover:underline">
               Åpne dagsplanen
             </Link>
           </div>

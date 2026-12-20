@@ -10,7 +10,7 @@ import { formaterTimer, STANDARD_DAGSTIMER, type PlanTilg } from "@/lib/kalender
 import { beregnPlanEffekt, type BeregnetRad, type PersonPlan } from "@/lib/dagsplan";
 import type { OppgaveTilstand } from "@/lib/oppgave";
 import { leggTilDager } from "@/lib/kalenderstriper";
-import { formaterDagManed } from "../kalender/kalenderTyper";
+import { formaterDagManed } from "../../kalender/kalenderTyper";
 import PlanEffektPanel from "./PlanEffektPanel";
 import { fjernAction, flyttAction, leggTilAction, settFremdriftAction, settTimerAction, settValgAction, type DagsplanResultat } from "./actions";
 
@@ -43,6 +43,7 @@ const REGNEREGLER = [
   "Grafene øverst ser på alle uferdige oppgaver med estimat, eller på boligen du har valgt i listen. Planen tar aldri unna mer enn det som er igjen av en oppgave.",
   "«Må jobbe per dag» er det jevne tempoet som trengs for å rekke alle fristene. Oppgaver som er over fristen, regnes som om de må tas den dagen som planlegges.",
   "Linjen «Hver dag som denne» antar at det tas unna like mange timer hver dag framover, helger medregnet.",
+  "Oppgaver et eksternt firma gjør er ikke med: de kan ikke dras inn på noen av dere, og teller ikke i timene eller grafene.",
   "Å sette opp planen endrer ikke oppgaven: status, prosent ferdig og ansvarlige er som før.",
   "Skyveren for prosent ferdig endrer selve oppgaven, som på oppgavesiden: 0 % er ikke startet, 100 % er ferdig.",
 ];
@@ -68,6 +69,7 @@ export default function DagsplanTavle({
   brukere,
   personer,
   tilgjengelighet,
+  eksterne = [],
 }: {
   dato: string;
   iDag: string;
@@ -75,6 +77,8 @@ export default function DagsplanTavle({
   brukere: Array<{ id: number; navn: string }>;
   personer: PersonPlan[];
   tilgjengelighet: PlanTilg[];
+  // Det eksterne firma gjør denne dagen. Bare til orientering.
+  eksterne?: Array<{ id: number; tittel: string; firma: string | null; eiendomId: number; eiendomTittel: string }>;
 }) {
   const router = useRouter();
   const [venter, startOvergang] = useTransition();
@@ -155,7 +159,7 @@ export default function DagsplanTavle({
 
   const datoKnapp = "px-3 py-1.5 rounded-md border border-[var(--border)] text-sm bg-[var(--card)] hover:bg-[var(--surface)]";
   const valgtKnapp = "px-3 py-1.5 rounded-md border border-[var(--primary)] text-sm bg-[var(--primary)] text-white";
-  const lenke = (d: string) => `/admin/dagsplan?dato=${d}`;
+  const lenke = (d: string) => `/admin/oppgaver/planlegg?dato=${d}`;
   const iMorgen = leggTilDager(iDag, 1);
 
   return (
@@ -196,6 +200,21 @@ export default function DagsplanTavle({
         <p role="alert" className="mb-4 rounded-md border border-red-300 dark:border-red-400/40 bg-red-50 dark:bg-red-400/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
           {feil}
         </p>
+      )}
+
+      {eksterne.length > 0 && (
+        <section data-eksterne className="mb-4 rounded-lg border border-violet-200 dark:border-violet-400/30 bg-violet-50 dark:bg-violet-400/10 px-4 py-3 text-sm">
+          <h2 className="font-semibold text-[var(--foreground)]">Eksterne denne dagen</h2>
+          <ul className="mt-1 space-y-0.5 text-[var(--foreground)]">
+            {eksterne.map((e) => (
+              <li key={e.id}>
+                <span className="font-medium">{e.firma ?? "Firma ikke valgt"}</span>: {e.tittel}
+                <span className="text-[var(--muted)]"> · {e.eiendomTittel}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs text-[var(--muted)]">Tar ikke av timene deres.</p>
+        </section>
       )}
 
       <PlanEffektPanel effekt={effekt} dato={dato} omfang={eiendomFilter === "alle" ? null : (eiendomNavn.get(eiendomFilter) ?? null)} eiendomNavn={eiendomNavn} />

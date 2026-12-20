@@ -119,6 +119,39 @@ export async function oppdaterKalkyleStandard(prisma: PrismaClient, input: Kalky
   });
 }
 
+// ---------- Kjøpskriterier ----------
+
+// Hva som gjør en bolig aktuell for selskapet. Claude leser teksten før den leter etter
+// eller vurderer boliger, så eierne slipper å gjenta det i hver samtale.
+export const KJOPSKRITERIER_FEIL = "Kjøpskriteriene kan være på høyst 10 000 tegn.";
+export const MAKS_KJOPSKRITERIER = 10_000;
+
+// Brukes til eierne har skrevet sine egne.
+export const STANDARD_KJOPSKRITERIER = `Yappuccino AS kjøper boliger i Ålesund-området, pusser opp og selger eller leier ut.
+- Eieform: selveier. Andels- og aksjeleiligheter passer dårlig fordi kjøperen er et AS.
+- Vi vil pusse opp selv. Se etter boliger med utdatert standard der lett oppussing (kjøkken, bad, overflater) løfter verdien. Unngå boliger som trenger tungt arbeid på konstruksjon, tak eller drenering, med mindre prisen tydelig tar høyde for det.
+- Tell bare soverom og areal som er godkjent for varig opphold. Loft, kjeller og boder som ikke er godkjent gir ikke salgsverdi.
+- Lav pris per m² er ikke et argument alene. Regn alltid kjøp, omkostninger og oppussing mot en realistisk verdi etterpå, med kalkylen i appen.
+- Si fra om bud som er inne, TG2- og TG3-avvik og annet som må sjekkes før bud.
+- Krav til fortjeneste er ikke satt ennå. Spør eierne før du forkaster en bolig på grunn av margin.`;
+
+export async function hentKjopskriterier(prisma: PrismaClient): Promise<{ tekst: string; erStandard: boolean }> {
+  const rad = await prisma.innstilling.findUnique({ where: { id: 1 }, select: { kjopskriterier: true } });
+  const lagret = rad?.kjopskriterier.trim() ?? "";
+  return lagret === "" ? { tekst: STANDARD_KJOPSKRITERIER, erStandard: true } : { tekst: lagret, erStandard: false };
+}
+
+// Tom tekst setter kriteriene tilbake til standardteksten.
+export async function oppdaterKjopskriterier(prisma: PrismaClient, tekst: string): Promise<void> {
+  if (typeof tekst !== "string" || tekst.length > MAKS_KJOPSKRITERIER) throw new Error(KJOPSKRITERIER_FEIL);
+  const kjopskriterier = tekst.trim();
+  await prisma.innstilling.upsert({
+    where: { id: 1 },
+    update: { kjopskriterier },
+    create: { id: 1, arbeidstimerAndelProsent: 10, kapitalAndelProsent: 10, kjopskriterier },
+  });
+}
+
 export const DISPONIBELT_FEIL = "Beløpet må være hele kroner.";
 
 // Penger selskapet har tilgjengelig nå, eller null når det ikke er oppgitt.

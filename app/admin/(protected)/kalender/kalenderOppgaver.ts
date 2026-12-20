@@ -41,6 +41,7 @@ export function tilKalenderOppgaver(
         pauset: k.pauset,
         pauseTil: k.pauseTil,
         pauseFra: k.pauseFra,
+        ekstern: k.ekstern,
       });
       continue;
     }
@@ -65,6 +66,8 @@ export function tilKalenderOppgaver(
         pauseFra: k.pauseFra,
       venterPa: venterPa(k).map((a) => a.tittel),
       starterForTidlig: starterForTidlig(k).map((a) => a.tittel),
+      ekstern: k.ekstern,
+      firma: k.firma,
     });
   }
   return { oppgaver, andre };

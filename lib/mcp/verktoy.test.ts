@@ -3,15 +3,19 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createTestDb } from "../../tests/helpers/testDb";
-import { registrerVerktoy } from "./verktoy";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { registrerVerktoy, MAKS_FINN_HENT_PER_DOGN, type VerktoyKontekst } from "./verktoy";
+import { byggInstruksjoner } from "./instruksjoner";
+import { STANDARD_KJOPSKRITERIER } from "../innstilling";
 import type { McpBruker } from "./tilgang";
 
 type Db = Awaited<ReturnType<typeof createTestDb>>;
 
 // Kobler en ekte MCP-klient til serveren i minnet, som brukeren `bruker`.
-async function kobleTil(prisma: Db, bruker: McpBruker) {
+async function kobleTil(prisma: Db, bruker: McpBruker, hentFinn?: VerktoyKontekst["hentFinn"]) {
   const server = new McpServer({ name: "test", version: "1.0.0" });
-  registrerVerktoy(server, { prisma, bruker });
+  registrerVerktoy(server, { prisma, bruker, hentFinn });
   const [klientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
   const klient = new Client({ name: "test-klient", version: "1.0.0" });
@@ -45,8 +49,8 @@ describe("MCP-verktøy", () => {
     for (const forventet of ["list_eiendommer", "registrer_utgift", "registrer_timer", "opprett_oppgave", "lagre_liste", "hent_fortjeneste", "sett_tilgjengelighet"]) {
       expect(navn).toContain(forventet);
     }
-    // Ingen verktøy for brukeradministrasjon eller filopplasting.
-    expect(navn.filter((n) => /inviter|passord|last_opp/.test(n))).toEqual([]);
+    // Ingen verktøy for brukeradministrasjon eller nøkler.
+    expect(navn.filter((n) => /inviter|invitasjon|passord|nokkel/.test(n))).toEqual([]);
 
     const finn = (n: string) => tools.find((t) => t.name === n)!;
     expect(finn("list_utgifter").annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
@@ -210,6 +214,126 @@ describe("MCP-verktøy", () => {
     expect((await kall("oppdater_innstillinger", { arbeidstimerAndelProsent: 20, kapitalAndelProsent: 5 })).data).toEqual({ arbeidstimerAndelProsent: 20, kapitalAndelProsent: 5 });
     expect((await kall("oppdater_innstillinger", { arbeidstimerAndelProsent: 80, kapitalAndelProsent: 30 })).feil).toBe(true);
   }, 60000);
+
+  describe("kandidater og kjøpskriterier", () => {
+    const FINNKODE = "481806339";
+    const annonse = readFileSync(path.join(__dirname, "../../tests/fixtures/finn", `${FINNKODE}.html`), "utf8");
+
+    async function medFinn(svar: Awaited<ReturnType<NonNullable<VerktoyKontekst["hentFinn"]>>> = { ok: true, finnkode: FINNKODE, html: annonse }) {
+      const prisma = await createTestDb();
+      const magnus = await prisma.adminUser.create({ data: { brukernavn: "magnus@yappucci.no", passord: "x", navn: "Magnus", rolle: "eier" } });
+      const hentet: string[] = [];
+      const { kall } = await kobleTil(prisma, { id: magnus.id, navn: "Magnus", rolle: "eier" }, async (inn) => {
+        hentet.push(inn);
+        return svar;
+      });
+      return { prisma, magnus, kall, hentet };
+    }
+
+    it("en boligjakt: annonse fra FINN blir kandidat, kalkylen bruker eiernes pakker, og gjetninger er merket", async () => {
+      const { prisma, magnus, kall, hentet } = await medFinn();
+
+      const lagt = (await kall("legg_til_kandidat_fra_finn", { lenke: `https://www.finn.no/realestate/homes/ad.html?finnkode=${FINNKODE}`, notat: "Originalt kjøkken og bad." })).data;
+      expect(lagt.fantesFraFor).toBe(false);
+      const k = lagt.kandidat;
+      expect(k).toMatchObject({ finnkode: FINNKODE, status: "ny", notat: "Originalt kjøkken og bad." });
+      expect(k.adresse).toBeTruthy();
+      expect(k.prisantydning).toBeGreaterThan(0);
+      expect(k.feltkilder.prisantydning).toBe("finn");
+      expect((await prisma.kandidat.findUniqueOrThrow({ where: { id: k.id } })).opprettetAvId).toBe(magnus.id);
+
+      // Samme annonse en gang til gir den eksisterende kandidaten, uten ny henting.
+      const igjen = (await kall("legg_til_kandidat_fra_finn", { lenke: FINNKODE })).data;
+      expect(igjen).toMatchObject({ fantesFraFor: true, kandidat: { id: k.id } });
+      expect(hentet).toEqual([FINNKODE]);
+
+      // Uten satt verdi er verdi etter oppussing en gjetning, og det sies.
+      const scenario = k.scenarier[0];
+      expect(scenario).toMatchObject({ verdiEtterErGjettet: true, leieErGjettet: true });
+
+      const pakker = (await kall("list_oppussingspakker")).data;
+      expect(pakker.length).toBeGreaterThan(0);
+      const pakke = pakker[0];
+      const medPost = (await kall("sett_scenariopost", { scenarioId: scenario.id, pakkeId: pakke.id, mengde: 2 })).data;
+      expect(medPost.scenarier[0].poster).toEqual([expect.objectContaining({ pakkeId: pakke.id, mengde: 2, enhetspris: pakke.enhetspris, sum: 2 * pakke.enhetspris })]);
+      expect(medPost.scenarier[0].kalkyle.oppussing).toBe(2 * pakke.enhetspris);
+
+      // Endret pris beholder mengden som står.
+      const nyPris = (await kall("sett_scenariopost", { scenarioId: scenario.id, pakkeId: pakke.id, enhetspris: 1000 })).data;
+      expect(nyPris.scenarier[0].poster[0]).toMatchObject({ mengde: 2, enhetspris: 1000 });
+
+      const verdi = k.prisantydning + 1_000_000;
+      const medVerdi = (await kall("oppdater_scenario", { scenarioId: scenario.id, verdiEtter: verdi, byggetidMnd: 3 })).data;
+      expect(medVerdi.scenarier[0]).toMatchObject({ verdiEtter: verdi, verdiEtterErGjettet: false, byggetidMnd: 3 });
+      expect(Number.isInteger(medVerdi.scenarier[0].kalkyle.salg.fortjeneste)).toBe(true);
+
+      const kopi = (await kall("opprett_scenario", { kandidatId: k.id, navn: "Bare kjøkken", kopierFraScenarioId: scenario.id })).data;
+      expect(kopi.kandidat.scenarier.map((s: { navn: string }) => s.navn)).toEqual(["Oppussing", "Bare kjøkken"]);
+      expect((await kall("sett_scenariopost", { scenarioId: kopi.scenarioId, pakkeId: pakke.id, fjern: true })).data.scenarier[1].poster).toEqual([]);
+      expect((await kall("slett_scenario", { scenarioId: kopi.scenarioId })).feil).toBe(false);
+      expect((await kall("slett_scenario", { scenarioId: scenario.id })).tekst).toContain("minst ett scenario");
+
+      const endret = (await kall("oppdater_kandidat", { kandidatId: k.id, kjopesum: 3_900_000, soverom: 2 })).data;
+      expect(endret).toMatchObject({ kjopesum: 3_900_000, soverom: 2, grunnlag: { kjopesum: 3_900_000 } });
+      expect(endret.feltkilder.soverom).toBe("bruker");
+
+      expect((await kall("list_kandidater")).data).toEqual([expect.objectContaining({ id: k.id, finnkode: FINNKODE, besteScenario: expect.objectContaining({ navn: "Oppussing" }) })]);
+      expect((await kall("sett_kandidatstatus", { kandidatId: k.id, status: "kjopt" })).feil).toBe(true);
+      await kall("sett_kandidatstatus", { kandidatId: k.id, status: "forkastet" });
+      expect((await kall("list_kandidater")).data).toEqual([]);
+      expect((await kall("list_kandidater", { status: "alle" })).data).toHaveLength(1);
+      expect((await kall("hent_kandidat", { kandidatId: 9999 })).tekst).toContain("Fant ikke kandidaten");
+    }, 60000);
+
+    it("når FINN ikke slipper serveren inn, kan Claude legge inn det den har lest selv", async () => {
+      const { kall } = await medFinn({ ok: false, grunn: "blokkert" });
+
+      const blokkert = await kall("legg_til_kandidat_fra_finn", { lenke: FINNKODE });
+      expect(blokkert.feil).toBe(true);
+      expect(blokkert.tekst).toContain("legg_til_kandidat");
+      expect((await kall("legg_til_kandidat_fra_finn", { lenke: "https://example.com/?finnkode=481806339" })).tekst).toContain("FINN-lenke");
+
+      const lagt = (await kall("legg_til_kandidat", {
+        adresse: "Syverlia terrasse 5", finnkode: FINNKODE, poststed: "Ålesund", eieform: "Eier (Selveier)", braI: 106, soverom: 2, byggeaar: 1999, prisantydning: 4_100_000,
+      })).data;
+      expect(lagt.kandidat).toMatchObject({ adresse: "Syverlia terrasse 5", finnkode: FINNKODE, braI: 106, prisantydning: 4_100_000, manglendeKostnader: expect.arrayContaining(["omkostninger"]) });
+      expect((await kall("legg_til_kandidat", { adresse: "En annen adresse", finnkode: FINNKODE })).data).toMatchObject({ fantesFraFor: true, kandidat: { adresse: "Syverlia terrasse 5" } });
+
+      const uten = (await kall("legg_til_kandidat", { adresse: "Uten FINN 1" })).data.kandidat;
+      expect(uten.finnkode).toBeNull();
+      expect((await kall("oppdater_kandidat_fra_finn", { kandidatId: uten.id })).tekst).toContain("ingen finnkode");
+      expect((await kall("slett_kandidat", { kandidatId: uten.id })).feil).toBe(false);
+    }, 60000);
+
+    it("henter ikke mer fra FINN enn døgngrensen", async () => {
+      const { prisma, kall, hentet } = await medFinn();
+      await prisma.kandidat.createMany({
+        data: Array.from({ length: MAKS_FINN_HENT_PER_DOGN }, (_, i) => ({ adresse: `Gate ${i}`, kilde: "finn", finnkode: String(100000 + i), hentet: new Date() })),
+      });
+      const svar = await kall("legg_til_kandidat_fra_finn", { lenke: FINNKODE });
+      expect(svar.feil).toBe(true);
+      expect(svar.tekst).toContain("grensen");
+      expect(hentet).toEqual([]);
+    }, 60000);
+
+    it("kjøpskriteriene har et førsteutkast, kan rettes av eiere og følger med instruksjonene", async () => {
+      const { prisma, kall } = await medFinn();
+      expect((await kall("hent_kjopskriterier")).data).toEqual({ tekst: STANDARD_KJOPSKRITERIER, erStandard: true });
+
+      const gjest = await prisma.adminUser.create({ data: { brukernavn: "gjest@example.com", passord: "x", navn: "Gjest", rolle: "bruker" } });
+      const somGjest = await kobleTil(prisma, { id: gjest.id, navn: "Gjest", rolle: "bruker" });
+      expect((await somGjest.kall("oppdater_kjopskriterier", { tekst: "Alt er aktuelt." })).tekst).toContain("Bare eiere");
+
+      expect((await kall("oppdater_kjopskriterier", { tekst: "  Bare selveier. Minst 500 000 i fortjeneste.  " })).data).toEqual({ tekst: "Bare selveier. Minst 500 000 i fortjeneste.", erStandard: false });
+      expect((await somGjest.kall("hent_kjopskriterier")).data.tekst).toContain("500 000");
+      expect((await kall("oppdater_kjopskriterier", { tekst: "" })).data.erStandard).toBe(true);
+
+      const instruksjoner = byggInstruksjoner("Bare selveier.");
+      expect(instruksjoner).toContain("Bare selveier.");
+      expect(instruksjoner).toContain("list_kandidater");
+      expect(byggInstruksjoner("x".repeat(20_000)).length).toBeLessThan(10_000);
+    }, 60000);
+  });
 
   it("lar Claude lese og sende inn ønsker, og bare eiere sette status", async () => {
     const { prisma, somMagnus } = await oppsett();

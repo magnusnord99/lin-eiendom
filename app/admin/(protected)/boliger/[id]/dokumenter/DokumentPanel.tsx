@@ -1,390 +1,412 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight, File as FilIkon, Folder, FolderUp, Upload } from "lucide-react";
-import { DOKUMENT_KATEGORIER, KATEGORI_LABELS, MAPPE_FEIL, filtypeFor, normaliserMappe, type DokumentKategori } from "@/lib/dokument";
-import { fraFilvelger, fraSlipp, iKo, lastOppTilLagring, registrerOpplasting, type Opplastingsfil } from "@/components/admin/opplasting";
+import { ArrowDown, ArrowUp, ChevronRight, FileUp, FolderPlus, FolderUp, LayoutGrid, List, Plus, SlidersHorizontal, X } from "lucide-react";
+import { DOKUMENT_KATEGORIER, KATEGORI_LABELS } from "@/lib/dokument";
+import { erIEllerUnder, mappenavn, medOvermapper, overmappe } from "@/lib/dokumentmappe";
+import { fraFilvelger, fraSlipp } from "@/components/admin/opplasting";
+import { endreDokumentAction, flyttDokumentAction, flyttMappeAction, opprettMappeAction, slettTomMappeAction, type Resultat } from "./actions";
+import { EndreDialog, FlyttDialog, NyMappeDialog, felt } from "./Dialoger";
+import { Fil, KOLONNER, Mappe, type Dra } from "./Elementer";
+import Meny from "./Meny";
+import { flertall, kanFlyttes, sammenlign, sorter, type Dok, type Element, type Sortering } from "./felles";
+import { useOpplasting } from "./useOpplasting";
 
-interface DokumentPanelProps {
-  eiendomId: number;
-  delprosjekter: { id: number; navn: string }[];
-  dokumenter: {
-    id: number;
-    kategori: string;
-    navn: string;
-    mimeType: string;
-    storrelse: number;
-    opprettet: string;
-    mappe: string | null;
-    delprosjektId: number | null;
-    delprosjektNavn: string | null;
-    opplastetAvBrukerId: number;
-    opplastetAvNavn: string;
-  }[];
+// Dokumentene til en bolig, i mapper som i Google Drive.
+
+type Props = { eiendomId: number; delprosjekter: { id: number; navn: string }[]; dokumenter: Dok[]; mapper: string[] };
+type Dialog = { type: "nyMappe" } | { type: "flytt"; element: Element } | { type: "endre"; dok: Dok };
+
+const ALLE = "alle";
+const UTEN_DELPROSJEKT = "ingen";
+
+// Valgt visning huskes i nettleseren.
+const VISNING = "dokumenter-visning";
+const VISNING_ENDRET = "dokumenter-visning-endret";
+function lytt(endret: () => void) {
+  window.addEventListener(VISNING_ENDRET, endret);
+  return () => window.removeEventListener(VISNING_ENDRET, endret);
+}
+function lesVisning(): string {
+  try {
+    return localStorage.getItem(VISNING) ?? "rutenett";
+  } catch {
+    return "rutenett";
+  }
+}
+function velgVisning(visning: string) {
+  try {
+    localStorage.setItem(VISNING, visning);
+  } catch {
+    // Uten lagring i nettleseren brukes rutenett.
+  }
+  window.dispatchEvent(new Event(VISNING_ENDRET));
 }
 
-type Dok = DokumentPanelProps["dokumenter"][number];
-type Fremdrift = { totalt: number; ferdig: number; naa: string; feil: Array<{ navn: string; grunn: string }> };
+const harFiler = (e: { dataTransfer: DataTransfer | null }) => e.dataTransfer?.types.includes("Files") ?? false;
 
-const INGEN_DELPROSJEKT = "";
-const FILTER_ALLE = "alle";
-const FILTER_INGEN_DELPROSJEKT = "ingen";
-
-function formaterDatoNorsk(iso: string): string {
-  const [aar, maaned, dag] = iso.split("-");
-  return `${dag}.${maaned}.${aar}`;
-}
-
-function formaterStorrelse(bytes: number): string {
-  return bytes < 100_000 ? `${Math.max(1, Math.round(bytes / 1000))} kB` : `${(bytes / 1_000_000).toFixed(1).replace(".", ",")} MB`;
-}
-
-function kategoriLabel(kategori: string): string {
-  return KATEGORI_LABELS[kategori as DokumentKategori] ?? kategori;
-}
-
-const flertall = (antall: number, en: string, flere: string) => `${antall} ${antall === 1 ? en : flere}`;
-const sammenlign = (a: string, b: string) => a.localeCompare(b, "nb-NO", { numeric: true, sensitivity: "base" });
-
-export default function DokumentPanel({ eiendomId, delprosjekter, dokumenter }: DokumentPanelProps) {
+export default function DokumentPanel({ eiendomId, delprosjekter, dokumenter, mapper }: Props) {
   const router = useRouter();
-  const [delprosjektId, setDelprosjektId] = useState(INGEN_DELPROSJEKT);
-  const [kategori, setKategori] = useState<DokumentKategori>("annet");
+  const rutenett = useSyncExternalStore(lytt, lesVisning, () => "rutenett") !== "liste";
   // Mappen som vises, som sti («Boligmappe/Tegninger»). Tom = øverste nivå.
   const [sti, setSti] = useState("");
-  const [nyMappe, setNyMappe] = useState<string | null>(null);
-  const [fremdrift, setFremdrift] = useState<Fremdrift | null>(null);
-  const [laster, setLaster] = useState(false);
-  const [dras, setDras] = useState(false);
-  const [feil, setFeil] = useState("");
-  const [sletter, setSletter] = useState<string | null>(null);
   const [sok, setSok] = useState("");
-  const [kategoriFilter, setKategoriFilter] = useState<string>(FILTER_ALLE);
-  const [delprosjektFilter, setDelprosjektFilter] = useState<string>(FILTER_ALLE);
+  const [visFilter, setVisFilter] = useState(false);
+  const [kategori, setKategori] = useState(ALLE);
+  const [delprosjekt, setDelprosjekt] = useState(ALLE);
+  const [sortering, setSortering] = useState<Sortering>({ felt: "navn", synkende: false });
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [feil, setFeil] = useState("");
+  // Det som flyttes eller slettes akkurat nå.
+  const [opptatt, setOpptatt] = useState<string | null>(null);
+  const [drar, setDrar] = useState<Element | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const [filerOver, setFilerOver] = useState(false);
   const filvelger = useRef<HTMLInputElement>(null);
   const mappevelger = useRef<HTMLInputElement>(null);
+  const { lastOpp, laster, fremdrift, lukk } = useOpplasting(eiendomId);
 
-  const inputKlasse = "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-[var(--card)]";
-  const labelKlasse = "block text-sm font-medium text-[var(--foreground)] mb-1";
-  const knapp = "inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md text-sm font-semibold transition-colors disabled:opacity-50";
+  // ---------- Det som vises ----------
 
-  async function lastOpp(valgte: Opplastingsfil[]) {
-    if (valgte.length === 0 || laster) return;
-    setLaster(true);
-    setFeil("");
-    const status: Fremdrift = { totalt: valgte.length, ferdig: 0, naa: "", feil: [] };
-    setFremdrift({ ...status });
-    await iKo(valgte, 3, async ({ fil, mappe }) => {
-      status.naa = fil.name;
-      setFremdrift({ ...status, feil: [...status.feil] });
-      try {
-        if (filtypeFor(fil.name) == null) throw new Error("Filtypen kan ikke lastes opp.");
-        // Filene havner i mappen som står åpen, med undermappene de lå i.
-        const malmappe = normaliserMappe([sti, mappe].filter(Boolean).join("/"));
-        const pathname = await lastOppTilLagring(eiendomId, fil, fil.name);
-        await registrerOpplasting({
-          eiendomId, pathname, navn: fil.name, kategori, mappe: malmappe,
-          delprosjektId: delprosjektId ? Number(delprosjektId) : null,
-        });
-      } catch (err) {
-        const grunn = err instanceof Error && err.message ? err.message : "Noe gikk galt.";
-        status.feil.push({ navn: mappe ? `${mappe}/${fil.name}` : fil.name, grunn: grunn === MAPPE_FEIL ? "Mappenavnet er for langt eller ugyldig." : grunn });
-      }
-      status.ferdig++;
-      setFremdrift({ ...status, feil: [...status.feil] });
-    });
-    setLaster(false);
-    router.refresh();
-  }
+  const antallFilter = Number(kategori !== ALLE) + Number(delprosjekt !== ALLE);
+  const filtrert = dokumenter.filter(
+    (d) => (kategori === ALLE || d.kategori === kategori) && (delprosjekt === ALLE || (d.delprosjektId == null ? UTEN_DELPROSJEKT : String(d.delprosjektId)) === delprosjekt)
+  );
+  const sokeord = sok.trim().toLocaleLowerCase("nb-NO");
+  const soker = sokeord !== "";
+  const treffer = (tekst: string) => tekst.toLocaleLowerCase("nb-NO").includes(sokeord);
+  const antallI = (mappe: string) => filtrert.filter((d) => d.mappe != null && erIEllerUnder(d.mappe, mappe)).length;
 
-  async function slett(ider: number[], nokkel: string) {
-    setSletter(nokkel);
+  // Med søk vises treff fra alle mapper. Med filter skjules mapper uten treff.
+  const synligeMapper = mapper
+    .filter((m) => (soker ? treffer(mappenavn(m)) : overmappe(m) === sti))
+    .map((m) => ({ sti: m, antall: antallI(m) }))
+    .filter((m) => antallFilter === 0 || m.antall > 0)
+    .sort((a, b) => sammenlign(mappenavn(a.sti), mappenavn(b.sti)));
+  const synligeFiler = sorter(filtrert.filter((d) => (soker ? treffer(d.navn) : (d.mappe ?? "") === sti)), sortering);
+
+  // ---------- Endringer ----------
+
+  async function utfor(nokkel: string, arbeid: () => Promise<Resultat>): Promise<Resultat> {
+    setOpptatt(nokkel);
     setFeil("");
     try {
-      for (const id of ider) {
-        const res = await fetch(`/api/dokumenter/${id}`, { method: "DELETE" });
-        if (!res.ok) {
-          let melding = "Noe gikk galt. Prøv igjen.";
-          try {
-            melding = (await res.json()).error ?? melding;
-          } catch {
-            // Svaret var ikke JSON: behold den generelle meldingen.
-          }
-          setFeil(melding);
-          break;
-        }
-      }
+      const resultat = await arbeid();
+      if (resultat.ok) router.refresh();
+      return resultat;
     } catch {
-      setFeil("Noe gikk galt. Prøv igjen.");
+      return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
     } finally {
-      setSletter(null);
+      setOpptatt(null);
+    }
+  }
+
+  const nokkelFor = (e: Element) => (e.type === "fil" ? `f${e.dok.id}` : `m${e.sti}`);
+  const flytt = (e: Element, mal: string) =>
+    utfor(nokkelFor(e), () => (e.type === "fil" ? flyttDokumentAction(e.dok.id, mal) : flyttMappeAction(eiendomId, e.sti, mal)));
+
+  async function slettFil(id: number): Promise<Resultat> {
+    const res = await fetch(`/api/dokumenter/${id}`, { method: "DELETE" });
+    if (res.ok) return { ok: true };
+    const svar = await res.json().catch(() => null);
+    return { ok: false, feilmelding: svar?.error ?? "Noe gikk galt. Prøv igjen." };
+  }
+
+  async function slett(e: Element) {
+    // Alt i mappen slettes, også det et filter skjuler, så tallet må gjelde alt.
+    const filer = e.type === "fil" ? [e.dok] : dokumenter.filter((d) => d.mappe != null && erIEllerUnder(d.mappe, e.sti));
+    const sporsmal =
+      e.type === "fil" ? `Slette «${e.dok.navn}»?` : `Slette mappen «${mappenavn(e.sti)}»${filer.length > 0 ? ` med ${flertall(filer.length, "fil", "filer")}` : ""}? Dette kan ikke angres.`;
+    if (!window.confirm(sporsmal)) return;
+    const resultat = await utfor(nokkelFor(e), async () => {
+      for (const fil of filer) {
+        const svar = await slettFil(fil.id);
+        if (!svar.ok) return svar;
+      }
+      return e.type === "mappe" ? slettTomMappeAction(eiendomId, e.sti) : { ok: true };
+    });
+    if (!resultat.ok) {
+      setFeil(resultat.feilmelding);
       router.refresh();
     }
   }
 
-  function slettDokument(d: Dok) {
-    if (!window.confirm(`Slette «${d.navn}»?`)) return;
-    void slett([d.id], `d${d.id}`);
+  // ---------- Dra og slipp ----------
+
+  function slippFiler(data: DataTransfer, mal: string) {
+    setFilerOver(false);
+    setOver(null);
+    if (laster) return setFeil("Vent til opplastingen som pågår er ferdig.");
+    setFeil("");
+    void fraSlipp(data)
+      .then((filer) => lastOpp(filer, mal))
+      .catch(() => setFeil("Kunne ikke lese filene. Prøv igjen."));
   }
 
-  function slettMappe(navn: string, innhold: Dok[]) {
-    if (!window.confirm(`Slette mappen «${navn}» med ${flertall(innhold.length, "fil", "filer")}? Dette kan ikke angres.`)) return;
-    void slett(innhold.map((d) => d.id), `m${navn}`);
-  }
-
-  const filtrert = useMemo(
-    () =>
-      dokumenter.filter((d) => {
-        if (kategoriFilter !== FILTER_ALLE && d.kategori !== kategoriFilter) return false;
-        if (delprosjektFilter === FILTER_INGEN_DELPROSJEKT && d.delprosjektId !== null) return false;
-        if (delprosjektFilter !== FILTER_ALLE && delprosjektFilter !== FILTER_INGEN_DELPROSJEKT && String(d.delprosjektId) !== delprosjektFilter) return false;
-        return true;
-      }),
-    [dokumenter, kategoriFilter, delprosjektFilter]
-  );
-
-  // Med søk vises treffene fra alle mapper i én liste. Ellers vises innholdet i mappen som står åpen.
-  const sokeord = sok.trim().toLocaleLowerCase("nb-NO");
-  const soker = sokeord !== "";
-  const prefiks = sti === "" ? "" : `${sti}/`;
-  const iMappe = filtrert.filter((d) => (d.mappe ?? "") === sti).sort((a, b) => sammenlign(a.navn, b.navn));
-  const undermapper = new Map<string, Dok[]>();
-  for (const d of filtrert) {
-    const mappe = d.mappe ?? "";
-    if (mappe === sti || !mappe.startsWith(prefiks)) continue;
-    const navn = mappe.slice(prefiks.length).split("/")[0];
-    undermapper.set(navn, [...(undermapper.get(navn) ?? []), d]);
-  }
-  const mapper = [...undermapper.entries()].sort((a, b) => sammenlign(a[0], b[0]));
-  const treff = soker
-    ? filtrert.filter((d) => `${d.mappe ?? ""}/${d.navn}`.toLocaleLowerCase("nb-NO").includes(sokeord)).sort((a, b) => sammenlign(a.navn, b.navn))
-    : iMappe;
-  const stiDeler = sti === "" ? [] : sti.split("/");
-
-  function opprettMappe(e: React.FormEvent) {
+  // Filer kan slippes hvor som helst på siden. Utenfor en mappe havner de i mappen som er åpen.
+  const vedSlippPaaSiden = useEffectEvent((e: DragEvent) => {
+    // En mappe eller dialog kan ha tatt imot alt.
+    if (!harFiler(e) || e.defaultPrevented) return;
     e.preventDefault();
-    try {
-      const ny = normaliserMappe([sti, (nyMappe ?? "").replace(/\//g, " ")].filter(Boolean).join("/"));
-      if (ny && ny !== sti) setSti(ny);
-      setNyMappe(null);
-      setFeil("");
-    } catch {
-      setFeil("Mappenavnet er for langt eller ugyldig.");
-    }
+    if (!dialog) slippFiler(e.dataTransfer!, soker ? "" : sti);
+  });
+  const vedDraOverSiden = useEffectEvent((e: DragEvent) => {
+    if (!harFiler(e)) return;
+    e.preventDefault();
+    if (!dialog) setFilerOver(true);
+  });
+  useEffect(() => {
+    const ut = (e: DragEvent) => {
+      if (e.relatedTarget == null) setFilerOver(false);
+    };
+    const draOver = (e: DragEvent) => vedDraOverSiden(e);
+    const slipp = (e: DragEvent) => vedSlippPaaSiden(e);
+    window.addEventListener("dragover", draOver);
+    window.addEventListener("dragleave", ut);
+    window.addEventListener("drop", slipp);
+    return () => {
+      window.removeEventListener("dragover", draOver);
+      window.removeEventListener("dragleave", ut);
+      window.removeEventListener("drop", slipp);
+    };
+  }, []);
+
+  // Gjør et element til et sted å slippe filer fra maskinen, eller filer og mapper fra siden.
+  const slippmal = (mal: string): Dra => ({
+    onDragOver: (e) => {
+      const flyttes = drar != null && kanFlyttes(drar, mal);
+      if (!flyttes && !harFiler(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = flyttes ? "move" : "copy";
+      setOver(mal);
+    },
+    onDragLeave: (e) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
+    },
+    onDrop: (e) => {
+      if (drar != null) {
+        if (!kanFlyttes(drar, mal)) return;
+        e.preventDefault();
+        const element = drar;
+        setDrar(null);
+        setOver(null);
+        void flytt(element, mal).then((r) => !r.ok && setFeil(r.feilmelding));
+      } else if (harFiler(e)) {
+        e.preventDefault();
+        slippFiler(e.dataTransfer, mal);
+      }
+    },
+  });
+  const drabar = (element: Element): Dra => ({
+    onDragStart: (e) => {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", element.type === "fil" ? element.dok.navn : mappenavn(element.sti));
+      setDrar(element);
+    },
+    onDragEnd: () => {
+      setDrar(null);
+      setOver(null);
+    },
+  });
+
+  // ---------- Visning ----------
+
+  function apneMappe(mappe: string) {
+    setSti(mappe);
+    setSok("");
+    setFeil("");
   }
 
-  const filrad = (d: Dok) => (
-    <li key={d.id} className="py-3 flex items-center justify-between gap-4">
-      <div className="min-w-0 flex items-start gap-3">
-        <FilIkon className="w-4 h-4 mt-0.5 shrink-0 text-[var(--muted)]" aria-hidden />
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-[var(--foreground)] break-words">
-            {d.navn}{" "}
-            <span className="text-xs bg-blue-100 dark:bg-blue-400/15 text-blue-700 dark:text-blue-300 px-2 py-0.5 rounded-full font-medium whitespace-nowrap">
-              {kategoriLabel(d.kategori)}
-            </span>
-          </p>
-          <p className="text-xs text-[var(--muted)]">
-            {soker && d.mappe ? `${d.mappe} – ` : ""}
-            {formaterDatoNorsk(d.opprettet)} – {d.delprosjektNavn ?? "Eiendom"} – {d.opplastetAvNavn} – {formaterStorrelse(d.storrelse)}
-          </p>
-        </div>
-      </div>
-      <div className="flex items-center gap-4 shrink-0">
-        <a href={`/api/dokumenter/${d.id}`} className="text-sm text-[var(--primary-text)] hover:underline">
-          Last ned
-        </a>
-        <button type="button" onClick={() => slettDokument(d)} disabled={sletter != null} className="text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50">
-          {sletter === `d${d.id}` ? "Sletter..." : "Slett"}
-        </button>
-      </div>
-    </li>
-  );
+  const mappeliste = synligeMapper.map((m) => {
+    const element: Element = { type: "mappe", sti: m.sti };
+    return (
+      <Mappe
+        key={m.sti} sti={m.sti} antall={m.antall} visSti={soker} rutenett={rutenett}
+        over={over === m.sti} opptatt={opptatt === nokkelFor(element)} dra={{ ...drabar(element), ...slippmal(m.sti) }}
+        onApne={() => apneMappe(m.sti)} onFlytt={() => setDialog({ type: "flytt", element })} onSlett={() => void slett(element)}
+      />
+    );
+  });
+  const filliste = synligeFiler.map((dok) => {
+    const element: Element = { type: "fil", dok };
+    return (
+      <Fil
+        key={dok.id} dok={dok} rutenett={rutenett} visMappe={soker} opptatt={opptatt === nokkelFor(element)} dra={drabar(element)}
+        onFlytt={() => setDialog({ type: "flytt", element })} onEndre={() => setDialog({ type: "endre", dok })} onSlett={() => void slett(element)}
+      />
+    );
+  });
+
+  const kolonne = (navn: Sortering["felt"], tekst: string, hoyre = false) => {
+    const valgt = sortering.felt === navn;
+    const Pil = sortering.synkende ? ArrowDown : ArrowUp;
+    return (
+      <button
+        type="button"
+        aria-pressed={valgt}
+        aria-label={`Sorter på ${tekst.toLowerCase()}${valgt ? (sortering.synkende ? ", synkende" : ", stigende") : ""}`}
+        // Nyeste og største først er det man oftest leter etter.
+        onClick={() => setSortering(valgt ? { felt: navn, synkende: !sortering.synkende } : { felt: navn, synkende: navn !== "navn" })}
+        className={`inline-flex items-center gap-1 py-1 text-xs whitespace-nowrap hover:text-[var(--foreground)] ${hoyre ? "sm:justify-end" : ""} ${valgt ? "font-semibold text-[var(--foreground)]" : "text-[var(--muted)]"}`}
+      >
+        {tekst}
+        {valgt && <Pil className="w-3.5 h-3.5" aria-hidden />}
+      </button>
+    );
+  };
+  const visningsknapp = (valgt: boolean) => `p-2 ${valgt ? "bg-[var(--primary)] text-white" : "text-[var(--muted)] hover:text-[var(--foreground)]"}`;
+  const slippested = over ?? (soker ? "" : sti);
+  const tomt = mappeliste.length === 0 && filliste.length === 0;
 
   return (
-    <div className="space-y-6">
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDras(true);
-        }}
-        onDragLeave={() => setDras(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDras(false);
-          void fraSlipp(e.dataTransfer).then(lastOpp);
-        }}
-        className={`rounded-xl border-2 border-dashed p-5 space-y-4 transition-colors ${dras ? "border-[var(--primary-text)] bg-[var(--surface)]" : "border-[var(--border)]"}`}
-      >
-        <div>
-          <p className="text-sm font-semibold text-[var(--foreground)]">Last opp filer eller en hel mappe</p>
-          <p className="text-sm text-[var(--muted)]">
-            Dra filer eller mapper hit, eller velg dem under. En mappe lastes opp med undermappene sine.
-            {sti !== "" && <> Legges i <strong className="text-[var(--foreground)]">{sti}</strong>.</>}
-          </p>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="dok-kategori" className={labelKlasse}>Kategori</label>
-            <select id="dok-kategori" value={kategori} onChange={(e) => setKategori(e.target.value as DokumentKategori)} className={inputKlasse}>
-              {DOKUMENT_KATEGORIER.map((k) => (
-                <option key={k} value={k}>{KATEGORI_LABELS[k]}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="dok-delprosjekt" className={labelKlasse}>Delprosjekt</label>
-            <select id="dok-delprosjekt" value={delprosjektId} onChange={(e) => setDelprosjektId(e.target.value)} className={inputKlasse}>
-              <option value={INGEN_DELPROSJEKT}>Ingen (eiendom)</option>
-              {delprosjekter.map((d) => (
-                <option key={d.id} value={d.id}>{d.navn}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <button type="button" disabled={laster} onClick={() => mappevelger.current?.click()} className={`${knapp} bg-[var(--primary)] text-white hover:bg-[var(--primary-light)]`}>
-            <FolderUp className="w-4 h-4" aria-hidden /> Velg mappe
-          </button>
-          <button type="button" disabled={laster} onClick={() => filvelger.current?.click()} className={`${knapp} border border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary-text)]`}>
-            <Upload className="w-4 h-4" aria-hidden /> Velg filer
-          </button>
-        </div>
-        <input
-          ref={filvelger}
-          type="file"
-          multiple
-          aria-label="Velg filer"
-          className="sr-only"
-          onChange={(e) => {
-            void lastOpp(fraFilvelger(e.target.files));
-            e.target.value = "";
-          }}
+    <div className={`space-y-4 rounded-lg min-h-72 transition-shadow ${filerOver ? "ring-2 ring-[var(--primary-text)] ring-offset-8 ring-offset-[var(--card)]" : ""}`}>
+      <div className="flex items-center justify-between gap-3">
+        <nav aria-label="Mappe" className="min-w-0 flex flex-wrap items-center gap-1">
+          {["", ...(sti === "" ? [] : medOvermapper(sti))].map((m) => (
+            <span key={m} className="flex items-center gap-1 min-w-0">
+              {m !== "" && <ChevronRight className="w-4 h-4 shrink-0 text-[var(--muted)]" aria-hidden />}
+              <button
+                type="button"
+                {...slippmal(m)}
+                aria-current={m === sti ? "page" : undefined}
+                onClick={() => apneMappe(m)}
+                className={`px-1.5 py-1 -mx-0.5 rounded-md text-left break-words min-w-0 ${m === sti ? "font-semibold text-[var(--foreground)]" : "text-[var(--primary-text)] hover:underline"} ${over === m ? "bg-blue-100 dark:bg-blue-400/20 ring-2 ring-[var(--primary-text)]" : ""}`}
+              >
+                {m === "" ? "Dokumenter" : mappenavn(m)}
+              </button>
+            </span>
+          ))}
+        </nav>
+        <Meny
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-sm font-semibold bg-[var(--primary)] text-white hover:bg-[var(--primary-light)] transition-colors"
+          innhold={<><Plus className="w-4 h-4" aria-hidden /> Ny</>}
+          valg={[
+            { tekst: "Ny mappe", ikon: <FolderPlus className="w-4 h-4" aria-hidden />, velg: () => setDialog({ type: "nyMappe" }) },
+            { tekst: "Last opp filer", ikon: <FileUp className="w-4 h-4" aria-hidden />, velg: () => filvelger.current?.click() },
+            { tekst: "Last opp mappe", ikon: <FolderUp className="w-4 h-4" aria-hidden />, velg: () => mappevelger.current?.click() },
+          ]}
         />
-        <input
-          ref={mappevelger}
-          type="file"
-          multiple
-          aria-label="Velg mappe"
-          className="sr-only"
-          // Ikke en del av Reacts typer, men støttet i alle vanlige nettlesere.
-          {...({ webkitdirectory: "" } as Record<string, string>)}
-          onChange={(e) => {
-            void lastOpp(fraFilvelger(e.target.files));
-            e.target.value = "";
-          }}
-        />
+      </div>
 
-        {fremdrift && (
-          <div role="status" className="space-y-2">
-            <p className="text-sm text-[var(--foreground)]">
+      <div className="flex items-center gap-2">
+        <input type="search" aria-label="Søk i alle mapper" value={sok} onChange={(e) => setSok(e.target.value)} placeholder="Søk i alle mapper" className={`${felt} flex-1 min-w-0`} />
+        <button
+          type="button"
+          aria-expanded={visFilter}
+          aria-label={antallFilter > 0 ? `Filter, ${antallFilter} valgt` : "Filter"}
+          onClick={() => setVisFilter(!visFilter)}
+          className={`inline-flex items-center gap-2 px-3 py-2 rounded-md border text-sm ${antallFilter > 0 ? "border-[var(--primary-text)] text-[var(--primary-text)] font-semibold" : "border-[var(--border)] text-[var(--foreground)]"}`}
+        >
+          <SlidersHorizontal className="w-4 h-4" aria-hidden />
+          <span className="hidden sm:inline">Filter</span>
+          {antallFilter > 0 && <span>{antallFilter}</span>}
+        </button>
+        <div role="group" aria-label="Visning" className="flex rounded-md border border-[var(--border)] overflow-hidden shrink-0">
+          <button type="button" aria-label="Rutenett" title="Rutenett" aria-pressed={rutenett} onClick={() => velgVisning("rutenett")} className={visningsknapp(rutenett)}>
+            <LayoutGrid className="w-5 h-5" aria-hidden />
+          </button>
+          <button type="button" aria-label="Liste" title="Liste" aria-pressed={!rutenett} onClick={() => velgVisning("liste")} className={visningsknapp(!rutenett)}>
+            <List className="w-5 h-5" aria-hidden />
+          </button>
+        </div>
+      </div>
+
+      {visFilter && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <select aria-label="Filtrer på kategori" value={kategori} onChange={(e) => setKategori(e.target.value)} className={felt}>
+            <option value={ALLE}>Alle kategorier</option>
+            {DOKUMENT_KATEGORIER.map((k) => <option key={k} value={k}>{KATEGORI_LABELS[k]}</option>)}
+          </select>
+          <select aria-label="Filtrer på delprosjekt" value={delprosjekt} onChange={(e) => setDelprosjekt(e.target.value)} className={felt}>
+            <option value={ALLE}>Alle delprosjekter</option>
+            <option value={UTEN_DELPROSJEKT}>Ingen (eiendom)</option>
+            {delprosjekter.map((d) => <option key={d.id} value={d.id}>{d.navn}</option>)}
+          </select>
+        </div>
+      )}
+
+      {feil && <p role="alert" className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
+
+      {tomt ? (
+        <p className="py-12 text-center text-sm text-[var(--muted)]">
+          {soker ? "Ingen filer eller mapper passer med søket." : antallFilter > 0 ? "Ingen dokumenter her passer med filteret." : sti !== "" ? "Mappen er tom. Dra filer hit, eller velg «Ny»." : "Ingen dokumenter ennå. Dra filer hit, eller velg «Ny»."}
+        </p>
+      ) : (
+        <>
+          <div className={`flex gap-4 ${rutenett ? "" : `${KOLONNER} px-2 border-b border-[var(--border)]`}`}>
+            <span>{kolonne("navn", "Navn")}</span>
+            {kolonne("dato", "Dato")}
+            {kolonne("storrelse", "Størrelse", !rutenett)}
+          </div>
+          {rutenett ? (
+            <div className="space-y-4">
+              {mappeliste.length > 0 && <ul aria-label="Mapper" className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">{mappeliste}</ul>}
+              {filliste.length > 0 && <ul aria-label="Filer" className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">{filliste}</ul>}
+            </div>
+          ) : (
+            <ul aria-label="Mapper og filer">{mappeliste}{filliste}</ul>
+          )}
+        </>
+      )}
+
+      <input ref={filvelger} type="file" multiple aria-label="Velg filer" tabIndex={-1} className="hidden"
+        onChange={(e) => {
+          const filer = fraFilvelger(e.target.files);
+          e.target.value = "";
+          if (laster) setFeil("Vent til opplastingen som pågår er ferdig.");
+          else void lastOpp(filer, soker ? "" : sti);
+        }}
+      />
+      <input ref={mappevelger} type="file" multiple aria-label="Velg mappe" tabIndex={-1} className="hidden"
+        // Ikke en del av Reacts typer, men støttet i alle vanlige nettlesere.
+        {...({ webkitdirectory: "" } as Record<string, string>)}
+        onChange={(e) => {
+          const filer = fraFilvelger(e.target.files);
+          e.target.value = "";
+          if (laster) setFeil("Vent til opplastingen som pågår er ferdig.");
+          else void lastOpp(filer, soker ? "" : sti);
+        }}
+      />
+
+      {filerOver && (
+        <p className="fixed z-50 bottom-8 left-1/2 -translate-x-1/2 px-5 py-3 rounded-full shadow-lg bg-[var(--primary)] text-white text-sm font-semibold pointer-events-none whitespace-nowrap max-w-[90vw] truncate">
+          Slipp for å laste opp i {slippested === "" ? "Dokumenter" : mappenavn(slippested)}
+        </p>
+      )}
+
+      {/* Til venstre, siden tilbakemeldingsboblen står nede til høyre. */}
+      {fremdrift && (
+        <div role="status" className="fixed z-40 bottom-4 left-4 w-[min(20rem,calc(100vw-6rem))] p-4 space-y-2 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-lg">
+          <div className="flex items-start justify-between gap-2">
+            <p className="min-w-0 text-sm text-[var(--foreground)] break-words">
               {laster
                 ? `Laster opp ${Math.min(fremdrift.ferdig + 1, fremdrift.totalt)} av ${fremdrift.totalt}: ${fremdrift.naa}`
                 : `${flertall(fremdrift.totalt - fremdrift.feil.length, "fil", "filer")} lastet opp${fremdrift.feil.length > 0 ? `, ${fremdrift.feil.length} feilet` : ""}.`}
             </p>
-            <div className="h-2 rounded-full bg-[var(--surface)] overflow-hidden" aria-hidden>
-              <div className="h-full bg-[var(--primary)] transition-[width]" style={{ width: `${Math.round((fremdrift.ferdig / fremdrift.totalt) * 100)}%` }} />
-            </div>
-            {fremdrift.feil.length > 0 && (
-              <ul className="text-sm text-red-600 dark:text-red-400 space-y-0.5">
-                {fremdrift.feil.map((f, i) => (
-                  <li key={i}>{f.navn}: {f.grunn}</li>
-                ))}
-              </ul>
+            {!laster && (
+              <button type="button" aria-label="Lukk" onClick={lukk} className="p-1 -m-1 text-[var(--muted)] hover:text-[var(--foreground)]">
+                <X className="w-4 h-4" aria-hidden />
+              </button>
             )}
           </div>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-[var(--border)]">
-        <div>
-          <label htmlFor="dok-sok" className={labelKlasse}>Søk</label>
-          <input id="dok-sok" type="search" value={sok} onChange={(e) => setSok(e.target.value)} placeholder="Søk i alle mapper" className={inputKlasse} />
-        </div>
-        <div>
-          <label htmlFor="dok-kategorifilter" className={labelKlasse}>Filtrer på kategori</label>
-          <select id="dok-kategorifilter" value={kategoriFilter} onChange={(e) => setKategoriFilter(e.target.value)} className={inputKlasse}>
-            <option value={FILTER_ALLE}>Alle kategorier</option>
-            {DOKUMENT_KATEGORIER.map((k) => (
-              <option key={k} value={k}>{KATEGORI_LABELS[k]}</option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label htmlFor="dok-delprosjektfilter" className={labelKlasse}>Filtrer på delprosjekt</label>
-          <select id="dok-delprosjektfilter" value={delprosjektFilter} onChange={(e) => setDelprosjektFilter(e.target.value)} className={inputKlasse}>
-            <option value={FILTER_ALLE}>Alle delprosjekter</option>
-            <option value={FILTER_INGEN_DELPROSJEKT}>Ingen (eiendom)</option>
-            {delprosjekter.map((d) => (
-              <option key={d.id} value={d.id}>{d.navn}</option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      {feil && <p role="alert" className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
-
-      {!soker && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <nav aria-label="Mappe" className="flex flex-wrap items-center gap-1 text-sm">
-            <button type="button" onClick={() => setSti("")} className={sti === "" ? "font-semibold text-[var(--foreground)]" : "text-[var(--primary-text)] hover:underline"}>
-              Dokumenter
-            </button>
-            {stiDeler.map((del, i) => {
-              const hit = stiDeler.slice(0, i + 1).join("/");
-              return (
-                <span key={hit} className="flex items-center gap-1">
-                  <ChevronRight className="w-3.5 h-3.5 text-[var(--muted)]" aria-hidden />
-                  <button type="button" onClick={() => setSti(hit)} className={hit === sti ? "font-semibold text-[var(--foreground)]" : "text-[var(--primary-text)] hover:underline"}>
-                    {del}
-                  </button>
-                </span>
-              );
-            })}
-          </nav>
-          {nyMappe == null ? (
-            <button type="button" onClick={() => setNyMappe("")} className="text-sm text-[var(--primary-text)] hover:underline">
-              + Ny mappe
-            </button>
-          ) : (
-            <form onSubmit={opprettMappe} className="flex items-center gap-2">
-              <input autoFocus aria-label="Navn på ny mappe" value={nyMappe} onChange={(e) => setNyMappe(e.target.value)} maxLength={100} placeholder="Mappenavn" className={`${inputKlasse} w-44`} />
-              <button type="submit" className="text-sm font-semibold text-[var(--primary-text)] hover:underline">Åpne</button>
-              <button type="button" onClick={() => setNyMappe(null)} className="text-sm text-[var(--muted)] hover:underline">Avbryt</button>
-            </form>
+          <div className="h-1.5 rounded-full bg-[var(--surface)] overflow-hidden" aria-hidden>
+            <div className="h-full bg-[var(--primary)] transition-[width]" style={{ width: `${Math.round((fremdrift.ferdig / fremdrift.totalt) * 100)}%` }} />
+          </div>
+          {fremdrift.feil.length > 0 && (
+            <ul className="max-h-32 overflow-y-auto text-xs text-red-600 dark:text-red-400 space-y-0.5">
+              {fremdrift.feil.map((f, i) => <li key={i} className="break-words">{f.navn}: {f.grunn}</li>)}
+            </ul>
           )}
         </div>
       )}
 
-      {soker ? (
-        treff.length === 0 ? (
-          <p className="text-sm text-[var(--muted)]">Ingen dokumenter passer med søket.</p>
-        ) : (
-          <ul className="divide-y divide-[var(--border)]">{treff.map(filrad)}</ul>
-        )
-      ) : mapper.length === 0 && iMappe.length === 0 ? (
-        <p className="text-sm text-[var(--muted)]">
-          {dokumenter.length === 0 ? "Ingen dokumenter registrert." : sti !== "" ? "Mappen er tom. Last opp filer for å legge dem her." : "Ingen dokumenter passer med filteret."}
-        </p>
-      ) : (
-        <ul className="divide-y divide-[var(--border)]">
-          {mapper.map(([navn, innhold]) => (
-            <li key={`m-${navn}`} className="py-3 flex items-center justify-between gap-4">
-              <button type="button" onClick={() => setSti(`${prefiks}${navn}`)} className="min-w-0 flex items-center gap-3 text-left group">
-                <Folder className="w-4 h-4 shrink-0 text-[var(--primary-text)]" aria-hidden />
-                <span className="min-w-0">
-                  <span className="block text-sm font-medium text-[var(--foreground)] group-hover:underline break-words">{navn}</span>
-                  <span className="block text-xs text-[var(--muted)]">{flertall(innhold.length, "fil", "filer")}</span>
-                </span>
-              </button>
-              <button type="button" onClick={() => slettMappe(navn, innhold)} disabled={sletter != null} className="text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50 shrink-0">
-                {sletter === `m${navn}` ? "Sletter..." : "Slett mappe"}
-              </button>
-            </li>
-          ))}
-          {iMappe.map(filrad)}
-        </ul>
+      {dialog?.type === "nyMappe" && (
+        <NyMappeDialog sti={soker ? "" : sti} onLukk={() => setDialog(null)} onLagre={(navn) => utfor("ny", () => opprettMappeAction(eiendomId, [soker ? "" : sti, navn.replace(/[/\\]/g, " ")].filter(Boolean).join("/")))} />
+      )}
+      {dialog?.type === "flytt" && <FlyttDialog element={dialog.element} mapper={mapper} onLukk={() => setDialog(null)} onLagre={(mal) => flytt(dialog.element, mal)} />}
+      {dialog?.type === "endre" && (
+        <EndreDialog dok={dialog.dok} delprosjekter={delprosjekter} onLukk={() => setDialog(null)} onLagre={(input) => utfor(`f${dialog.dok.id}`, () => endreDokumentAction(dialog.dok.id, input))} />
       )}
     </div>
   );

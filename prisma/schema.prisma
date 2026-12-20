@@ -52,6 +52,7 @@ model Bolig {
   kapitalinnskudd Kapitalinnskudd[]
   utgifter Utgift[]
   dokumenter Dokument[]
+  dokumentmapper Dokumentmappe[]
   arbeidshendelser Arbeidshendelse[]
   tabeller Tabell[]
   oppgaver Oppgave[]
@@ -79,6 +80,8 @@ model Innstilling {
   kalkyleLedighetProsent     Float @default(5)
   kalkyleVedlikeholdProsent  Float @default(5)
   kalkyleLeiePerM2           Int   @default(200)
+  // Hva som gjør en bolig aktuell å kjøpe. Leses av Claude før boligjakt. Tom = standardteksten i koden.
+  kjopskriterier             String @default("")
   // Penger selskapet har tilgjengelig nå. Startpunkt for saldoen når et kjøp vurderes.
   disponibeltBelop           Int?
 }
@@ -255,6 +258,18 @@ model Dokument {
   @@index([epostVedleggId])
 }
 
+// Mappene i en boligs dokumenter, også de tomme. Hvor en fil ligger, står på Dokument.mappe.
+model Dokumentmappe {
+  id        Int      @id @default(autoincrement())
+  eiendomId Int
+  eiendom   Bolig    @relation(fields: [eiendomId], references: [id], onDelete: Cascade)
+  // Hele stien, f.eks. «Boligmappe/Tegninger».
+  sti       String
+  opprettet DateTime @default(now())
+
+  @@unique([eiendomId, sti])
+}
+
 model Tilgjengelighet {
   id            Int       @id @default(autoincrement())
   brukerId      Int
@@ -322,6 +337,10 @@ model Oppgave {
   pauseFra        DateTime?
   // Hvor mye av oppgaven som er gjort, 0-100. Timer igjen = estimat × (100 − prosent) / 100.
   prosentFerdig   Int                @default(0)
+  // Gjøres av et eksternt firma. Da teller den ikke i timene våre, og `start` og
+  // `frist` er når firmaet gjør jobben. `firma` er navnet (null = ikke valgt ennå).
+  ekstern         Boolean            @default(false)
+  firma           String?
   ansvarlige      OppgaveAnsvarlig[]
   // Oppgaver som må være ferdige før denne kan starte, og oppgaver som venter på denne.
   planlagtArbeid  PlanlagtArbeid[]
