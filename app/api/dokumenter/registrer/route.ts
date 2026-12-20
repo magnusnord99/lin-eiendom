@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { del, head } from "@vercel/blob";
 import { krevInnloggetSesjon } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { sikreMapper } from "@/lib/dokumentmappe";
 import {
   BILDE_KATEGORI, FILTYPE_FEIL, FIL_FOR_STOR, MAKS_FILSTORRELSE, MAPPE_FEIL, TEKST_FOR_LANG,
   erGyldigDokumentKategori, erRegistrert, filtypeFor, hentDelprosjektEiendomId, lagringsprefiks, normaliserMappe, opprettDokument, tolkBildemerking,
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest) {
   const erBilde = raa.kategori === BILDE_KATEGORI;
   if (!erBilde && !erGyldigDokumentKategori(raa.kategori)) return UGYLDIG("Ugyldig kategori.");
   if (erBilde && !mimeType.startsWith("image/")) return UGYLDIG("Bare bilder kan lastes opp som dokumentasjon.");
-  if (!erBilde && miniatyrPathname != null) return UGYLDIG("Ugyldig forespørsel.");
+  if (!mimeType.startsWith("image/") && miniatyrPathname != null) return UGYLDIG("Ugyldig forespørsel.");
 
   let mappe: string | null, merking;
   try {
@@ -87,6 +88,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    await sikreMapper(prisma, eiendomId, mappe);
     const dokument = await opprettDokument(prisma, {
       eiendomId, delprosjektId, kategori: erBilde ? BILDE_KATEGORI : (raa.kategori as never), navn, blobPathname: pathname, mimeType, storrelse,
       opplastetAvBrukerId: parseInt(bruker.id, 10), mappe, miniatyrPathname, ...(merking ?? {}),

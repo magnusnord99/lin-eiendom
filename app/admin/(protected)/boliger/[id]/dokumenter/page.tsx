@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import EiendomFaner from "@/components/admin/EiendomFaner";
 import { prisma } from "@/lib/prisma";
 import { hentDokumenterForEiendom } from "@/lib/dokument";
+import { hentMapper } from "@/lib/dokumentmappe";
 import DokumentPanel from "./DokumentPanel";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +28,7 @@ export default async function DokumenterPage({ params }: { params: Promise<{ id:
 
   if (!eiendom) notFound();
 
-  const dokumentRader = await hentDokumenterForEiendom(prisma, eiendomId);
+  const [dokumentRader, mapper] = await Promise.all([hentDokumenterForEiendom(prisma, eiendomId), hentMapper(prisma, eiendomId)]);
   const dokumenter = dokumentRader.map((d) => ({
     id: d.id,
     kategori: d.kategori,
@@ -36,9 +37,9 @@ export default async function DokumenterPage({ params }: { params: Promise<{ id:
     storrelse: d.storrelse,
     opprettet: datoOsloISO(d.opprettet),
     mappe: d.mappe,
+    harMiniatyr: d.harMiniatyr,
     delprosjektId: d.delprosjektId,
     delprosjektNavn: d.delprosjektNavn,
-    opplastetAvBrukerId: d.opplastetAvBrukerId,
     opplastetAvNavn: d.opplastetAvNavn,
   }));
 
@@ -46,12 +47,12 @@ export default async function DokumenterPage({ params }: { params: Promise<{ id:
     <div>
       <EiendomFaner eiendomId={eiendomId} tittel={eiendom.tittel} aktiv="dokumenter" />
 
-      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
-        <h2 className="font-semibold text-[var(--foreground)] mb-5">Dokumenter</h2>
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-4 sm:p-6">
         <DokumentPanel
           eiendomId={eiendomId}
           delprosjekter={eiendom.delprosjekter.map((d) => ({ id: d.id, navn: d.navn }))}
           dokumenter={dokumenter}
+          mapper={mapper}
         />
       </div>
     </div>

@@ -84,6 +84,17 @@ describe("GET /api/dokumenter/[id]", () => {
     expect(res.headers.get("Cache-Control")).toBe("private, no-store");
   });
 
+  it.each([
+    ["application/pdf", "tegning.pdf", "inline"],
+    ["text/plain", "notat.txt", "attachment"],
+    ["image/heic", "bilde.heic", "attachment"],
+  ])("?vis=1 for %s gir riktig visning", async (mimeType, navn, forventet) => {
+    prismaMock.dokument.findUnique.mockResolvedValue({ blobPathname: "x", mimeType, navn, miniatyrPathname: null });
+    getMock.mockResolvedValue({ stream: readableFromString("x") });
+    const res = await GET(new Request("http://localhost/api/dokumenter/1?vis=1") as never, paramsFor("1") as never);
+    expect(res.headers.get("Content-Disposition")).toMatch(new RegExp(`^${forventet}`));
+  });
+
   it("gir 404 hvis DB-raden finnes men Blob-objektet er borte", async () => {
     prismaMock.dokument.findUnique.mockResolvedValue({
       blobPathname: "dokumenter/eiendom-1/123-kontrakt.pdf",
@@ -229,10 +240,10 @@ describe("GET /api/dokumenter/[id] som bilde", () => {
   });
 
   it("laster alltid ned andre filtyper som vedlegg, også med ?vis=1", async () => {
-    prismaMock.dokument.findUnique.mockResolvedValue({ blobPathname: "dokumenter/eiendom-1/a.pdf", mimeType: "application/pdf", navn: "a.pdf", miniatyrPathname: null });
+    prismaMock.dokument.findUnique.mockResolvedValue({ blobPathname: "dokumenter/eiendom-1/a.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", navn: "a.docx", miniatyrPathname: null });
     getMock.mockImplementation(async () => ({ stream: readableFromString("x") }));
     const res = await hent("?vis=1&mini=1");
-    expect(getMock).toHaveBeenLastCalledWith("dokumenter/eiendom-1/a.pdf", { access: "private" });
+    expect(getMock).toHaveBeenLastCalledWith("dokumenter/eiendom-1/a.docx", { access: "private" });
     expect(res.headers.get("Content-Disposition")).toContain("attachment");
     expect(res.headers.get("Cache-Control")).toBe("private, no-store");
   });

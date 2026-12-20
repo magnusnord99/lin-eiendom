@@ -52,6 +52,7 @@ model Bolig {
   kapitalinnskudd Kapitalinnskudd[]
   utgifter Utgift[]
   dokumenter Dokument[]
+  dokumentmapper Dokumentmappe[]
   arbeidshendelser Arbeidshendelse[]
   tabeller Tabell[]
   oppgaver Oppgave[]
@@ -253,6 +254,18 @@ model Dokument {
 
   @@index([eiendomId, kategori])
   @@index([epostVedleggId])
+}
+
+// Mappene i en boligs dokumenter, også de tomme. Hvor en fil ligger, står på Dokument.mappe.
+model Dokumentmappe {
+  id        Int      @id @default(autoincrement())
+  eiendomId Int
+  eiendom   Bolig    @relation(fields: [eiendomId], references: [id], onDelete: Cascade)
+  // Hele stien, f.eks. «Boligmappe/Tegninger».
+  sti       String
+  opprettet DateTime @default(now())
+
+  @@unique([eiendomId, sti])
 }
 
 model Tilgjengelighet {
