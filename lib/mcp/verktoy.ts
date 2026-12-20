@@ -2,7 +2,9 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { PrismaClient, Prisma } from "@/app/generated/prisma/client";
 import type { McpBruker } from "./tilgang";
-import { Brukerfeil, Innhold, datoSkjema, idSkjema, iso, osloIDag, tilDato, type Merknader } from "./felles";
+import { Brukerfeil, Innhold, datoSkjema, idSkjema, iso, osloIDag, tilDato, type Merknader, type Verktoysett } from "./felles";
+import { registrerFilverktoy } from "./filer";
+import { finnMaal, maalSkjema, registrerTimerverktoy, stempletInn } from "./timer";
 import { erGyldigBelop, MAKS_BELOP } from "@/lib/penger";
 import { validerStatusForSkriving, resolverEffektivStatus, statusLabel, ALLE_STATUSER } from "@/lib/eiendom-status";
 import { validerBoligPengefelt, normaliserBoligDatoer } from "@/lib/eiendom";
@@ -23,7 +25,6 @@ import {
   opprettTimeregistrering,
   slettTimeregistrering,
   hentTimeforingGrunnlag,
-  losTimeforingMaal,
   TIMEREGISTRERING_EIER_FEIL,
 } from "@/lib/timeregistrering";
 import {
@@ -79,7 +80,6 @@ import {
   hentArbeidshendelserForPeriode,
   ARBEIDSHENDELSE_FEIL,
 } from "@/lib/arbeidshendelse";
-import { hentDokumenterForEiendom } from "@/lib/dokument";
 import { hentInnstilling, oppdaterInnstilling, INNSTILLING_FEIL } from "@/lib/innstilling";
 import { hentBrukere } from "@/lib/invitasjon";
 
@@ -490,7 +490,7 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
 
   verktoy(
     "mine_timer",
-    `Viser det ${bruker.navn} trenger for å føre timer: husene og prosjektene det kan føres på (mest brukte først), de siste egne føringene og sum timer denne uken.`,
+    `Viser det ${bruker.navn} trenger for å føre timer: husene og prosjektene det kan føres på (mest brukte først), de siste egne føringene, sum timer denne uken og om stempleklokken går.`,
     {},
     {},
     async () => {
@@ -499,6 +499,7 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
       return {
         iDag,
         timerDenneUken: grunnlag.timerDenneUken,
+        stempletInn: await stempletInn({ prisma, bruker }),
         hus: grunnlag.eiendommer.map((e) => ({ id: e.id, navn: e.tittel, prosjekter: e.delprosjekter.map((d) => d.navn) })),
         sisteForinger: grunnlag.mine.map((m) => ({ id: m.id, dato: m.dato, timer: m.antallTimer, prosjekt: m.delprosjektNavn, hus: m.eiendomTittel, beskrivelse: m.beskrivelse })),
       };
@@ -513,25 +514,14 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
       "Timer kan ikke føres på vegne av andre.",
     {
       timer: z.number().positive().max(24).describe("Antall timer, f.eks. 4 eller 2.5"),
-      prosjekt: z.string().max(100).optional().describe("Navn på delprosjektet, f.eks. «Bad» eller «kjøkkenet»"),
-      hus: z.string().max(100).optional().describe("Navn på huset/eiendommen, f.eks. «KJV12»"),
       dato: datoSkjema.optional().describe("åååå-mm-dd. Utelat for i dag (Oslo-tid)."),
       beskrivelse: z.string().max(500).optional().describe("Hva som ble gjort"),
-      eiendomId: idSkjema.optional().describe("Alternativ til hus, når id-en er kjent"),
-      delprosjektId: idSkjema.optional().describe("Alternativ til prosjekt, når id-en er kjent"),
+      ...maalSkjema,
     },
     { skriver: true },
     async ({ timer, prosjekt, hus, dato, beskrivelse, eiendomId, delprosjektId }) => {
       const iDag = osloIDag();
-      const grunnlag = await hentTimeforingGrunnlag(prisma, bruker.id, tilDato(iDag));
-      const maal = losTimeforingMaal(grunnlag, {
-        hus: eiendomId != null ? String(eiendomId) : hus,
-        prosjekt: delprosjektId != null ? String(delprosjektId) : prosjekt,
-      });
-      if (!maal.ok) throw new Brukerfeil(maal.feilmelding);
-      if (delprosjektId != null && maal.delprosjekt.id !== delprosjektId) {
-        throw new Brukerfeil(`Delprosjekt ${delprosjektId} finnes ikke${eiendomId != null ? ` på eiendom ${eiendomId}` : ""}. Bruk mine_timer for å se prosjektene.`);
-      }
+      const maal = await finnMaal({ prisma, bruker }, { prosjekt, hus, eiendomId, delprosjektId });
       const dag = dato ?? iDag;
       const rad = await opprettTimeregistrering(prisma, {
         delprosjektId: maal.delprosjekt.id, brukerId: bruker.id, dato: tilDato(dag), antallTimer: timer, beskrivelse: beskrivelse?.trim() || undefined,
@@ -894,14 +884,11 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
 
   // ---------- Dokumenter, henvendelser, innstillinger ----------
 
-  verktoy("list_dokumenter", "Lister dokumentene som er lastet opp på en eiendom (navn, kategori, størrelse). Selve filene kan ikke hentes eller lastes opp her.", { eiendomId: idSkjema }, {},
-    async ({ eiendomId }) => {
-      await krevEiendom(eiendomId);
-      return (await hentDokumenterForEiendom(prisma, eiendomId)).map((d) => ({
-        id: d.id, navn: d.navn, kategori: d.kategori, mimeType: d.mimeType, storrelseByte: d.storrelse, opplastet: iso(d.opprettet), delprosjekt: d.delprosjektNavn, opplastetAv: d.opplastetAvNavn,
-      }));
-    }
-  );
+  // ---------- Egne moduler ----------
+
+  const sett: Verktoysett = { prisma, bruker, verktoy, krevEiendom, krevDelprosjekt, finnBruker };
+  registrerFilverktoy(sett);
+  registrerTimerverktoy(sett);
 
   verktoy("list_henvendelser", "Lister henvendelser fra kontaktskjemaet på nettsiden, nyeste først.", { kunUleste: z.boolean().default(false), maks: z.number().int().min(1).max(200).default(50) }, {},
     async ({ kunUleste, maks }) =>
