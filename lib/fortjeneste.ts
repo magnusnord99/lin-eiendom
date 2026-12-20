@@ -4,6 +4,7 @@ import { beregnTotalUtgifter } from "./utgift";
 import { hentInnstilling, hentKalkyleStandard } from "./innstilling";
 import { LAAN_TYPER, laanekostnadTil, type LaanType, type LaanVilkaar } from "./okonomi";
 import { rundTilOre } from "./penger";
+import { planlagtKostnad } from "./budsjett";
 
 // ---------- Prosjektresultat ----------
 
@@ -41,7 +42,8 @@ export type Prosjektresultat = {
   salgskostnadEstimert: boolean;
   // Faktisk påløpte utgifter.
   totalUtgifter: number;
-  // Sum av delprosjektenes budsjett.
+  // Sum av delprosjektenes budsjett, eller eiendommens kostnadsramme når
+  // ingen delprosjekter er budsjettert.
   budsjettert: number;
   // Kostnaden som trekkes fra: faktiske utgifter ved salg; ved estimat det
   // høyeste av budsjett og faktiske utgifter (resten av budsjettet antas brukt).
@@ -215,7 +217,8 @@ export async function beregnFortjenestefordeling(
   eiendomId: number,
   naa: Date = new Date()
 ): Promise<FortjenesteResultat> {
-  if (!(await prisma.bolig.findUnique({ where: { id: eiendomId }, select: { id: true } }))) {
+  const bolig = await prisma.bolig.findUnique({ where: { id: eiendomId }, select: { budsjettRamme: true } });
+  if (!bolig) {
     return { beregnet: false, grunn: "Fant ikke eiendommen." };
   }
 
@@ -230,7 +233,9 @@ export async function beregnFortjenestefordeling(
     hentInnstilling(prisma),
   ]);
 
-  const resultat = beregnProsjektresultat({ ...grunnlag, totalUtgifter, budsjettert: budsjettAggregat._sum.budsjett ?? 0 });
+  // Det detaljerte budsjettet, eller kostnadsrammen når ingen delprosjekter er budsjettert.
+  const budsjettert = planlagtKostnad(budsjettAggregat._sum.budsjett ?? 0, bolig.budsjettRamme);
+  const resultat = beregnProsjektresultat({ ...grunnlag, totalUtgifter, budsjettert });
   if (!resultat) return { beregnet: false, grunn: MANGLER_GRUNNLAG };
 
   const { arbeidstimerAndelProsent, kapitalAndelProsent } = innstilling;

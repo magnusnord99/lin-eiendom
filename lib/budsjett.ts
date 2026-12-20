@@ -248,3 +248,9 @@ export async function hentKategoriforslag(prisma: PrismaClient, eiendomId: numbe
 
   return [...unike.values()].sort((a, b) => a.localeCompare(b, "nb-NO"));
 }
+
+// Planlagt oppussingskostnad for en eiendom: det detaljerte budsjettet (sum av
+// delprosjektene) når det finnes, ellers kostnadsrammen satt på eiendommen.
+export function planlagtKostnad(detaljertBudsjett: number, budsjettRamme: number | null | undefined): number {
+  return detaljertBudsjett > 0 ? detaljertBudsjett : budsjettRamme ?? 0;
+}
