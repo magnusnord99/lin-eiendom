@@ -49,8 +49,8 @@ describe("MCP-verktøy", () => {
     for (const forventet of ["list_eiendommer", "registrer_utgift", "registrer_timer", "opprett_oppgave", "lagre_liste", "hent_fortjeneste", "sett_tilgjengelighet"]) {
       expect(navn).toContain(forventet);
     }
-    // Ingen verktøy for brukeradministrasjon eller filopplasting.
-    expect(navn.filter((n) => /inviter|passord|last_opp/.test(n))).toEqual([]);
+    // Ingen verktøy for brukeradministrasjon eller nøkler.
+    expect(navn.filter((n) => /inviter|invitasjon|passord|nokkel/.test(n))).toEqual([]);
 
     const finn = (n: string) => tools.find((t) => t.name === n)!;
     expect(finn("list_utgifter").annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });

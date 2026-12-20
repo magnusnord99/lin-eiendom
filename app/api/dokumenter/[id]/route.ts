@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { del, get } from "@vercel/blob";
+import { get } from "@vercel/blob";
 import { krevInnloggetSesjon } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { DOKUMENT_FEIL, hentDokumentForNedlasting, kanVises, slettDokumentRad } from "@/lib/dokument";
-
-const DOKUMENT_SLETTEFEIL = "Kunne ikke slette dokumentet fra lagring. Prøv igjen.";
+import { DOKUMENT_FEIL, hentDokumentForNedlasting, kanVises } from "@/lib/dokument";
+import { LagringFeil, slettDokumentMedFil } from "@/lib/dokumentlagring";
 
 // Bygger en RFC 5987/6266-sikker Content-Disposition-header. Rå header-verdier er
 // begrenset til ByteString (Latin-1), så et filnavn med f.eks. en tankestrek eller
@@ -68,30 +67,11 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   const parsedId = parseInt(id, 10);
   if (!Number.isInteger(parsedId)) return NextResponse.json({ error: "Ugyldig id." }, { status: 400 });
 
-  const dokument = await hentDokumentForNedlasting(prisma, parsedId);
-  if (!dokument) return NextResponse.json({ error: DOKUMENT_FEIL }, { status: 404 });
-
-  // Slettingsrekkefølgen er bindende: Blob-objektet må være bekreftet slettet
-  // FØR DB-raden slettes. Hvis Blob-slettingen feiler, avbryter vi helt — da er
-  // det bedre å ha en DB-rad som peker på et levende objekt enn et Blob-objekt
-  // som ingen DB-rad peker på (et lekket objekt er usynlig og kan ikke ryddes).
   try {
-    await del(dokument.blobPathname);
-  } catch (error) {
-    console.error("Kunne ikke slette Blob-objekt:", dokument.blobPathname, error);
-    return NextResponse.json({ error: DOKUMENT_SLETTEFEIL }, { status: 502 });
+    await slettDokumentMedFil(prisma, parsedId);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    if (err instanceof LagringFeil) return NextResponse.json({ error: err.message }, { status: err.status });
+    throw err;
   }
-
-  await slettDokumentRad(prisma, parsedId);
-
-  // Forhåndsbildet er bare en kopi. Blir det liggende igjen, gjør det ingen skade.
-  if (dokument.miniatyrPathname) {
-    try {
-      await del(dokument.miniatyrPathname);
-    } catch (error) {
-      console.error("Kunne ikke slette forhåndsbilde:", dokument.miniatyrPathname, error);
-    }
-  }
-
-  return NextResponse.json({ ok: true });
 }
