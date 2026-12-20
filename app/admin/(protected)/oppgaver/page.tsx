@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { tellMeldingerPerOppgave } from "@/lib/chat";
 import { hentOppgaver, tilOppgaveKort } from "@/lib/oppgave";
@@ -40,7 +41,15 @@ export default async function AlleOppgaverPage({
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-[var(--foreground)] mb-8">Oppgaver</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
+        <h1 className="text-2xl font-bold text-[var(--foreground)]">Oppgaver</h1>
+        <Link
+          href="/admin/oppgaver/planlegg"
+          className="bg-[var(--primary)] text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-[var(--primary-light)] transition-colors"
+        >
+          Planlegg dag
+        </Link>
+      </div>
       <OppgaveSammendrag oppgaver={oppgaver} iDag={new Date(`${iDagIso}T00:00:00.000Z`)} />
       <OppgaveTavle
         eiendommer={eiendommer}
