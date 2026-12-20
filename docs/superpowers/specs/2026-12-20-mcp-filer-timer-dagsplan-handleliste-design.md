@@ -52,7 +52,7 @@ Kvitteringer ligger i databasen, ikke i fillagringen, og er bare bilder på høy
 ### Lese, endre og slette
 - `list_dokumenter` får med mappe og delprosjekt. `list_bilder` er nytt og lister bildedokumentasjonen.
 - `hent_dokument` tar `dokumentId` (dokument eller bilde) og gir navn, filtype, størrelse og en midlertidig leseadresse som varer i 10 minutter. Claude laster ned filen og leser den.
-- `hent_kvittering` gir kvitteringsbildet direkte som bildeinnhold i svaret, siden det ligger i databasen.
+- `hent_kvittering` gir kvitteringsbildet direkte som bildeinnhold i svaret, siden det ligger i databasen. Er bildet over 3 MB, blir svaret for stort for tjeneren. Da kommer en melding om å åpne kvitteringen i admin.
 - `oppdater_bilde` endrer rom, temaer og beskrivelse. Utelatte felt står urørt.
 - `slett_dokument` sletter dokument eller bilde, i samme rekkefølge som admin: først filen i lagringen, så raden. Også denne logikken deles med ruten.
 
@@ -71,6 +71,10 @@ Den som har en signert adresse, kan bruke den til den utløper. Derfor kort leve
 - `legg_til_i_dagsplan`: `dato`, `oppgaveId`, `person`, og valgfritt `gjorFerdig` og `timer`.
 - `oppdater_dagsplan`: `radId`, og valgfritt `person`, `gjorFerdig` og `timer`. `timer` gjelder bare «jobb videre». Sendes `timer` sammen med `gjorFerdig: true`, avvises kallet. `gjorFerdig` gjelder oppgaven for alle som er satt opp på den den dagen, som i admin, og beskrivelsen sier det.
 - `fjern_fra_dagsplan`: `radId`.
+- Andres plan endres aldri uten at det er sagt uttrykkelig. Valget «gjør ferdig» eller «jobb videre» er felles for alle på oppgaven den dagen, så:
+  - Er ingen andre satt opp på oppgaven, betyr `timer` alene «jobb videre». «Sett Oskar på maling i 4 timer» fungerer da i ett kall.
+  - Står andre på oppgaven med et annet valg enn det `legg_til_i_dagsplan` ber om, avvises kallet. Svaret sier hvem det gjelder, og at valget kan endres for alle med `gjorFerdig` i `oppdater_dagsplan`. Det samme gjelder `timer` alene når de andre står på «gjør ferdig».
+  - Er personen allerede satt opp på oppgaven, endres ingenting, og svaret gir rad-id-en.
 - Alle innloggede kan planlegge for alle, som i admin. Prosent ferdig settes allerede med `oppdater_oppgave`.
 
 ## Handleliste
@@ -93,7 +97,7 @@ Den som har en signert adresse, kan bruke den til den utløper. Derfor kort leve
 
 ## Rammer
 - `lib/mcp/verktoy.ts` er på nesten 1000 linjer og endres også i `eksterne-oppgaver` (ikke committet) og `bot-kandidater` (ikke merget). De nye verktøyene legges derfor i egne filer under `lib/mcp/`, og endringene i `verktoy.ts` holdes så små som mulig.
-- `@vercel/blob` 2.8.2 har `issueSignedToken` og `presignUrl` med `put` og `get`. At en vanlig PUT fra kommandolinjen fungerer, er ikke prøvd. Det prøves først, før resten av fildelen bygges. Fungerer det ikke, tas valget av tilnærming opp med eieren igjen.
+- `@vercel/blob` 2.8.2 har `issueSignedToken` og `presignUrl` med `put` og `get`. At en vanlig PUT fra kommandolinjen fungerer, er ikke prøvd. Det prøves først, før resten av fildelen bygges. Hvilken lagring prøven kjøres mot, avgjøres av eieren (se Åpent spørsmål). Fungerer det ikke, tas valget av tilnærming opp med eieren igjen.
 - Prosjektet bruker Next.js 16.2.2. Les veiledningen i `node_modules/next/dist/docs/` før rutekode endres.
 
 ## Testing
@@ -110,6 +114,11 @@ Disse er ikke avklart med eieren, og kan endres:
 - HEIC-bilder må gjøres om til JPEG før opplasting.
 - En kvittering erstattes bare når det er sagt uttrykkelig.
 - Butikker på handlelisten opprettes automatisk når navnet er nytt.
+- Dagsplanen for andre endres bare når det er sagt uttrykkelig.
+- Kvitteringer over 3 MB vises ikke gjennom MCP-en.
+
+## Åpent spørsmål
+Hvor opplastingen skal prøves. Utvikling og produksjon deler sannsynligvis samme fillagring (ikke bekreftet). Forslag: en liten testfil under `midlertidig/test/` som slettes med en gang og aldri registreres i databasen. Alternativet er en egen testlagring i Vercel.
 
 ## Overlatt til byggeren
 Filinndeling under `lib/mcp/`, nøyaktige feltbeskrivelser, svarformat utover det som er nevnt, og hvordan hjelpefunksjonene deles.
