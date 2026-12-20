@@ -4,17 +4,13 @@ import { prisma } from "@/lib/prisma";
 import { verifiserToken, lesBearer } from "@/lib/mcp/tilgang";
 import { registrerVerktoy } from "@/lib/mcp/verktoy";
 import { basisUrl, json, preflight } from "@/lib/mcp/http";
+import { byggInstruksjoner } from "@/lib/mcp/instruksjoner";
+import { hentKjopskriterier } from "@/lib/innstilling";
 
 // MCP-server (Streamable HTTP, tilstandsløs). Hver forespørsel autentiseres med
 // brukerens eget token, og verktøyene kjøres som den brukeren.
 
 export const dynamic = "force-dynamic";
-
-const INSTRUKSJONER = `Dette er adminsystemet til Yappuccino AS (eiendomsutvikling). Du handler på vegne av den innloggede brukeren.
-- Start med list_eiendommer for å finne eiendomId, og hent_budsjett for delprosjekt-id-er.
-- Beløp er i norske kroner. Datoer er åååå-mm-dd. Bruk hvem_er_jeg for dagens dato.
-- Personer angis med fornavn slik de står i list_brukere.
-- Bekreft med brukeren før du sletter noe, og før du registrerer beløp eller timer du er usikker på.`;
 
 function uautorisert(req: Request): Response {
   return json(
@@ -28,7 +24,9 @@ export async function POST(req: Request): Promise<Response> {
   const bruker = await verifiserToken(prisma, lesBearer(req.headers.get("authorization")));
   if (!bruker) return uautorisert(req);
 
-  const server = new McpServer({ name: "yappuccino-admin", version: "1.0.0" }, { instructions: INSTRUKSJONER });
+  // Kjøpskriteriene følger med instruksjonene, så Claude har dem uten å måtte spørre.
+  const kriterier = await hentKjopskriterier(prisma);
+  const server = new McpServer({ name: "yappuccino-admin", version: "1.1.0" }, { instructions: byggInstruksjoner(kriterier.tekst) });
   registrerVerktoy(server, { prisma, bruker });
 
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
