@@ -5,6 +5,7 @@ import {
 } from "../dokument";
 
 export { gjettKategori } from "../dokument";
+import { hentMapperPerBolig, sikreMapper } from "../dokumentmappe";
 import { hentVedlegg } from "./postkasse";
 
 // Vedlegg fra en e-post lagres i boligens dokumenter (eller som bildedokumentasjon).
@@ -102,6 +103,7 @@ export async function lagreVedleggIDokumenter(
 
     const mal = `${lagringsprefiks(input.eiendomId)}${Date.now()}-${tilfeldig()}-${lagringsnavn(v.filnavn)}`;
     const storrelse = await kopier(kilde, mal, v.mimeType);
+    await sikreMapper(prisma, input.eiendomId, mappe);
     const dokument = await prisma.dokument.create({
       data: {
         eiendomId: input.eiendomId,
@@ -146,25 +148,12 @@ export async function hentLagringer(prisma: PrismaClient, vedleggIder: number[])
 export async function hentBoligvalg(prisma: PrismaClient): Promise<Array<{ id: number; tittel: string; adresse: string; mapper: string[] }>> {
   const [boliger, mapper] = await Promise.all([
     prisma.bolig.findMany({ select: { id: true, tittel: true, adresse: true, aktiv: true, status: true }, orderBy: [{ aktiv: "desc" }, { tittel: "asc" }] }),
-    prisma.dokument.findMany({
-      where: { mappe: { not: null }, kategori: { not: BILDE_KATEGORI } },
-      select: { eiendomId: true, mappe: true },
-      distinct: ["eiendomId", "mappe"],
-    }),
+    hentMapperPerBolig(prisma),
   ]);
-  const perBolig = new Map<number, Set<string>>();
-  for (const m of mapper) {
-    if (!m.mappe) continue;
-    const sett = perBolig.get(m.eiendomId) ?? new Set<string>();
-    // Overmappene tas med, så «Boligmappe» kan velges selv om alt ligger i undermapper.
-    const deler = m.mappe.split("/");
-    for (let i = 1; i <= deler.length; i++) sett.add(deler.slice(0, i).join("/"));
-    perBolig.set(m.eiendomId, sett);
-  }
   return boliger.map((b) => ({
     id: b.id,
     tittel: b.tittel,
     adresse: b.adresse,
-    mapper: [...(perBolig.get(b.id) ?? [])].sort((a, c) => a.localeCompare(c, "nb")),
+    mapper: mapper.get(b.id) ?? [],
   }));
 }

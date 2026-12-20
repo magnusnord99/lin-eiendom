@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { del, get } from "@vercel/blob";
 import { krevInnloggetSesjon } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { DOKUMENT_FEIL, VISBARE_BILDETYPER, hentDokumentForNedlasting, slettDokumentRad } from "@/lib/dokument";
+import { DOKUMENT_FEIL, hentDokumentForNedlasting, kanVises, slettDokumentRad } from "@/lib/dokument";
 
 const DOKUMENT_SLETTEFEIL = "Kunne ikke slette dokumentet fra lagring. Prøv igjen.";
 
@@ -25,7 +25,7 @@ export function contentDisposition(navn: string): string {
   return `attachment; filename="${asciiVariant}"; filename*=UTF-8''${rfc5987Kodet}`;
 }
 
-// `?vis=1` viser et bilde i nettleseren i stedet for å laste det ned, og `?mini=1`
+// `?vis=1` viser et bilde eller en PDF i nettleseren i stedet for å laste det ned, og `?mini=1`
 // gir det lille forhåndsbildet. Andre filtyper lastes alltid ned som vedlegg.
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const bruker = await krevInnloggetSesjon();
@@ -40,7 +40,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   const sok = new URL(req.url).searchParams;
   const mini = sok.get("mini") === "1" && dokument.miniatyrPathname != null;
-  const vis = mini || (sok.get("vis") === "1" && VISBARE_BILDETYPER.includes(dokument.mimeType));
+  const vis = mini || (sok.get("vis") === "1" && kanVises(dokument.mimeType));
 
   const resultat = await get(mini ? dokument.miniatyrPathname! : dokument.blobPathname, { access: "private" });
   if (!resultat) {

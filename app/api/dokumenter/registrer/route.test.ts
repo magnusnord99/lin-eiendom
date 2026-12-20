@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const m = vi.hoisted(() => ({
-  bolig: vi.fn(), delprosjekt: vi.fn(), antall: vi.fn(), opprett: vi.fn(), head: vi.fn(), del: vi.fn(), sesjon: vi.fn(),
+  bolig: vi.fn(), delprosjekt: vi.fn(), antall: vi.fn(), opprett: vi.fn(), head: vi.fn(), del: vi.fn(), mappe: vi.fn(), sesjon: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({
-  prisma: { bolig: { findUnique: m.bolig }, delprosjekt: { findUnique: m.delprosjekt }, dokument: { count: m.antall, create: m.opprett } },
+  prisma: { bolig: { findUnique: m.bolig }, delprosjekt: { findUnique: m.delprosjekt }, dokument: { count: m.antall, create: m.opprett }, dokumentmappe: { upsert: m.mappe } },
 }));
 vi.mock("next-auth", () => ({ getServerSession: m.sesjon }));
 vi.mock("@vercel/blob", () => ({ head: m.head, del: m.del }));
@@ -40,6 +40,7 @@ describe("POST /api/dokumenter/registrer", () => {
       eiendomId: 3, kategori: "annet", navn: "Tilstandsrapport.pdf", blobPathname: sti, mimeType: "application/pdf",
       storrelse: 12_000_000, mappe: "Boligmappe/Rapporter", opplastetAvBrukerId: 7, rom: null, miniatyrPathname: null,
     });
+    expect(m.mappe.mock.calls.map(([a]) => a.create.sti)).toEqual(["Boligmappe", "Boligmappe/Rapporter"]);
   });
 
   it("avviser stier utenfor boligens mappe, ukjente filtyper og ugyldige mapper", async () => {
@@ -80,6 +81,13 @@ describe("POST /api/dokumenter/registrer", () => {
 
     expect((await send({ ...bilde, pathname: "dokumenter/eiendom-3/1-x.pdf", navn: "x.pdf" })).status).toBe(400);
     expect((await send({ ...bilde, temaer: ["tull"] })).status).toBe(400);
+  });
+
+  it("tar vare på forhåndsbildet til et vanlig bilde i dokumentene", async () => {
+    const miniatyrPathname = "dokumenter/eiendom-3/2-mini-fasade.jpg";
+    const res = await send({ ...gyldig, pathname: "dokumenter/eiendom-3/1-fasade.jpg", navn: "fasade.jpg", kategori: "bilde", miniatyrPathname });
+    expect(res.status).toBe(201);
+    expect(m.opprett.mock.calls[0][0].data).toMatchObject({ kategori: "bilde", mappe: "Boligmappe/Rapporter", miniatyrPathname });
   });
 
   it("rydder opp filen når lagringen i databasen feiler", async () => {

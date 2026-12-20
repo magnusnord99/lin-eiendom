@@ -49,6 +49,9 @@ export const TILLATTE_FILTYPER: Record<string, string> = {
 
 export const VISBARE_BILDETYPER = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 
+// Filer som kan åpnes rett i nettleseren med `?vis=1`.
+export const kanVises = (mimeType: string) => mimeType === "application/pdf" || VISBARE_BILDETYPER.includes(mimeType);
+
 export function filendelse(navn: string): string {
   const punkt = navn.lastIndexOf(".");
   return punkt <= 0 ? "" : navn.slice(punkt + 1).toLowerCase();
@@ -213,6 +216,7 @@ export async function hentDokumenterForEiendom(
     storrelse: number;
     opprettet: Date;
     mappe: string | null;
+    harMiniatyr: boolean;
     delprosjektId: number | null;
     delprosjektNavn: string | null;
     opplastetAvBrukerId: number;
@@ -225,6 +229,7 @@ export async function hentDokumenterForEiendom(
     select: {
       id: true,
       mappe: true,
+      miniatyrPathname: true,
       kategori: true,
       navn: true,
       mimeType: true,
@@ -246,6 +251,7 @@ export async function hentDokumenterForEiendom(
     storrelse: rad.storrelse,
     opprettet: rad.opprettet,
     mappe: rad.mappe,
+    harMiniatyr: rad.miniatyrPathname != null,
     delprosjektId: rad.delprosjektId,
     delprosjektNavn: rad.delprosjekt?.navn ?? null,
     opplastetAvBrukerId: rad.opplastetAvBrukerId,
