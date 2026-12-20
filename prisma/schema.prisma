@@ -322,6 +322,10 @@ model Oppgave {
   pauseFra        DateTime?
   // Hvor mye av oppgaven som er gjort, 0-100. Timer igjen = estimat × (100 − prosent) / 100.
   prosentFerdig   Int                @default(0)
+  // Gjøres av et eksternt firma. Da teller den ikke i timene våre, og `start` og
+  // `frist` er når firmaet gjør jobben. `firma` er navnet (null = ikke valgt ennå).
+  ekstern         Boolean            @default(false)
+  firma           String?
   ansvarlige      OppgaveAnsvarlig[]
   // Oppgaver som må være ferdige før denne kan starte, og oppgaver som venter på denne.
   planlagtArbeid  PlanlagtArbeid[]

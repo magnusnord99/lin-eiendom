@@ -215,6 +215,7 @@ export default function UkeRad({
         const pause = pauseVist({ ...o, fra: seg.stripe.fra, til: seg.stripe.til });
         const pauseRef: StripeRef = { type: "pause", id: o.id };
         const merknader = [
+          o.ekstern ? (o.firma ? `Gjøres av ${o.firma}` : "Gjøres av eksternt firma") : null,
           o.paPause ? (o.pauseTil ? `På pause til ${formaterDatoNorsk(o.pauseTil)}` : "På pause") : null,
           !o.paPause && pause ? `Pause ${formaterDatoNorsk(pause.fra)} til ${formaterDatoNorsk(pause.til)}` : null,
           venter.length > 0 ? `Venter på: ${venter.join(", ")}` : null,

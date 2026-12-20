@@ -11,6 +11,7 @@ export const AVHENGIGHET_RING_FEIL = "Avhengighetene går i ring: den andre oppg
 // Feil brukeren kan gjøre noe med. Handlingene viser disse som de er.
 export const PAUSE_REKKEFOLGE_FEIL = "Pausen må slutte etter at den starter.";
 export const FREMDRIFT_FEIL = "Prosent ferdig må være et helt tall fra 0 til 100.";
+export const FIRMA_FEIL = "Firmanavnet er for langt.";
 export const OPPGAVE_BRUKERFEIL: readonly string[] = [OPPGAVE_FEIL, AVHENGIGHET_SELV_FEIL, AVHENGIGHET_HUS_FEIL, AVHENGIGHET_RING_FEIL, PAUSE_REKKEFOLGE_FEIL, FREMDRIFT_FEIL];
 
 export const OPPGAVE_STATUSER = ["apen", "pagar", "ferdig"] as const;
@@ -49,6 +50,10 @@ export type OppgaveInput = {
   // Oppgaver på samme hus som må være ferdige før denne kan starte. Erstatter hele
   // listen. Utelatt ved endring betyr at listen står som den var.
   avhengerAvIder?: number[];
+  // Gjøres av et eksternt firma, og navnet på firmaet (null = ikke valgt ennå).
+  // Utelatt ved endring betyr «la stå». En ekstern oppgave har ingen egne timer.
+  ekstern?: boolean;
+  firma?: string | null;
 };
 
 function tilDato(iso: string): Date | null {
@@ -69,9 +74,10 @@ function erGyldigProsent(verdi: unknown): verdi is number {
   return typeof verdi === "number" && Number.isInteger(verdi) && verdi >= 0 && verdi <= 100;
 }
 
-// Timene som er igjen: estimatet minus den andelen som er gjort. Null uten estimat.
-export function gjenstaendeTimer(oppgave: { estimerteTimer: number | null; prosentFerdig?: number }): number | null {
-  if (oppgave.estimerteTimer == null) return null;
+// Timene som er igjen: estimatet minus den andelen som er gjort. Null uten estimat,
+// og for oppgaver et eksternt firma gjør: de tar ikke av vår tid.
+export function gjenstaendeTimer(oppgave: { estimerteTimer: number | null; prosentFerdig?: number; ekstern?: boolean }): number | null {
+  if (oppgave.ekstern || oppgave.estimerteTimer == null) return null;
   return (oppgave.estimerteTimer * (100 - (oppgave.prosentFerdig ?? 0))) / 100;
 }
 
@@ -113,6 +119,9 @@ export function validerOppgave(input: OppgaveInput): string | null {
   ) {
     return "Ugyldig avhengighet.";
   }
+  if (input.ekstern !== undefined && typeof input.ekstern !== "boolean") return "Ugyldig valg for eksternt firma.";
+  if (input.firma != null && typeof input.firma !== "string") return "Ugyldig firma.";
+  if (input.firma != null && input.firma.trim().length > 100) return FIRMA_FEIL;
   return null;
 }
 
@@ -135,6 +144,8 @@ export type OppgaveVisning = {
   pauseTil: Date | null;
   pauseFra: Date | null;
   prosentFerdig: number;
+  ekstern: boolean;
+  firma: string | null;
   // Oppgavene denne venter på, sortert på ferdigdato.
   avhengerAv: Array<{ id: number; tittel: string; status: OppgaveStatus; frist: Date | null }>;
 };
@@ -180,6 +191,8 @@ export async function hentOppgaver(prisma: PrismaClient, eiendomId?: number): Pr
     pauseTil: rad.pauseTil,
     pauseFra: rad.pauseFra,
     prosentFerdig: rad.prosentFerdig,
+    ekstern: rad.ekstern,
+    firma: rad.ekstern ? rad.firma : null,
     avhengerAv: rad.avhengerAv
       .map(({ avhengerAv: a }) => ({
         id: a.id,
@@ -201,7 +214,9 @@ export async function hentOppgaver(prisma: PrismaClient, eiendomId?: number): Pr
   });
 }
 
-function felter(input: OppgaveInput, forrige: { status: string; ferdigDato: Date | null } | null, naa: Date) {
+function felter(input: OppgaveInput, forrige: { status: string; ferdigDato: Date | null; ekstern: boolean } | null, naa: Date) {
+  // Utelatt betyr at valget står som det var.
+  const ekstern = input.ekstern ?? forrige?.ekstern ?? false;
   // ferdigDato settes når oppgaven blir ferdig, beholdes mens den er ferdig, og
   // nullstilles hvis den åpnes igjen.
   const ferdigDato =
@@ -210,8 +225,12 @@ function felter(input: OppgaveInput, forrige: { status: string; ferdigDato: Date
     tittel: input.tittel.trim(),
     beskrivelse: input.beskrivelse?.trim() || null,
     delprosjektId: input.delprosjektId,
-    estimerteTimer: input.estimerteTimer,
+    // Et eksternt firma bruker ikke våre timer, så estimatet tømmes.
+    estimerteTimer: ekstern ? null : input.estimerteTimer,
     estimertKostnad: input.estimertKostnad,
+    ekstern,
+    // Firmaet følger valget: borte når oppgaven ikke er ekstern, urørt når det ikke er nevnt.
+    ...(!ekstern ? { firma: null } : input.firma === undefined ? {} : { firma: input.firma?.trim() || null }),
     start: input.start ? tilDato(input.start) : null,
     frist: input.frist ? tilDato(input.frist) : null,
     status: input.status,
@@ -285,8 +304,10 @@ export async function oppdaterOppgave(
   if (!Number.isInteger(id) || id <= 0) throw new Error(OPPGAVE_FEIL);
 
   await prisma.$transaction(async (tx) => {
-    const forrige = await tx.oppgave.findUnique({ where: { id }, select: { status: true, ferdigDato: true, eiendomId: true } });
+    const forrige = await tx.oppgave.findUnique({ where: { id }, select: { status: true, ferdigDato: true, eiendomId: true, ekstern: true } });
     if (!forrige) throw new Error(OPPGAVE_FEIL);
+    // Blir oppgaven ekstern, skal ingen av oss stå oppført på den i dagsplanene.
+    if (input.ekstern === true && !forrige.ekstern) await tx.planlagtArbeid.deleteMany({ where: { oppgaveId: id } });
 
     if (input.avhengerAvIder !== undefined) {
       const avhengerAv = await krevGyldigeAvhengigheter(tx, forrige.eiendomId, id, input.avhengerAvIder);
@@ -397,7 +418,15 @@ export async function slettOppgave(prisma: PrismaClient, id: number): Promise<vo
   if (resultat.count === 0) throw new Error(OPPGAVE_FEIL);
 }
 
-// Sum av timene som er igjen (og estimert kostnad) for oppgaver som ikke er ferdige. `iDag` er UTC-midnatt for
+// Firmanavnene som er brukt på oppgaver før, til forslag i skjemaet. Alfabetisk.
+export function firmaerFra(oppgaver: Array<{ firma: string | null }>): string[] {
+  const navn = new Set<string>();
+  for (const o of oppgaver) if (o.firma) navn.add(o.firma);
+  return [...navn].sort((a, b) => a.localeCompare(b, "nb-NO"));
+}
+
+// Sum av timene som er igjen (og estimert kostnad) for oppgaver som ikke er ferdige. Oppgaver et eksternt
+// firma gjør teller i antall, kostnad og forfalt, men ikke i timene. `iDag` er UTC-midnatt for
 // dagens dato; en frist i dag regnes ikke som forfalt.
 export function summerGjenstaaendePer(
   oppgaver: OppgaveVisning[],

@@ -44,6 +44,7 @@ async function validerMotDatabase(
     // Skjemaet sender alltid pause og avhengigheter. Utelatt betyr «la stå».
     ...(raa.pauset === undefined ? {} : { pauset: raa.pauset, pauseTil: raa.pauseTil || null, pauseFra: raa.pauseFra || null }),
     ...(raa.avhengerAvIder === undefined ? {} : { avhengerAvIder: raa.avhengerAvIder }),
+    ...(raa.ekstern === undefined ? {} : { ekstern: raa.ekstern, firma: raa.ekstern ? raa.firma ?? null : null }),
   };
 
   const feil = validerOppgave(input);

@@ -42,6 +42,9 @@ export interface KalenderOppgave {
   // ferdige etter at denne skal starte.
   venterPa?: string[];
   starterForTidlig?: string[];
+  // Gjøres av et eksternt firma (teller ikke i timene), og navnet på firmaet.
+  ekstern?: boolean;
+  firma?: string | null;
 }
 
 // Hvilken stripe som dras eller er valgt.

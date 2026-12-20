@@ -662,7 +662,7 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
         .map((o) => ({
           id: o.id, tittel: o.tittel, beskrivelse: o.beskrivelse, status: o.status, start: iso(o.start), frist: iso(o.frist), ansvarlige: o.ansvarlige.map((a) => a.navn),
           delprosjektId: o.delprosjektId, delprosjekt: o.delprosjektNavn, estimerteTimer: o.estimerteTimer, estimertKostnad: o.estimertKostnad,
-          prosentFerdig: o.prosentFerdig, timerIgjen: gjenstaendeTimer(o),
+          prosentFerdig: o.prosentFerdig, timerIgjen: gjenstaendeTimer(o), ekstern: o.ekstern, firma: o.firma,
           pauset: o.pauset, pauseFra: iso(o.pauseFra), pauseTil: iso(o.pauseTil),
           avhengerAv: o.avhengerAv.map((a) => ({ id: a.id, tittel: a.tittel, status: a.status, frist: iso(a.frist) })),
         }));
@@ -684,11 +684,15 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
     pauseTil: datoSkjema.nullable().optional().describe("Dagen oppgaven tas opp igjen. Bare med pauset: true. Null = på pause til noen opphever den."),
     pauseFra: datoSkjema.nullable().optional().describe("Dagen pausen starter. Bare med pauset: true. Null = fra begynnelsen av oppgaven."),
     avhengerAv: z.array(idSkjema).optional().describe("Id-er til oppgaver på samme eiendom som må være ferdige før denne kan starte. Erstatter hele listen."),
+    ekstern: z.boolean().optional().describe("True når et eksternt firma gjør oppgaven. Da teller den ikke i egne timer (estimerteTimer tømmes), og start og frist er når firmaet gjør jobben."),
+    firma: z.string().max(100).nullable().optional().describe("Navnet på det eksterne firmaet. Bare med ekstern: true."),
   };
 
   // Pause, avhengigheter og prosent ferdig sendes bare videre når de er nevnt, så en endring av andre felt lar dem stå.
-  function pauseOgAvhengighet(felt: { pauset?: boolean; pauseTil?: string | null; pauseFra?: string | null; avhengerAv?: number[]; prosentFerdig?: number }): Partial<OppgaveInput> {
+  function pauseOgAvhengighet(felt: { pauset?: boolean; pauseTil?: string | null; pauseFra?: string | null; avhengerAv?: number[]; prosentFerdig?: number; ekstern?: boolean; firma?: string | null }): Partial<OppgaveInput> {
     return {
+      ...(felt.ekstern === undefined ? {} : { ekstern: felt.ekstern }),
+      ...(felt.firma === undefined ? {} : { firma: felt.firma }),
       ...(felt.prosentFerdig === undefined ? {} : { prosentFerdig: felt.prosentFerdig }),
       ...(felt.pauset === undefined ? {} : { pauset: felt.pauset, pauseTil: felt.pauseTil ?? null, pauseFra: felt.pauseFra ?? null }),
       ...(felt.avhengerAv === undefined ? {} : { avhengerAvIder: felt.avhengerAv }),

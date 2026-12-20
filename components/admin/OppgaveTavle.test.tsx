@@ -31,7 +31,7 @@ import { manedsRutenett } from "@/app/admin/(protected)/kalender/kalenderOppgave
 function oppgave(id: number, felter: Partial<OppgaveKort>): OppgaveKort {
   return {
     id, eiendomId: 1, eiendomTittel: "Spjelkavika", tittel: `Oppgave ${id}`, beskrivelse: null, delprosjektId: null,
-    delprosjektNavn: null, ansvarlige: [], estimerteTimer: null, estimertKostnad: null, start: null, frist: null, status: "apen", pauset: false, pauseTil: null, pauseFra: null, prosentFerdig: 0, avhengerAv: [], ...felter,
+    delprosjektNavn: null, ansvarlige: [], estimerteTimer: null, estimertKostnad: null, start: null, frist: null, status: "apen", pauset: false, pauseTil: null, pauseFra: null, prosentFerdig: 0, ekstern: false, firma: null, avhengerAv: [], ...felter,
   };
 }
 
@@ -190,5 +190,13 @@ describe("OppgaveTavle", () => {
     expect(html).not.toContain("Prosent ferdig for «Rive»");
     const liste = tegn({ start: { visning: "liste" }, oppgaver: [oppgave(1, { tittel: "Sparkle", estimerteTimer: 10, prosentFerdig: 40 })] });
     expect(liste).toContain("40 % ferdig · 6 t igjen");
+  });
+
+  it("merker oppgaver et eksternt firma gjør med firmanavnet, uten timer", () => {
+    const html = tegn({
+      oppgaver: [oppgave(1, { tittel: "Bytte rør", ekstern: true, firma: "Rørlegger Hansen AS" }), oppgave(2, { tittel: "Male", estimerteTimer: 8 })],
+    });
+    expect(html.split("data-ekstern").length - 1).toBe(1);
+    expect(html).toContain("Ekstern: Rørlegger Hansen AS");
   });
 });

@@ -216,6 +216,11 @@ export default function DagDetaljer({
                   {o.frist ? ` · Ferdig ${formaterDatoNorsk(o.frist)}` : ""}
                   {o.ansvarlige.length > 0 ? ` · ${o.ansvarlige.map((a) => a.navn).join(", ")}` : ""}
                 </span>
+                {o.ekstern && (
+                  <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-violet-100 text-violet-800 dark:bg-violet-400/15 dark:text-violet-300">
+                    {o.firma ? `Ekstern: ${o.firma}` : "Ekstern"}
+                  </span>
+                )}
                 {o.paPause && (
                   <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300">
                     På pause

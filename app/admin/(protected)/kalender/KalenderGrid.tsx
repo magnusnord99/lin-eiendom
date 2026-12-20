@@ -464,6 +464,7 @@ export default function KalenderGrid({
       pauset: o.pauset,
       pauseTil: o.pauseTil,
       pauseFra: o.pauseFra,
+      ekstern: o.ekstern,
     }));
     // Én rad per person og dag. En stripe som er dratt over en annen vinner dagen.
     const perDag = new Map<string, PlanTilg>();

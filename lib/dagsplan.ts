@@ -10,7 +10,8 @@ export const DAGSPLAN_FEIL = "Fant ikke raden i dagsplanen.";
 export const DAGSPLAN_OPPGAVE_FEIL = "Fant ikke oppgaven.";
 export const DAGSPLAN_BRUKER_FEIL = "Fant ikke personen.";
 export const DAGSPLAN_TIMER_FEIL = "Timer må være et tall fra 0 til 24.";
-export const DAGSPLAN_BRUKERFEIL: readonly string[] = [DAGSPLAN_FEIL, DAGSPLAN_OPPGAVE_FEIL, DAGSPLAN_BRUKER_FEIL, DAGSPLAN_TIMER_FEIL];
+export const DAGSPLAN_EKSTERN_FEIL = "Oppgaven gjøres av et eksternt firma og kan ikke settes på en av dere.";
+export const DAGSPLAN_BRUKERFEIL: readonly string[] = [DAGSPLAN_FEIL, DAGSPLAN_OPPGAVE_FEIL, DAGSPLAN_BRUKER_FEIL, DAGSPLAN_TIMER_FEIL, DAGSPLAN_EKSTERN_FEIL];
 
 export type PlanRad = {
   id: number;
@@ -118,8 +119,9 @@ export async function hentDagsplan(prisma: PrismaClient, dato: Date): Promise<Pl
 export async function leggTilIDagsplan(prisma: PrismaClient, input: { dato: Date; oppgaveId: number; brukerId: number }): Promise<void> {
   const { dato, oppgaveId, brukerId } = input;
   await prisma.$transaction(async (tx) => {
-    const oppgave = await tx.oppgave.findUnique({ where: { id: oppgaveId }, select: { estimerteTimer: true, prosentFerdig: true, status: true } });
+    const oppgave = await tx.oppgave.findUnique({ where: { id: oppgaveId }, select: { estimerteTimer: true, prosentFerdig: true, status: true, ekstern: true } });
     if (!oppgave) throw new Error(DAGSPLAN_OPPGAVE_FEIL);
+    if (oppgave.ekstern) throw new Error(DAGSPLAN_EKSTERN_FEIL);
     if (!(await tx.adminUser.findUnique({ where: { id: brukerId }, select: { id: true } }))) throw new Error(DAGSPLAN_BRUKER_FEIL);
 
     const andre = await tx.planlagtArbeid.findMany({ where: { dato, oppgaveId }, select: { brukerId: true, gjorFerdig: true } });

@@ -24,6 +24,8 @@ export type PlanOppgave = {
   pauseTil?: string | null;
   // Dagen pausen starter (null = fra begynnelsen).
   pauseFra?: string | null;
+  // Gjøres av et eksternt firma. Teller ikke i timene.
+  ekstern?: boolean;
 };
 
 export type PlanTilg = {
@@ -36,12 +38,14 @@ export type PlanTilg = {
 
 export type Fordeling =
   | { type: "fordelt"; dager: string[]; timerPerDag: number; personer: number[]; timerPerPersonPerDag: number }
-  | { type: "uten_estimat" | "uten_periode" | "forfalt" | "pauset" };
+  | { type: "uten_estimat" | "uten_periode" | "forfalt" | "pauset" | "ekstern" };
 
 // Timene som er igjen fordeles jevnt på dagene som gjenstår (fra i dag eller start, til
 // ferdig), helger medregnet, og likt mellom de ansvarlige. Dager oppgaven er på
 // pause får ingen timer. Dekker pausen alle dagene som gjenstår, fordeles den ikke.
+// Oppgaver et eksternt firma gjør fordeles aldri: de tar ikke av vår tid.
 export function fordelTimer(oppgave: PlanOppgave, iDag: string): Fordeling {
+  if (oppgave.ekstern) return { type: "ekstern" };
   if (oppgave.estimerteTimer == null) return { type: "uten_estimat" };
   if (!oppgave.start || !oppgave.frist) return { type: "uten_periode" };
   if (oppgave.frist < iDag) return { type: "forfalt" };
@@ -149,6 +153,7 @@ export type Oppsummering = {
     utenPeriode: { antall: number; timer: number };
     forfalt: { antall: number; timer: number };
     pauset: { antall: number; timer: number };
+    ekstern: { antall: number };
   };
 };
 
@@ -217,10 +222,12 @@ export function tellUtenfor(oppgaver: PlanOppgave[], iDag: string): Oppsummering
     utenPeriode: { antall: 0, timer: 0 },
     forfalt: { antall: 0, timer: 0 },
     pauset: { antall: 0, timer: 0 },
+    ekstern: { antall: 0 },
   };
   for (const oppgave of oppgaver) {
     const type = fordelTimer(oppgave, iDag).type;
-    if (type === "uten_estimat") utenfor.utenEstimat.antall += 1;
+    if (type === "ekstern") utenfor.ekstern.antall += 1;
+    else if (type === "uten_estimat") utenfor.utenEstimat.antall += 1;
     else if (type !== "fordelt") {
       const gruppe = type === "uten_periode" ? utenfor.utenPeriode : type === "forfalt" ? utenfor.forfalt : utenfor.pauset;
       gruppe.antall += 1;

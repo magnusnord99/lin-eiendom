@@ -28,6 +28,8 @@ import {
   AVHENGIGHET_SELV_FEIL,
   AVHENGIGHET_HUS_FEIL,
   AVHENGIGHET_RING_FEIL,
+  FIRMA_FEIL,
+  firmaerFra,
   type OppgaveInput,
 } from "./oppgave";
 
@@ -466,5 +468,56 @@ describe("prosent ferdig", () => {
     await opprettOppgave(prisma, eiendom.id, { ...grunn, estimerteTimer: 4 });
     const oppgaver = await hentOppgaverForEiendom(prisma, eiendom.id);
     expect(summerGjenstaaendePer(oppgaver, new Date("2026-11-29T00:00:00.000Z")).timer).toBe(10);
+  });
+});
+
+describe("eksterne firma", () => {
+  it("validerer valget og firmanavnet", () => {
+    expect(validerOppgave({ ...grunn, ekstern: true, firma: "Rørlegger Hansen AS" })).toBeNull();
+    expect(validerOppgave({ ...grunn, ekstern: true, firma: null })).toBeNull();
+    expect(validerOppgave({ ...grunn, ekstern: true, firma: "x".repeat(101) })).toBe(FIRMA_FEIL);
+    expect(validerOppgave({ ...grunn, ekstern: "ja" as never })).not.toBeNull();
+  });
+
+  it("lagrer firmaet, tømmer timene og holder dem utenfor summen", async () => {
+    const { prisma, eiendom } = await oppsett();
+    const { id } = await opprettOppgave(prisma, eiendom.id, {
+      ...grunn, tittel: "Bytte rør", estimerteTimer: 12, estimertKostnad: 40_000, start: "2027-01-11", frist: "2027-01-13", ekstern: true, firma: "  Rørlegger Hansen AS ",
+    });
+    await opprettOppgave(prisma, eiendom.id, { ...grunn, tittel: "Male", estimerteTimer: 8 });
+
+    const oppgaver = await hentOppgaverForEiendom(prisma, eiendom.id);
+    const ror = oppgaver.find((o) => o.id === id)!;
+    expect(ror).toMatchObject({ ekstern: true, firma: "Rørlegger Hansen AS", estimerteTimer: null, estimertKostnad: 40_000 });
+    expect(gjenstaendeTimer(ror)).toBeNull();
+    expect(gjenstaendeTimer({ estimerteTimer: 12, ekstern: true })).toBeNull();
+    expect(tilOppgaveKort(ror)).toMatchObject({ ekstern: true, firma: "Rørlegger Hansen AS", start: "2027-01-11", frist: "2027-01-13" });
+    expect(firmaerFra(oppgaver)).toEqual(["Rørlegger Hansen AS"]);
+
+    // Oppgaven teller i antall og kostnad, men ikke i timene.
+    expect(summerGjenstaaendePer(oppgaver, new Date("2026-12-20T00:00:00.000Z"))).toMatchObject({ antall: 2, timer: 8, kostnad: 40_000 });
+  });
+
+  it("lar valget stå når det ikke er nevnt, og fjerner firmaet når oppgaven tas tilbake", async () => {
+    const { prisma, eiendom } = await oppsett();
+    const { id } = await opprettOppgave(prisma, eiendom.id, { ...grunn, ekstern: true, firma: "Elektriker AS" });
+
+    // En endring som ikke nevner ekstern (som fra Claude) rører ikke valget, og gir ikke timer.
+    await oppdaterOppgave(prisma, id, { ...grunn, tittel: "Ny tittel", estimerteTimer: 5 });
+    let [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
+    expect(o).toMatchObject({ tittel: "Ny tittel", ekstern: true, firma: "Elektriker AS", estimerteTimer: null });
+
+    await oppdaterOppgave(prisma, id, { ...grunn, estimerteTimer: 5, ekstern: false });
+    [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
+    expect(o).toMatchObject({ ekstern: false, firma: null, estimerteTimer: 5 });
+  });
+
+  it("tar oppgaven ut av dagsplanene når den blir ekstern", async () => {
+    const { prisma, eiendom, magnus } = await oppsett();
+    const { id } = await opprettOppgave(prisma, eiendom.id, { ...grunn, estimerteTimer: 6 });
+    await prisma.planlagtArbeid.create({ data: { dato: new Date("2027-01-11T00:00:00.000Z"), oppgaveId: id, brukerId: magnus.id, gjorFerdig: true } });
+
+    await oppdaterOppgave(prisma, id, { ...grunn, ekstern: true, firma: "Maler AS" });
+    expect(await prisma.planlagtArbeid.count({ where: { oppgaveId: id } })).toBe(0);
   });
 });

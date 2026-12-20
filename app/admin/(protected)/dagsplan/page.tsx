@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { hentOppgaver, tilOppgaveKort, oppgaveTilstand, gjenstaendeTimer } from "@/lib/oppgave";
+import { hentOppgaver, tilOppgaveKort, oppgaveTilstand, gjenstaendeTimer, oppgavePeriode } from "@/lib/oppgave";
 import { hentTilgjengelighetForPeriode } from "@/lib/tilgjengelighet";
 import { beregnDagsplan, hentDagsplan } from "@/lib/dagsplan";
 import { leggTilDager } from "@/lib/kalenderstriper";
@@ -30,9 +30,17 @@ export default async function DagsplanPage({
 
   const iPlanen = new Set(planRader.map((rad) => rad.oppgaveId));
   // Uferdige oppgaver kan dras inn. Ferdige vises bare hvis de allerede står i planen.
-  const oppgaver: TavleOppgave[] = oppgaveRader
-    .map(tilOppgaveKort)
-    .filter((o) => o.status !== "ferdig" || iPlanen.has(o.id))
+  const kort = oppgaveRader.map(tilOppgaveKort);
+  // Det eksterne firma gjør denne dagen. Vises til orientering, og kan ikke dras inn på noen av oss.
+  const eksterne = kort
+    .filter((o) => {
+      if (!o.ekstern) return false;
+      const periode = oppgavePeriode(o, dato);
+      return periode != null && periode.fra <= dato && periode.til >= dato;
+    })
+    .map((o) => ({ id: o.id, tittel: o.tittel, firma: o.firma, eiendomId: o.eiendomId, eiendomTittel: o.eiendomTittel }));
+  const oppgaver: TavleOppgave[] = kort
+    .filter((o) => !o.ekstern && (o.status !== "ferdig" || iPlanen.has(o.id)))
     .map((o) => ({
       id: o.id,
       tittel: o.tittel,
@@ -73,6 +81,7 @@ export default async function DagsplanPage({
         brukere={brukere}
         personer={personer}
         tilgjengelighet={tilg}
+        eksterne={eksterne}
       />
     </div>
   );
