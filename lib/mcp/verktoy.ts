@@ -3,7 +3,9 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { PrismaClient, Prisma } from "@/app/generated/prisma/client";
 import type { McpBruker } from "./tilgang";
 import { Brukerfeil, Innhold, datoSkjema, idSkjema, iso, osloIDag, tilDato, type Merknader, type Verktoysett } from "./felles";
+import { registrerDagsplanverktoy } from "./dagsplan";
 import { registrerFilverktoy } from "./filer";
+import { registrerHandlelisteverktoy } from "./handleliste";
 import { finnMaal, maalSkjema, registrerTimerverktoy, stempletInn } from "./timer";
 import { erGyldigBelop, MAKS_BELOP } from "@/lib/penger";
 import { validerStatusForSkriving, resolverEffektivStatus, statusLabel, ALLE_STATUSER } from "@/lib/eiendom-status";
@@ -889,6 +891,8 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
   const sett: Verktoysett = { prisma, bruker, verktoy, krevEiendom, krevDelprosjekt, finnBruker };
   registrerFilverktoy(sett);
   registrerTimerverktoy(sett);
+  registrerDagsplanverktoy(sett);
+  registrerHandlelisteverktoy(sett);
 
   verktoy("list_henvendelser", "Lister henvendelser fra kontaktskjemaet på nettsiden, nyeste først.", { kunUleste: z.boolean().default(false), maks: z.number().int().min(1).max(200).default(50) }, {},
     async ({ kunUleste, maks }) =>

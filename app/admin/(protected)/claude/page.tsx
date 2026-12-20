@@ -22,7 +22,7 @@ export default async function ClaudePage() {
       <h1 className="text-2xl font-bold text-[var(--foreground)] mb-2">Claude</h1>
       <p className="text-sm text-[var(--muted)] mb-8 max-w-2xl">
         Koble Claude til Yappuccino Admin, så kan du be Claude føre utgifter og timer, lage oppgaver, slå opp tall og mer. Tilkoblingen er personlig:
-        Claude handler som deg, {navn}, og kan gjøre det du selv kan gjøre her. Filopplasting og brukeradministrasjon er ikke med.
+        Claude handler som deg, {navn}, og kan gjøre det du selv kan gjøre her. Brukeradministrasjon er ikke med. Filer kan lastes opp og leses fra Claude Code på maskinen din.
       </p>
       <ClaudePanel
         mcpUrl={`${basis}/api/mcp`}

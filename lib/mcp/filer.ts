@@ -59,7 +59,7 @@ export function registrerFilverktoy({ prisma, bruker, verktoy, krevEiendom }: Ve
       const { adresse, utloper } = await lagOpplastingsadresse(sti, maksByte);
       return {
         sti, adresse, utloper: utloper.toISOString(), maksByte,
-        slikSendesFilen: `curl -sS --fail-with-body -X PUT -H "Content-Type: ${mimeType}" --upload-file "<filen>" "<adresse>"`,
+        slikSendesFilen: `curl -sS --fail-with-body -X PUT -H "Content-Type: ${mimeType}" --data-binary "@<filen>" "<adresse>"`,
         nesteSteg: { dokument: "registrer_dokument", bilde: "registrer_bilde", kvittering: "lagre_kvittering" }[type],
       };
     }
