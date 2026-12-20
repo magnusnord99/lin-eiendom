@@ -97,8 +97,12 @@ model AdminUser {
   passord            String
   navn               String
   rolle              String             @default("eier")
+  // E-postsignaturen: stillingen og telefonnummeret som står under navnet.
+  signaturTittel     String?
+  signaturTelefon    String?
   opprettet          DateTime           @default(now())
   timeregistreringer Timeregistrering[]
+  innstempling       Innstempling?
   kapitalinnskudd    Kapitalinnskudd[]
   utgifterBetalt     Utgift[]           @relation("UtgiftBetaltAv")
   dokumenter         Dokument[]
@@ -127,6 +131,7 @@ model Delprosjekt {
   opprettet          DateTime           @default(now())
   oppdatert          DateTime           @updatedAt
   timeregistreringer Timeregistrering[]
+  innstemplinger     Innstempling[]
   utgifter           Utgift[]
   dokumenter         Dokument[]
   budsjettposter     Budsjettpost[]
@@ -171,8 +176,22 @@ model Timeregistrering {
   dato          DateTime
   antallTimer   Float
   beskrivelse   String?
+  // Satt når timene er ført med klokken (inn og ut), ellers tomme.
+  klokketInn    DateTime?
+  klokketUt     DateTime?
   opprettet     DateTime    @default(now())
   oppdatert     DateTime    @updatedAt
+}
+
+// En bruker som er klokket inn akkurat nå. Raden blir til en Timeregistrering og
+// slettes når brukeren klokker ut, så hver bruker har høyst én.
+model Innstempling {
+  id            Int         @id @default(autoincrement())
+  brukerId      Int         @unique
+  bruker        AdminUser   @relation(fields: [brukerId], references: [id], onDelete: Cascade)
+  delprosjektId Int
+  delprosjekt   Delprosjekt @relation(fields: [delprosjektId], references: [id], onDelete: Cascade)
+  startet       DateTime    @default(now())
 }
 
 model Kapitalinnskudd {
@@ -218,9 +237,22 @@ model Dokument {
   blobPathname        String
   mimeType            String
   storrelse           Int
+  // Mappen dokumentet ligger i, f.eks. «Boligmappe/Tegninger». Null = øverste nivå.
+  mappe               String?
+  // Bildedokumentasjon (kategori «dokumentasjon»): rommet bildet er tatt i, hva det
+  // viser (flere temaer skilt med komma), en kort tekst og et lite forhåndsbilde.
+  rom                 String?
+  tema                String?
+  beskrivelse         String?
+  miniatyrPathname    String?
+  // E-postvedlegget dokumentet ble lagret fra, når det kom inn på e-post.
+  epostVedleggId      Int?
   opplastetAvBrukerId Int
   opplastetAvBruker   AdminUser    @relation(fields: [opplastetAvBrukerId], references: [id])
   opprettet           DateTime     @default(now())
+
+  @@index([eiendomId, kategori])
+  @@index([epostVedleggId])
 }
 
 model Tilgjengelighet {
@@ -693,4 +725,52 @@ model PlanlagtArbeid {
 
   @@unique([dato, oppgaveId, brukerId])
   @@index([dato])
+}
+
+// Felles handleliste: varer som skal kjøpes en bestemt dag. Ikke knyttet til bolig
+// ennå. Brukerne lagres som id uten relasjon, så en slettet bruker ikke tar varene med seg.
+model HandlelisteVare {
+  id          Int       @id @default(autoincrement())
+  // Dagen varen hører til, "YYYY-MM-DD" i norsk tid.
+  dato        String
+  // Fritekst, gjerne med en nettadresse i.
+  tekst       String
+  rekkefolge  Int       @default(0)
+  kjopt       Boolean   @default(false)
+  kjoptAvId   Int?
+  kjoptTid    DateTime?
+  lagtTilAvId Int?
+  // Lista på dagen varen står i. Null regnes som dagens første liste.
+  listeId     Int?
+  butikkId    Int?
+  // Satt når varen er slettet. Beholdes en stund så slettingen kan angres.
+  slettet     DateTime?
+  opprettet   DateTime  @default(now())
+  oppdatert   DateTime  @updatedAt
+
+  @@index([dato, rekkefolge])
+  @@index([kjopt, dato])
+  @@index([listeId])
+  @@index([butikkId])
+}
+
+// En av handlelistene på en dag, for når de handler flere ganger samme dag.
+model HandlelisteListe {
+  id         Int      @id @default(autoincrement())
+  dato       String
+  navn       String
+  rekkefolge Int      @default(0)
+  opprettet  DateTime @default(now())
+
+  @@index([dato, rekkefolge])
+}
+
+// Butikker som er brukt før, felles for alle, så navnet kan velges i stedet for å skrives.
+model HandlelisteButikk {
+  id        Int      @id @default(autoincrement())
+  navn      String
+  // Navnet i små bokstaver uten ekstra mellomrom, så «Byggern» og «byggern» blir samme butikk.
+  nokkel    String   @unique
+  sistBrukt DateTime @default(now())
+  opprettet DateTime @default(now())
 }

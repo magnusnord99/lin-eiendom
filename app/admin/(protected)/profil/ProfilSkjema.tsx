@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { Moon, Sun } from "lucide-react";
-import { oppdaterNavnAction, byttEpostAction, byttPassordAction, type ProfilResultat } from "./actions";
+import { oppdaterNavnAction, byttEpostAction, byttPassordAction, oppdaterSignaturAction, type ProfilResultat } from "./actions";
+import { SIGNATUR_TITLER, lagSignatur, normaliserTelefon } from "@/lib/signatur";
 
 const inputKlasse =
   "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-[var(--card)]";
@@ -176,5 +177,95 @@ export function Utseende() {
         Logg ut
       </button>
     </div>
+  );
+}
+
+const EGEN_TITTEL = "__egen";
+
+// Signaturen følger en fast mal. Brukeren velger bare rolle og telefonnummer.
+export function SignaturSkjema({
+  navn,
+  tittel,
+  telefon,
+  avsenderadresse,
+}: {
+  navn: string;
+  tittel: string | null;
+  telefon: string | null;
+  avsenderadresse: string;
+}) {
+  const router = useRouter();
+  const erStandard = tittel == null || (SIGNATUR_TITLER as readonly string[]).includes(tittel);
+  const [valg, setValg] = useState(tittel == null ? "" : erStandard ? tittel : EGEN_TITTEL);
+  const [egen, setEgen] = useState(erStandard ? "" : (tittel ?? ""));
+  const [tlf, setTlf] = useState(telefon ?? "");
+  const { laster, feil, lagret, send } = useSkjema();
+
+  const valgtTittel = valg === EGEN_TITTEL ? egen.trim() : valg;
+  // Forhåndsvisningen viser nummeret slik det blir lagret, når det er gyldig.
+  let visTlf: string | null = tlf.trim() || null;
+  try {
+    visTlf = normaliserTelefon(tlf);
+  } catch {
+    // Ugyldig nummer: vis det som skrevet, så feilen kommer ved lagring.
+  }
+
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (await send(() => oppdaterSignaturAction(valgtTittel, tlf), "Signaturen er lagret.")) router.refresh();
+      }}
+    >
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label htmlFor="signatur-rolle" className={labelKlasse}>Rolle</label>
+          <select id="signatur-rolle" value={valg} onChange={(e) => setValg(e.target.value)} className={inputKlasse}>
+            <option value="">Ingen rolle</option>
+            {SIGNATUR_TITLER.map((t) => (
+              <option key={t} value={t}>{t}</option>
+            ))}
+            <option value={EGEN_TITTEL}>Annen rolle …</option>
+          </select>
+          {valg === EGEN_TITTEL && (
+            <input
+              aria-label="Egen rolle"
+              value={egen}
+              onChange={(e) => setEgen(e.target.value)}
+              maxLength={60}
+              placeholder="F.eks. Tømrer"
+              className={`${inputKlasse} mt-2`}
+            />
+          )}
+        </div>
+        <div>
+          <label htmlFor="signatur-telefon" className={labelKlasse}>Telefon</label>
+          <input
+            id="signatur-telefon"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            value={tlf}
+            onChange={(e) => setTlf(e.target.value)}
+            placeholder="912 34 567"
+            className={inputKlasse}
+          />
+        </div>
+      </div>
+
+      <div>
+        <p className={labelKlasse}>Slik blir signaturen</p>
+        <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-[var(--foreground)] bg-[var(--surface)] border border-[var(--border)] rounded-md px-4 py-3">
+          {lagSignatur({ navn, tittel: valgtTittel || null, telefon: visTlf }, avsenderadresse)}
+        </pre>
+        <p className="text-xs text-[var(--muted)] mt-1">Navnet hentes fra profilen. Adressen er postkassen e-posten sendes fra.</p>
+      </div>
+
+      <Status feil={feil} lagret={lagret} />
+      <button type="submit" disabled={laster} className={knappKlasse}>
+        {laster ? "Lagrer..." : "Lagre signatur"}
+      </button>
+    </form>
   );
 }

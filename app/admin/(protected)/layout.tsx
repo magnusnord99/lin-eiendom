@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { tellUlest } from "@/lib/innboks/postkasse";
 import { tellUlesteMeldinger } from "@/lib/chat";
 import { hentVisningsnavn } from "@/lib/profil";
+import { hentAktivStempling } from "@/lib/stempling";
 import AdminNavbar from "./AdminNavbar";
 import OnskeBoble from "@/components/admin/OnskeBoble";
 
@@ -27,16 +28,17 @@ export default async function AdminProtectedLayout({ children }: { children: Rea
 
   // Merket i menyen skal aldri kunne ta ned resten av admin.
   const brukerId = parseInt(session.user.id, 10);
-  const [ulestEpost, ulestChat, navn] = await Promise.all([
+  const [ulestEpost, ulestChat, navn, stempling] = await Promise.all([
     tellUlest(prisma, brukerId).catch(() => 0),
     tellUlesteMeldinger(prisma, brukerId).catch(() => 0),
     // Navnet i sesjonen er fra innloggingen; databasen har det brukeren sist lagret.
     hentVisningsnavn(prisma, brukerId).catch(() => null),
+    hentAktivStempling(prisma, brukerId).catch(() => null),
   ]);
 
   return (
     <div className="min-h-screen bg-[var(--surface)]">
-      <AdminNavbar brukerNavn={navn ?? session.user?.name ?? "Ukjent bruker"} ulestEpost={ulestEpost} ulestChat={ulestChat} />
+      <AdminNavbar brukerNavn={navn ?? session.user?.name ?? "Ukjent bruker"} ulestEpost={ulestEpost} ulestChat={ulestChat} klokketInnSiden={stempling?.startet ?? null} />
       {/* Luft nederst så tilbakemeldingsboblen ikke dekker det siste på siden. */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-8 pb-24">
         {children}

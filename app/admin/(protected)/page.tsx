@@ -7,6 +7,7 @@ import {
 } from "@/lib/dashboard";
 import { hentKommendeArbeidshendelser } from "@/lib/arbeidshendelse";
 import Link from "next/link";
+import BoligLenke from "@/components/admin/BoligLenke";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { hentPlanForBruker } from "@/lib/dagsplan";
@@ -164,7 +165,7 @@ export default async function AdminDashboard() {
           {sisteeBoliger.map((bolig) => (
             <div key={bolig.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 sm:px-6 py-4">
               <div className="min-w-0">
-                <p className="font-medium text-sm text-[var(--foreground)]">{bolig.tittel}</p>
+                <p className="font-medium text-sm text-[var(--foreground)]"><BoligLenke id={bolig.id} tittel={bolig.tittel} /></p>
                 <p className="text-xs text-[var(--muted)]">{bolig.adresse}, {bolig.by}</p>
               </div>
               <div className="flex items-center gap-3 whitespace-nowrap">

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { krevInnloggetSesjon } from "@/lib/auth";
 import { oppdaterNavn, byttEpost, byttPassord, PROFIL_MELDINGER } from "@/lib/profil";
 import { validerPassord } from "@/lib/invitasjon";
+import { oppdaterSignatur, TELEFON_FEIL, TITTEL_FEIL } from "@/lib/signatur";
 
 export type ProfilResultat = { ok: true } | { ok: false; feilmelding: string };
 
@@ -21,7 +22,7 @@ async function utfor(hva: string, handling: () => Promise<void>): Promise<Profil
     revalidatePath("/admin", "layout");
     return { ok: true };
   } catch (err) {
-    if (err instanceof Error && PROFIL_MELDINGER.includes(err.message)) return { ok: false, feilmelding: err.message };
+    if (err instanceof Error && [...PROFIL_MELDINGER, TITTEL_FEIL, TELEFON_FEIL].includes(err.message)) return { ok: false, feilmelding: err.message };
     console.error(`Uventet feil ved ${hva}:`, err);
     return { ok: false, feilmelding: "Noe gikk galt. Prøv igjen." };
   }
@@ -42,4 +43,9 @@ export async function byttPassordAction(gjeldende: string, nytt: string): Promis
   const feil = validerPassord(nytt);
   if (feil) return { ok: false, feilmelding: feil };
   return utfor("bytte av passord", () => byttPassord(prisma, id, gjeldende, nytt));
+}
+
+export async function oppdaterSignaturAction(tittel: string, telefon: string): Promise<ProfilResultat> {
+  const id = await krevBrukerId();
+  return utfor("endring av signatur", () => oppdaterSignatur(prisma, id, { tittel, telefon }));
 }

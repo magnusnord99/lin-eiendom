@@ -27,8 +27,23 @@ export default function EpostInnhold({ html, tekst, vedleggAdresse, innebygde }:
   const vedLasting = useCallback(() => {
     const dok = ramme.current?.contentDocument;
     if (!dok?.documentElement) return;
+    // Brede nyhetsbrev skaleres ned til rammen, som i Mail, i stedet for å rulle sidelengs.
+    const tilpass = () => {
+      const ramme_ = ramme.current;
+      if (!ramme_ || !dok.body) return;
+      dok.body.style.zoom = "";
+      const bredde = ramme_.clientWidth;
+      const innhold = dok.documentElement.scrollWidth;
+      if (innhold > bredde + 2) dok.body.style.zoom = String(Math.max(0.3, bredde / innhold));
+    };
     const maal = () => setHoyde(Math.max(60, dok.documentElement.scrollHeight));
+    tilpass();
     maal();
+    // Bildene kan endre bredden når de lastes.
+    dok.querySelectorAll("img").forEach((bilde) => bilde.addEventListener("load", () => {
+      tilpass();
+      maal();
+    }, { once: true }));
 
     observator.current?.disconnect();
     if (dok.body && typeof ResizeObserver !== "undefined") {
@@ -38,6 +53,12 @@ export default function EpostInnhold({ html, tekst, vedleggAdresse, innebygde }:
   }, []);
 
   useEffect(() => () => observator.current?.disconnect(), []);
+
+  // Rammen kan være ferdig lastet før siden er klar til å lytte (tegnet på tjeneren),
+  // og da kommer aldri onLoad. Mål den i så fall her.
+  useEffect(() => {
+    if (ramme.current?.contentDocument?.readyState === "complete") vedLasting();
+  }, [dokument, vedLasting]);
 
   if (!dokument) {
     return (

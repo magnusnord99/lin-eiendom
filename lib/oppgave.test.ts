@@ -17,6 +17,7 @@ import {
   OPPGAVE_FEIL,
   settOppgavePause,
   settOppgaveFremdrift,
+  statusForFremdrift,
   gjenstaendeTimer,
   FREMDRIFT_FEIL,
   erPaPause,
@@ -422,18 +423,30 @@ describe("prosent ferdig", () => {
 
     await settOppgaveFremdrift(prisma, id, 0);
     [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
-    expect(o).toMatchObject({ prosentFerdig: 0, status: "pagar" });
+    expect(o).toMatchObject({ prosentFerdig: 0, status: "apen" });
 
     await expect(settOppgaveFremdrift(prisma, id, 101)).rejects.toThrow(FREMDRIFT_FEIL);
     await expect(settOppgaveFremdrift(prisma, 9999, 50)).rejects.toThrow(OPPGAVE_FEIL);
   });
 
-  it("lar en ferdig oppgave stå som ferdig", async () => {
+  it("statusen følger skyveren: 0 er ikke startet, 100 er ferdig, ellers pågår", async () => {
+    expect([0, 5, 95, 100].map(statusForFremdrift)).toEqual(["apen", "pagar", "pagar", "ferdig"]);
+
     const { prisma, eiendom } = await oppsett();
-    const { id } = await opprettOppgave(prisma, eiendom.id, { ...grunn, status: "ferdig" });
-    await settOppgaveFremdrift(prisma, id, 50);
-    const [o] = await hentOppgaverForEiendom(prisma, eiendom.id);
-    expect(o).toMatchObject({ prosentFerdig: 50, status: "ferdig" });
+    const { id } = await opprettOppgave(prisma, eiendom.id, grunn);
+    const hent = () => prisma.oppgave.findUniqueOrThrow({ where: { id } });
+    const ferdigTid = new Date("2026-12-18T10:00:00.000Z");
+
+    await settOppgaveFremdrift(prisma, id, 100, ferdigTid);
+    expect(await hent()).toMatchObject({ prosentFerdig: 100, status: "ferdig", ferdigDato: ferdigTid });
+    // Lagret på nytt som ferdig beholder den dagen den ble ferdig.
+    await settOppgaveFremdrift(prisma, id, 100, new Date("2026-12-20T10:00:00.000Z"));
+    expect((await hent()).ferdigDato).toEqual(ferdigTid);
+
+    await settOppgaveFremdrift(prisma, id, 60);
+    expect(await hent()).toMatchObject({ prosentFerdig: 60, status: "pagar", ferdigDato: null });
+    await settOppgaveFremdrift(prisma, id, 0);
+    expect(await hent()).toMatchObject({ prosentFerdig: 0, status: "apen", ferdigDato: null });
   });
 
   it("lagres fra skjemaet, og står urørt når en endring ikke nevner den", async () => {

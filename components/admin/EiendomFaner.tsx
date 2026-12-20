@@ -11,6 +11,7 @@ export type EiendomFane =
   | "okonomi"
   | "fortjeneste"
   | "dokumenter"
+  | "bilder"
   | "lister"
   | "detaljer";
 
@@ -24,6 +25,7 @@ const FANER: Array<{ id: EiendomFane; label: string; sti: string }> = [
   { id: "okonomi", label: "Økonomi", sti: "/okonomi" },
   { id: "fortjeneste", label: "Fortjeneste", sti: "/fortjeneste" },
   { id: "dokumenter", label: "Dokumenter", sti: "/dokumenter" },
+  { id: "bilder", label: "Bilder", sti: "/bilder" },
   { id: "lister", label: "Lister", sti: "/lister" },
   { id: "detaljer", label: "Detaljer", sti: "" },
 ];
