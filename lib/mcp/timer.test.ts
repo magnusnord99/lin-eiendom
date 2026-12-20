@@ -21,6 +21,21 @@ describe("MCP: timer", () => {
     expect((await prisma.timeregistrering.findUniqueOrThrow({ where: { id } })).antallTimer).toBe(5.5);
   }, 60000);
 
+  it("bruker id-er bare som id-er, aldri som del av et navn", async () => {
+    const { prisma, magnus, eiendomId, bad } = await mcpOppsett();
+    // Hus 12 har ingen delprosjekter, og «12» finnes i navnet «KJV12».
+    await prisma.bolig.create({ data: { id: 12, tittel: "Nytt hus", adresse: "Vei 3", by: "Ålesund", type: "salg", status: "vurderes", beskrivelse: "" } });
+    for (const [verktoy, args] of [["stemple_inn", {}], ["registrer_timer", { timer: 2 }]] as const) {
+      expect((await magnus.kall(verktoy, { ...args, eiendomId: 12, prosjekt: "Bad" })).tekst).toContain("Eiendom 12");
+    }
+    expect((await prisma.innstempling.count()) + (await prisma.timeregistrering.count())).toBe(0);
+
+    // Et prosjekt med id-en i navnet tar ikke plassen til prosjektet med den id-en.
+    await magnus.kall("opprett_delprosjekt", { eiendomId, navn: `Soverom ${bad}` });
+    expect((await magnus.kall("registrer_timer", { timer: 2, delprosjektId: bad })).data).toMatchObject({ prosjekt: "Bad", hus: "KJV12" });
+    expect((await magnus.kall("registrer_timer", { timer: 2, delprosjektId: bad, eiendomId: 12 })).feil).toBe(true);
+  }, 60000);
+
   it("stempler inn, ut og avbryter", async () => {
     const { prisma, magnus, eiendomId } = await mcpOppsett();
     await magnus.kall("opprett_delprosjekt", { eiendomId, navn: "Kjøkken" });

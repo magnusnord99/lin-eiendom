@@ -13,16 +13,24 @@ export const maalSkjema = {
 export type Maal = { prosjekt?: string; hus?: string; eiendomId?: number; delprosjektId?: number };
 
 // Finner hus og prosjekt ut fra navn eller id. Er det tvetydig, kastes en feil som lister valgene.
-export async function finnMaal({ prisma, bruker }: Pick<Verktoysett, "prisma" | "bruker">, { prosjekt, hus, eiendomId, delprosjektId }: Maal) {
-  const grunnlag = await hentTimeforingGrunnlag(prisma, bruker.id, tilDato(osloIDag()));
-  const maal = losTimeforingMaal(grunnlag, {
-    hus: eiendomId != null ? String(eiendomId) : hus,
-    prosjekt: delprosjektId != null ? String(delprosjektId) : prosjekt,
-  });
-  if (!maal.ok) throw new Brukerfeil(maal.feilmelding);
-  if (delprosjektId != null && maal.delprosjekt.id !== delprosjektId) {
-    throw new Brukerfeil(`Delprosjekt ${delprosjektId} finnes ikke${eiendomId != null ? ` på eiendom ${eiendomId}` : ""}. Bruk mine_timer for å se prosjektene.`);
+// Id-er slås opp direkte: «12» som navn ville også truffet huset «KJV12».
+export async function finnMaal(
+  { prisma, bruker }: Pick<Verktoysett, "prisma" | "bruker">,
+  { prosjekt, hus, eiendomId, delprosjektId }: Maal
+): Promise<{ eiendom: { id: number; tittel: string }; delprosjekt: { id: number; navn: string } }> {
+  if (delprosjektId != null) {
+    const rad = await prisma.delprosjekt.findUnique({ where: { id: delprosjektId }, select: { id: true, navn: true, eiendom: { select: { id: true, tittel: true } } } });
+    if (!rad || (eiendomId != null && rad.eiendom.id !== eiendomId)) {
+      throw new Brukerfeil(`Delprosjekt ${delprosjektId} finnes ikke${eiendomId != null ? ` på eiendom ${eiendomId}` : ""}. Bruk hent_budsjett for å se delprosjektene.`);
+    }
+    return { eiendom: rad.eiendom, delprosjekt: { id: rad.id, navn: rad.navn } };
   }
+  const grunnlag = await hentTimeforingGrunnlag(prisma, bruker.id, tilDato(osloIDag()));
+  if (eiendomId != null && !grunnlag.eiendommer.some((e) => e.id === eiendomId)) {
+    throw new Brukerfeil(`Eiendom ${eiendomId} finnes ikke, eller den har ingen delprosjekter ennå. Bruk mine_timer for å se husene.`);
+  }
+  const maal = losTimeforingMaal(grunnlag, { hus: eiendomId != null ? String(eiendomId) : hus, prosjekt });
+  if (!maal.ok) throw new Brukerfeil(maal.feilmelding);
   return maal;
 }
 

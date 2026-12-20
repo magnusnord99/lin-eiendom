@@ -112,7 +112,7 @@ export function registrerFilverktoy({ prisma, bruker, verktoy, krevEiendom }: Ve
       sti: z.string().max(500).describe("Stien fra start_opplasting"),
       erstatt: z.boolean().default(false).describe("Må være true for å bytte ut en kvittering som alt ligger der. Bare når brukeren har bedt om det."),
     },
-    { skriver: true },
+    { skriver: true, sletter: true },
     async ({ utgiftId, sti, erstatt }) => {
       const prefiks = kvitteringsprefiks(bruker.id);
       const navn = sti.slice(prefiks.length);
@@ -120,7 +120,7 @@ export function registrerFilverktoy({ prisma, bruker, verktoy, krevEiendom }: Ve
       try {
         const utgift = await prisma.utgift.findUnique({ where: { id: utgiftId }, select: { kvitteringMimeType: true } });
         if (!utgift) throw new Brukerfeil(UTGIFT_FEIL);
-        if (utgift.kvitteringMimeType != null && !erstatt) throw new Brukerfeil("Utgiften har allerede en kvittering. Spør brukeren om den skal erstattes.");
+        if (utgift.kvitteringMimeType != null && !erstatt) throw new Brukerfeil("Utgiften har allerede en kvittering. Spør brukeren om den skal erstattes. Last i så fall opp filen på nytt og send erstatt: true.");
 
         const info = await head(sti).catch(() => null);
         if (!info) throw new Brukerfeil("Fant ikke den opplastede filen. Last den opp på nytt med start_opplasting.");
