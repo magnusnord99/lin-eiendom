@@ -56,7 +56,8 @@ export type TavleKalender = {
   ledigTelling: Record<string, number>;
   naavaerendeBrukerId: number | null;
 };
-export type TavleStart = { hus?: string; prosjekt?: string; ansvarlig?: string; visning?: string; vis?: string };
+// `oppgave` er id-en til en oppgave som skal åpnes med en gang (fra et varsel).
+export type TavleStart = { hus?: string; prosjekt?: string; ansvarlig?: string; visning?: string; vis?: string; oppgave?: string };
 
 // Utvalg etter hva som kan gjøres: alt, det som kan gjøres nå, det som venter på
 // andre oppgaver, eller det som er på pause.
@@ -446,6 +447,16 @@ export default function OppgaveTavle({
     setHarAutolagret(false);
     setFeil("");
   }
+
+  // En lenke med ?oppgave=<id> (fra et varsel) åpner oppgaven.
+  const apnetFraLenke = useRef(false);
+  useEffect(() => {
+    if (apnetFraLenke.current || !start.oppgave) return;
+    apnetFraLenke.current = true;
+    const oppgave = oppgaver.find((o) => String(o.id) === start.oppgave);
+    if (oppgave) startRedigering(oppgave);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function lukkSkjema() {
     setSkjema(null);
@@ -1189,7 +1200,7 @@ export default function OppgaveTavle({
               </div>
             </div>
 
-            {redigerId != null && <OppgaveChat oppgaveId={redigerId} />}
+            {redigerId != null && <OppgaveChat oppgaveId={redigerId} antall={meldinger[redigerId] ?? 0} />}
 
             {feil && <p role="alert" className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
             {redigerId != null && (

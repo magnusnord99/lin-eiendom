@@ -6,7 +6,7 @@ import { signOut } from "next-auth/react";
 import { usePathname } from "next/navigation";
 import { ExternalLink, LogOut, Menu, Settings, UserRound, X } from "lucide-react";
 import TemaKnapp from "@/components/TemaKnapp";
-import { CHAT_LEST } from "@/components/admin/chatHendelser";
+import { ChatMeny, VarselBjelle } from "@/components/admin/Toppmenyer";
 import { INNSTILLINGER_SIDER } from "@/components/admin/InnstillingerFaner";
 import { medgaatt, useNaa } from "@/components/admin/useNaa";
 
@@ -17,7 +17,6 @@ const LENKER = [
   { href: "/admin/okonomi", navn: "Økonomi" },
   { href: "/admin/kalender", navn: "Kalender" },
   { href: "/admin/handleliste", navn: "Handleliste" },
-  { href: "/admin/chat", navn: "Chat" },
   { href: "/admin/epost", navn: "E-post" },
   { href: "/admin/henvendelser", navn: "Henvendelser" },
 ] as const;
@@ -27,41 +26,6 @@ const mobilFarge = (aktiv: boolean) => (aktiv ? "bg-white/20 font-semibold" : "h
 
 const ikonKlasse = "p-2 rounded-md transition-colors";
 const ikonFarge = (aktiv: boolean) => (aktiv ? "bg-white/20 text-white" : "text-white/70 hover:text-white hover:bg-white/10");
-
-// Hvor ofte merket ved «Chat» ser etter nye meldinger.
-const CHAT_OPPDATERING_MS = 30_000;
-
-// Starter på tallet fra tjeneren og holder seg oppdatert mens siden står åpen.
-function useUlestChat(start: number): number {
-  const [hentet, setHentet] = useState<{ fra: number; ulest: number } | null>(null);
-
-  useEffect(() => {
-    let avbrutt = false;
-    async function hent() {
-      if (document.visibilityState !== "visible") return;
-      try {
-        const svar = await fetch("/api/chat/ulest", { cache: "no-store" });
-        if (!svar.ok || avbrutt) return;
-        const data: { ulest: number } = await svar.json();
-        setHentet({ fra: start, ulest: data.ulest });
-      } catch {
-        // Merket er ikke viktig nok til å vise feil. Neste runde prøver igjen.
-      }
-    }
-    const timer = setInterval(hent, CHAT_OPPDATERING_MS);
-    document.addEventListener("visibilitychange", hent);
-    window.addEventListener(CHAT_LEST, hent);
-    return () => {
-      avbrutt = true;
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", hent);
-      window.removeEventListener(CHAT_LEST, hent);
-    };
-  }, [start]);
-
-  // Et nytt tall fra tjeneren (ved navigering) er ferskere enn det som ble hentet før.
-  return hentet && hentet.fra === start ? hentet.ulest : start;
-}
 
 // Knappen til timeføringen. Er brukeren klokket inn, viser den tiden som har gått.
 function TimerKnapp({ aktiv, klokketInnSiden }: { aktiv: boolean; klokketInnSiden: string | null }) {
@@ -90,18 +54,19 @@ function TimerKnapp({ aktiv, klokketInnSiden }: { aktiv: boolean; klokketInnSide
 export default function AdminNavbar({
   brukerNavn,
   ulestEpost = 0,
-  ulestChat: ulestChatStart = 0,
+  ulestChat = 0,
+  ulestVarsler = 0,
   klokketInnSiden = null,
 }: {
   brukerNavn: string;
   ulestEpost?: number;
   ulestChat?: number;
+  ulestVarsler?: number;
   // Tidspunktet brukeren klokket inn, når klokken går.
   klokketInnSiden?: string | null;
 }) {
   const pathname = usePathname();
-  const ulestChat = useUlestChat(ulestChatStart);
-  const merker: Record<string, number> = { "/admin/epost": ulestEpost, "/admin/chat": ulestChat };
+  const merker: Record<string, number> = { "/admin/epost": ulestEpost };
   const iInnstillinger = INNSTILLINGER_SIDER.some((side) => pathname.startsWith(side.href));
   const iProfil = pathname.startsWith("/admin/profil");
   // Mobilmenyen: lukkes når man går til en annen side og med Escape.
@@ -152,6 +117,11 @@ export default function AdminNavbar({
               ))}
             </nav>
           </div>
+          {/* Chat og varsler står synlig på alle skjermstørrelser. */}
+          <div className="flex items-center gap-0.5 shrink-0">
+            <ChatMeny ulest={ulestChat} />
+            <VarselBjelle ulest={ulestVarsler} />
+          </div>
           <button
             type="button"
             onClick={() => setApenPaa(apen ? null : pathname)}
@@ -161,7 +131,7 @@ export default function AdminNavbar({
           >
             <span className="relative">
               Meny
-              {!apen && ulestEpost + ulestChat > 0 && <span aria-hidden="true" className="absolute -top-1 -right-2 w-2 h-2 rounded-full bg-white" />}
+              {!apen && ulestEpost > 0 && <span aria-hidden="true" className="absolute -top-1 -right-2 w-2 h-2 rounded-full bg-white" />}
             </span>
             {apen ? <X className="w-5 h-5" aria-hidden="true" /> : <Menu className="w-5 h-5" aria-hidden="true" />}
           </button>

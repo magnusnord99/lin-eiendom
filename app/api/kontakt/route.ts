@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Resend } from "resend";
+import { varsleOmHenvendelse, varsleTrygt } from "@/lib/varsler";
 
 export async function POST(req: NextRequest) {
   const { navn, epost, telefon, melding, boligId } = await req.json();
@@ -22,6 +23,7 @@ export async function POST(req: NextRequest) {
     await prisma.henvendelse.create({
       data: { navn, epost, telefon: telefon || null, adresse: adresse || null, tilstand: tilstand || null, melding },
     });
+    await varsleTrygt("henvendelse", () => varsleOmHenvendelse(prisma, { navn, melding, adresse }));
   } catch (e) {
     console.error("Feil ved lagring:", e);
   }

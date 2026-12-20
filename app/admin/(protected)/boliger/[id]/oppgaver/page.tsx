@@ -72,7 +72,7 @@ export default async function OppgaverPage({
           boliger: [{ id: eiendom.id, tittel: eiendom.tittel }],
           naavaerendeBrukerId: session?.user?.id ? Number(session.user.id) : null,
         }}
-        start={{ prosjekt: forste(sok.prosjekt), ansvarlig: forste(sok.ansvarlig), visning: forste(sok.visning), vis: forste(sok.vis) }}
+        start={{ prosjekt: forste(sok.prosjekt), ansvarlig: forste(sok.ansvarlig), visning: forste(sok.visning), vis: forste(sok.vis), oppgave: forste(sok.oppgave) }}
       />
     </div>
   );

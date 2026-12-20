@@ -15,6 +15,7 @@ import {
   settDagsplanValg,
 } from "@/lib/dagsplan";
 import { OPPGAVE_BRUKERFEIL, settOppgaveFremdrift } from "@/lib/oppgave";
+import { medOppgavevarsler } from "@/lib/varsler";
 
 export type DagsplanResultat = { ok: true } | { ok: false; feilmelding: string };
 
@@ -27,11 +28,12 @@ function tolkDato(verdi: unknown): Date | null {
 const erId = (verdi: unknown): verdi is number => Number.isInteger(verdi) && (verdi as number) > 0;
 
 // Alle innloggede kan planlegge for alle: planen lages gjerne av én for hele laget.
-async function utfor(handling: () => Promise<void>): Promise<DagsplanResultat> {
+async function utfor(handling: (aktorId: number | null) => Promise<void>): Promise<DagsplanResultat> {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) throw new Error("Ikke autorisert.");
+  const aktorId = Number(session.user.id);
   try {
-    await handling();
+    await handling(Number.isInteger(aktorId) ? aktorId : null);
     // Planen vises også på dashbordet.
     revalidatePath("/admin", "layout");
     return { ok: true };
@@ -74,5 +76,5 @@ export async function fjernAction(input: { id: number }): Promise<DagsplanResult
 // med samme regel som på oppgavesiden: 0 % er ikke startet, 100 % er ferdig.
 export async function settFremdriftAction(input: { oppgaveId: number; prosentFerdig: number }): Promise<DagsplanResultat> {
   if (!erId(input?.oppgaveId)) return { ok: false, feilmelding: "Ugyldig valg." };
-  return utfor(() => settOppgaveFremdrift(prisma, input.oppgaveId, input.prosentFerdig));
+  return utfor((aktorId) => medOppgavevarsler(prisma, input.oppgaveId, aktorId, () => settOppgaveFremdrift(prisma, input.oppgaveId, input.prosentFerdig)));
 }

@@ -344,3 +344,43 @@ export async function tellMeldingerPerOppgave(prisma: PrismaClient, oppgaveIder:
   });
   return Object.fromEntries(samtaler.flatMap((s) => (s.oppgaveId != null ? [[s.oppgaveId, s._count.meldinger]] : [])));
 }
+
+// Det et chatvindu peker på, slik det står i adressen: /admin/chat?prosjekt=1 osv.
+export type ChatValg = { type: "prosjekt" | "bruker" | "oppgave"; id: number };
+
+export function tilSamtaleMal(valg: ChatValg): SamtaleMal {
+  return valg.type === "prosjekt"
+    ? { type: "prosjekt", eiendomId: valg.id }
+    : valg.type === "oppgave"
+      ? { type: "oppgave", oppgaveId: valg.id }
+      : { type: "direkte", brukerId: valg.id };
+}
+
+export type SamtaleTopp = { tittel: string; undertittel: string; lenke: { href: string; tekst: string } | null };
+
+// Overskriften over en samtale, eller null om det den peker på ikke finnes.
+export async function hentSamtaleTopp(prisma: PrismaClient, valg: ChatValg): Promise<SamtaleTopp | null> {
+  if (!gyldigId(valg.id)) return null;
+  if (valg.type === "prosjekt") {
+    const eiendom = await prisma.bolig.findUnique({ where: { id: valg.id }, select: { tittel: true } });
+    return eiendom && {
+      tittel: eiendom.tittel,
+      undertittel: "Hovedtråd for prosjektet",
+      lenke: { href: `/admin/boliger/${valg.id}/oversikt`, tekst: "Til prosjektet" },
+    };
+  }
+  if (valg.type === "oppgave") {
+    const oppgave = await prisma.oppgave.findUnique({
+      where: { id: valg.id },
+      select: { tittel: true, eiendomId: true, eiendom: { select: { tittel: true } } },
+    });
+    return oppgave && {
+      tittel: oppgave.tittel,
+      undertittel: `Oppgave i ${oppgave.eiendom.tittel}`,
+      lenke: { href: `/admin/boliger/${oppgave.eiendomId}/oppgaver?oppgave=${valg.id}`, tekst: "Til oppgaven" },
+    };
+  }
+  if (valg.type !== "bruker") return null;
+  const bruker = await prisma.adminUser.findUnique({ where: { id: valg.id }, select: { navn: true } });
+  return bruker && { tittel: bruker.navn, undertittel: "Direktemelding", lenke: null };
+}
