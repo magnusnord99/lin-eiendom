@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { PrismaClient, Prisma } from "@/app/generated/prisma/client";
 import type { McpBruker } from "./tilgang";
+import { Brukerfeil, Innhold, datoSkjema, idSkjema, iso, osloIDag, tilDato, type Merknader } from "./felles";
 import { erGyldigBelop, MAKS_BELOP } from "@/lib/penger";
 import { validerStatusForSkriving, resolverEffektivStatus, statusLabel, ALLE_STATUSER } from "@/lib/eiendom-status";
 import { validerBoligPengefelt, normaliserBoligDatoer } from "@/lib/eiendom";
@@ -85,32 +86,19 @@ import { hentBrukere } from "@/lib/invitasjon";
 // Verktøyene Claude får via MCP. Hvert kall kjøres som brukeren tokenet tilhører,
 // med de samme reglene som skjermbildene i admin: samme validering, samme
 // begrensninger (f.eks. at timer bare føres og slettes for egen bruker).
-// Filopplasting (bilder, kvitteringer, dokumenter) og brukeradministrasjon
-// (invitasjoner, passord) er bevisst ikke tilgjengelig her.
+// Brukeradministrasjon (invitasjoner, passord, nøkler) er bevisst ikke tilgjengelig
+// her. Filer, timer, dagsplan og handleliste ligger i egne moduler ved siden av.
 
 export type VerktoyKontekst = { prisma: PrismaClient; bruker: McpBruker };
 
-// En feil brukeren (eller Claude) kan rette opp; meldingen sendes tilbake som den er.
-export class Brukerfeil extends Error {}
+export { Brukerfeil };
 
 const KJENTE_FEILMELDINGER = new Set<string>([
   BUDSJETTPOST_FEIL, DELPROSJEKT_FEIL, UTGIFT_FEIL, TIMEREGISTRERING_EIER_FEIL, KAPITALINNSKUDD_FEIL, OPPGAVE_FEIL,
   ONSKE_FEIL, TABELL_FEIL, TABELL_KONFLIKT, TILGJENGELIGHET_EIER_FEIL, ARBEIDSHENDELSE_FEIL, INNSTILLING_FEIL,
 ]);
 
-const idSkjema = z.number().int().positive();
-const datoSkjema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Dato på formen åååå-mm-dd");
 const klSkjema = z.string().regex(/^\d{2}:\d{2}$/).describe("Klokkeslett på formen tt:mm");
-
-function tilDato(iso: string): Date {
-  const dato = new Date(`${iso}T00:00:00.000Z`);
-  if (Number.isNaN(dato.getTime()) || dato.toISOString().slice(0, 10) !== iso) throw new Brukerfeil(`Ugyldig dato: ${iso}`);
-  return dato;
-}
-
-const iso = (dato: Date | null | undefined) => (dato ? dato.toISOString().slice(0, 10) : null);
-
-type Merknader = { skriver?: boolean; sletter?: boolean };
 
 export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyKontekst): string[] {
   const navnPaaVerktoy: string[] = [];
@@ -137,6 +125,7 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
       (async (args: z.infer<z.ZodObject<Skjema>>) => {
         try {
           const resultat = await utfor(args);
+          if (resultat instanceof Innhold) return { content: resultat.deler };
           return { content: [{ type: "text" as const, text: JSON.stringify(resultat ?? { ok: true }, null, 1) }] };
         } catch (err) {
           const kjent = err instanceof Brukerfeil || (err instanceof Error && KJENTE_FEILMELDINGER.has(err.message));
@@ -498,8 +487,6 @@ export function registrerVerktoy(server: McpServer, { prisma, bruker }: VerktoyK
       };
     }
   );
-
-  const osloIDag = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Oslo" }).format(new Date());
 
   verktoy(
     "mine_timer",

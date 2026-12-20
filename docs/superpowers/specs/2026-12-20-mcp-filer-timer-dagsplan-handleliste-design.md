@@ -97,7 +97,7 @@ Den som har en signert adresse, kan bruke den til den utløper. Derfor kort leve
 
 ## Rammer
 - `lib/mcp/verktoy.ts` er på nesten 1000 linjer og endres også i `eksterne-oppgaver` (ikke committet) og `bot-kandidater` (ikke merget). De nye verktøyene legges derfor i egne filer under `lib/mcp/`, og endringene i `verktoy.ts` holdes så små som mulig.
-- `@vercel/blob` 2.8.2 har `issueSignedToken` og `presignUrl` med `put` og `get`. At en vanlig PUT fra kommandolinjen fungerer, er ikke prøvd. Det prøves først, før resten av fildelen bygges. Hvilken lagring prøven kjøres mot, avgjøres av eieren (se Åpent spørsmål). Fungerer det ikke, tas valget av tilnærming opp med eieren igjen.
+- `@vercel/blob` 2.8.2 har `issueSignedToken` og `presignUrl` med `put` og `get`. At en vanlig PUT fra kommandolinjen fungerer, er ikke prøvd. Det prøves først, før resten av fildelen bygges. Prøven er gjort og var vellykket. Fungerer det ikke, tas valget av tilnærming opp med eieren igjen.
 - Prosjektet bruker Next.js 16.2.2. Les veiledningen i `node_modules/next/dist/docs/` før rutekode endres.
 
 ## Testing
@@ -117,8 +117,8 @@ Disse er ikke avklart med eieren, og kan endres:
 - Dagsplanen for andre endres bare når det er sagt uttrykkelig.
 - Kvitteringer over 3 MB vises ikke gjennom MCP-en.
 
-## Åpent spørsmål
-Hvor opplastingen skal prøves. Utvikling og produksjon deler sannsynligvis samme fillagring (ikke bekreftet). Forslag: en liten testfil under `midlertidig/test/` som slettes med en gang og aldri registreres i databasen. Alternativet er en egen testlagring i Vercel.
+## Prøve av opplastingen
+Eieren godkjente 2026-12-20 en liten testfil i den delte fillagringen. Prøven var vellykket, og filen er slettet.
 
 ## Overlatt til byggeren
 Filinndeling under `lib/mcp/`, nøyaktige feltbeskrivelser, svarformat utover det som er nevnt, og hvordan hjelpefunksjonene deles.
