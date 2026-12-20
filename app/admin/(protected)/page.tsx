@@ -13,6 +13,9 @@ import { authOptions } from "@/lib/auth";
 import { hentPlanForBruker } from "@/lib/dagsplan";
 import { formaterTimer } from "@/lib/kalenderplan";
 import TellOpp from "@/components/admin/TellOpp";
+import DashboardHandleliste from "@/components/admin/DashboardHandleliste";
+import { hentHandleliste } from "@/lib/handleliste";
+import { dagensDatoOslo } from "./kalender/kalenderData";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +64,9 @@ export default async function AdminDashboard() {
     dagensDatoOsloSomUtcMidnatt(),
     5
   );
+
+  const iDagOslo = dagensDatoOslo();
+  const handleliste = await hentHandleliste(prisma, iDagOslo, iDagOslo).catch(() => null);
 
   const sisteeBoliger = await prisma.bolig.findMany({
     orderBy: { opprettet: "desc" },
@@ -152,6 +158,9 @@ export default async function AdminDashboard() {
           </div>
         </div>
       )}
+
+      {/* Handleliste */}
+      {handleliste && <DashboardHandleliste start={handleliste} />}
 
       {/* Siste boliger */}
       <div className="bg-[var(--card)] rounded-xl border border-[var(--border)]">
