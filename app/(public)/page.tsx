@@ -39,9 +39,11 @@ export default async function Home() {
             <br />
             <span className="text-blue-300">og skaper verdi.</span>
           </h1>
-          <p className="animate-fade-up delay-200 text-white/70 text-lg leading-relaxed mb-12 max-w-xl">
-            Yappuccino AS kjøper boliger som trenger litt kjærlighet, renoverer dem
-            grundig og selger eller leier dem ut. Har du et objekt du vil selge?
+          <p className="animate-fade-up delay-200 text-white/50 text-sm font-medium uppercase tracking-[0.2em] mb-3 italic">
+            Vi ser potensialet der andre ser arbeid.
+          </p>
+          <p className="animate-fade-up delay-300 text-white/70 text-lg leading-relaxed mb-12 max-w-xl">
+            Har du et objekt du vil selge?
           </p>
           <div className="animate-fade-up delay-300 flex flex-wrap gap-4">
             <Link
@@ -82,7 +84,7 @@ export default async function Home() {
             </p>
             <Link
               href="/om-oss"
-              className="mt-8 inline-flex items-center gap-2 text-[var(--primary)] font-semibold text-sm group"
+              className="mt-8 inline-flex items-center gap-2 text-[var(--primary-text)] font-semibold text-sm group"
             >
               <span>Møt teamet</span>
               <span className="group-hover:translate-x-1 transition-transform inline-block">→</span>
@@ -102,7 +104,7 @@ export default async function Home() {
                     {item.nr}
                   </span>
                   <div>
-                    <h3 className="font-semibold text-[var(--foreground)] mb-1 group-hover:text-[var(--primary)] transition-colors">
+                    <h3 className="font-semibold text-[var(--foreground)] mb-1 group-hover:text-[var(--primary-text)] transition-colors">
                       {item.tittel}
                     </h3>
                     <p className="text-[var(--muted)] text-sm leading-relaxed">{item.tekst}</p>
@@ -124,7 +126,7 @@ export default async function Home() {
                   <p className="text-[var(--secondary)] text-xs font-semibold uppercase tracking-[0.2em] mb-2">Tilgjengelig nå</p>
                   <h2 className="text-2xl font-bold text-[var(--foreground)]">Våre boliger</h2>
                 </div>
-                <Link href="/boliger" className="text-[var(--primary)] text-sm font-semibold hover:underline">
+                <Link href="/boliger" className="text-[var(--primary-text)] text-sm font-semibold hover:underline">
                   Se alle →
                 </Link>
               </div>
@@ -173,7 +175,7 @@ export default async function Home() {
                 { tittel: "Alle tilstander", tekst: "Vi er ikke redd for store prosjekter. Jo mer jobb, jo bedre.", delay: 200 },
               ].map((item) => (
                 <ScrollReveal key={item.tittel} delay={item.delay}>
-                  <div className="bg-white border border-[var(--border)] rounded-xl p-5 hover:shadow-sm hover:border-[var(--secondary)] transition-all duration-200">
+                  <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 hover:shadow-sm hover:border-[var(--secondary)] transition-all duration-200">
                     <h3 className="font-semibold text-[var(--foreground)] mb-1">{item.tittel}</h3>
                     <p className="text-[var(--muted)] text-sm leading-relaxed">{item.tekst}</p>
                   </div>

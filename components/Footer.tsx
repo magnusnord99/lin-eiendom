@@ -7,12 +7,11 @@ export default function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
           {/* Brand */}
           <div>
-            <div className="flex items-center gap-2 mb-4">
-              <div className="w-9 h-9 bg-white/20 rounded-md flex items-center justify-center">
-                <span className="text-white font-bold text-lg leading-none">Y</span>
-              </div>
-              <span className="font-semibold text-lg tracking-tight">
-                Yappuccino <span className="font-light">AS</span>
+            <div className="flex items-center gap-2.5 mb-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/logo" alt="" width={36} height={36} className="w-9 h-9 rounded-md object-contain" />
+              <span className="font-black text-xl tracking-tight uppercase leading-none">
+                <span className="text-white">YAPPU</span><span className="text-[#4A90D9]">CCINO</span>
               </span>
             </div>
             <p className="text-white/70 text-sm leading-relaxed">

@@ -38,14 +38,14 @@ export default function SelgSkjema() {
   }
 
   const inputKlasse =
-    "w-full px-3 py-2.5 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-white";
+    "w-full px-3 py-2.5 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-[var(--card)]";
   const labelKlasse = "block text-sm font-medium text-[var(--foreground)] mb-1.5";
 
   if (status === "success") {
     return (
       <div className="text-center py-12">
-        <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-4">
-          <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div className="w-12 h-12 rounded-full bg-green-100 dark:bg-green-400/15 flex items-center justify-center mx-auto mb-4">
+          <svg className="w-6 h-6 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
           </svg>
         </div>
@@ -134,7 +134,7 @@ export default function SelgSkjema() {
       </div>
 
       {status === "error" && (
-        <p className="text-red-600 text-sm">Noe gikk galt. Prøv igjen eller ring oss.</p>
+        <p className="text-red-600 dark:text-red-400 text-sm">Noe gikk galt. Prøv igjen eller ring oss.</p>
       )}
 
       <button

@@ -40,7 +40,7 @@ export default function KontaktPage() {
               </p>
               <a
                 href="/selg-til-oss"
-                className="inline-block text-[var(--primary)] font-semibold text-sm hover:underline"
+                className="inline-block text-[var(--primary-text)] font-semibold text-sm hover:underline"
               >
                 Gå til Selg til oss →
               </a>
@@ -49,7 +49,7 @@ export default function KontaktPage() {
 
           {/* Skjema */}
           <div className="lg:col-span-3">
-            <div className="bg-white border border-[var(--border)] rounded-xl p-8 shadow-sm">
+            <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-8 shadow-sm">
               <h2 className="font-semibold text-[var(--foreground)] mb-6">Send oss en melding</h2>
               <KontaktSkjema />
             </div>

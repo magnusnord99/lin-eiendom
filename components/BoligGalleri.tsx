@@ -46,7 +46,7 @@ export default function BoligGalleri({ bilder, tittel }: BoligGalleriProps) {
                 key={i}
                 onClick={() => setValgt(i)}
                 className={`aspect-square relative rounded-lg overflow-hidden border-2 transition-all ${
-                  i === valgt ? "border-[var(--primary)]" : "border-transparent opacity-70 hover:opacity-100"
+                  i === valgt ? "border-[var(--primary-text)]" : "border-transparent opacity-70 hover:opacity-100"
                 }`}
               >
                 <Image src={bilde} alt={`Thumbnail ${i + 1}`} fill className="object-cover" />

@@ -7,6 +7,8 @@ import { opprettDelprosjekt } from "@/lib/delprosjekt";
 import type { Timeregistrering, Utgift } from "@/app/generated/prisma/client";
 import {
   opprettTimeregistrering,
+  tolkKalenderdato,
+  validerTimeforing,
   slettTimeregistrering,
   TIMEREGISTRERING_EIER_FEIL,
 } from "@/lib/timeregistrering";
@@ -33,17 +35,9 @@ export async function registrerTimerAction(input: {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) throw new Error("Ikke autorisert.");
 
-  if (typeof input.dato !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input.dato)) {
-    return { ok: false, feilmelding: "Ugyldig dato." };
-  }
-  const dato = new Date(`${input.dato}T00:00:00.000Z`);
-  if (Number.isNaN(dato.getTime()) || dato.toISOString().slice(0, 10) !== input.dato) {
-    return { ok: false, feilmelding: "Ugyldig dato." };
-  }
-
-  if (!Number.isFinite(input.antallTimer) || input.antallTimer <= 0 || input.antallTimer > 24) {
-    return { ok: false, feilmelding: "Antall timer må være mer enn 0 og høyst 24." };
-  }
+  const feil = validerTimeforing({ dato: input.dato, antallTimer: input.antallTimer, beskrivelse: input.beskrivelse });
+  if (feil) return { ok: false, feilmelding: feil };
+  const dato = tolkKalenderdato(input.dato)!;
 
   if (!Number.isInteger(input.delprosjektId)) {
     return { ok: false, feilmelding: "Delprosjektet finnes ikke på denne eiendommen." };

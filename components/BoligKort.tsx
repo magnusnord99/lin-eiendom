@@ -29,7 +29,7 @@ export default function BoligKort({ id, tittel, adresse, by, pris, type, storrel
   const href = `/${type}/${id}`;
 
   return (
-    <Link href={href} className="group block bg-white rounded-xl overflow-hidden border border-[var(--border)] hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200">
+    <Link href={href} className="group block bg-[var(--card)] rounded-xl overflow-hidden border border-[var(--border)] hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200">
       {/* Bilde */}
       <div className="aspect-[4/3] bg-[var(--surface)] relative overflow-hidden">
         {bildeListe.length > 0 ? (
@@ -41,7 +41,7 @@ export default function BoligKort({ id, tittel, adresse, by, pris, type, storrel
           />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center">
-            <Home className="w-10 h-10 text-gray-300" strokeWidth={1} />
+            <Home className="w-10 h-10 text-[var(--border)]" strokeWidth={1} />
           </div>
         )}
         {/* Tag */}
@@ -49,7 +49,7 @@ export default function BoligKort({ id, tittel, adresse, by, pris, type, storrel
           <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
             type === "salg"
               ? "bg-[var(--primary)] text-white"
-              : "bg-[var(--secondary)] text-white"
+              : "bg-[var(--secondary)] text-white dark:text-[var(--background)]"
           }`}>
             {type === "salg" ? "Til salgs" : "Til leie"}
           </span>
@@ -58,7 +58,7 @@ export default function BoligKort({ id, tittel, adresse, by, pris, type, storrel
 
       {/* Innhold */}
       <div className="p-4">
-        <h3 className="font-semibold text-[var(--foreground)] text-base mb-1 truncate group-hover:text-[var(--primary)] transition-colors">
+        <h3 className="font-semibold text-[var(--foreground)] text-base mb-1 truncate group-hover:text-[var(--primary-text)] transition-colors">
           {tittel}
         </h3>
         <p className="text-[var(--muted)] text-sm mb-3">
@@ -67,7 +67,7 @@ export default function BoligKort({ id, tittel, adresse, by, pris, type, storrel
 
         <div className="flex items-center justify-between">
           {pris ? (
-            <span className="font-bold text-[var(--primary)] text-base">
+            <span className="font-bold text-[var(--primary-text)] text-base">
               {formatPris(pris, type)}
             </span>
           ) : (

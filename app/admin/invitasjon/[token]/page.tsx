@@ -15,7 +15,7 @@ export default async function InvitasjonPage({ params }: { params: Promise<{ tok
 
   return (
     <div className="min-h-screen bg-[var(--surface)] flex items-center justify-center p-4">
-      <div className="bg-white border border-[var(--border)] rounded-xl shadow-sm w-full max-w-sm p-8">
+      <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-sm w-full max-w-sm p-8">
         <div className="text-center mb-8">
           <div className="w-12 h-12 bg-[var(--primary)] rounded-xl flex items-center justify-center mx-auto mb-4">
             <span className="text-white font-bold text-2xl">Y</span>
@@ -33,7 +33,7 @@ export default async function InvitasjonPage({ params }: { params: Promise<{ tok
         ) : (
           <>
             <p className="text-sm text-[var(--foreground)] mb-6">{INVITASJON_UGYLDIG}</p>
-            <Link href="/admin/innlogging" className="text-sm text-[var(--primary)] hover:underline">
+            <Link href="/admin/innlogging" className="text-sm text-[var(--primary-text)] hover:underline">
               Gå til innlogging
             </Link>
           </>

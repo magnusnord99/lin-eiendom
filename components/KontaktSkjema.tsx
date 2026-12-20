@@ -33,10 +33,10 @@ export default function KontaktSkjema({ boligId, boligTittel }: KontaktSkjemaPro
 
   if (status === "success") {
     return (
-      <div className="bg-green-50 border border-green-200 rounded-xl p-6 text-center">
+      <div className="bg-green-50 border border-green-200 dark:bg-green-400/10 dark:border-green-400/30 rounded-xl p-6 text-center">
         <div className="text-3xl mb-3">✓</div>
-        <h3 className="font-semibold text-green-800 mb-1">Melding sendt!</h3>
-        <p className="text-green-700 text-sm">Vi tar kontakt med deg snart.</p>
+        <h3 className="font-semibold text-green-800 dark:text-green-200 mb-1">Melding sendt!</h3>
+        <p className="text-green-700 dark:text-green-300 text-sm">Vi tar kontakt med deg snart.</p>
       </div>
     );
   }
@@ -52,7 +52,7 @@ export default function KontaktSkjema({ boligId, boligTittel }: KontaktSkjemaPro
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label className="block text-sm font-medium text-[var(--foreground)] mb-1">
-            Navn <span className="text-red-500">*</span>
+            Navn <span className="text-red-500 dark:text-red-400">*</span>
           </label>
           <input
             type="text"
@@ -65,7 +65,7 @@ export default function KontaktSkjema({ boligId, boligTittel }: KontaktSkjemaPro
         </div>
         <div>
           <label className="block text-sm font-medium text-[var(--foreground)] mb-1">
-            E-post <span className="text-red-500">*</span>
+            E-post <span className="text-red-500 dark:text-red-400">*</span>
           </label>
           <input
             type="email"
@@ -91,7 +91,7 @@ export default function KontaktSkjema({ boligId, boligTittel }: KontaktSkjemaPro
 
       <div>
         <label className="block text-sm font-medium text-[var(--foreground)] mb-1">
-          Melding <span className="text-red-500">*</span>
+          Melding <span className="text-red-500 dark:text-red-400">*</span>
         </label>
         <textarea
           required
@@ -104,7 +104,7 @@ export default function KontaktSkjema({ boligId, boligTittel }: KontaktSkjemaPro
       </div>
 
       {status === "error" && (
-        <p className="text-red-600 text-sm">{feilmelding}</p>
+        <p className="text-red-600 dark:text-red-400 text-sm">{feilmelding}</p>
       )}
 
       <button

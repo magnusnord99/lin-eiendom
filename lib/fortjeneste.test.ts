@@ -1,11 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { createTestDb } from "../tests/helpers/testDb";
 import { oppdaterInnstilling } from "./innstilling";
-import { beregnArbeidstimerAndeler, beregnFortjenestefordeling } from "./fortjeneste";
+import {
+  beregnArbeidstimerAndeler, beregnFortjenestefordeling, beregnProsjektresultat, renterTilDato, type ProsjektresultatInput,
+} from "./fortjeneste";
+import { laanekostnadTil } from "./okonomi";
 
 async function opprettEiendom(
   prisma: Awaited<ReturnType<typeof createTestDb>>,
-  data: { kjopesum?: number | null; salgssum?: number | null } = {}
+  data: { kjopesum?: number | null; salgssum?: number | null; salgskostnad?: number | null } = {}
 ) {
   return prisma.bolig.create({
     data: {
@@ -16,6 +19,8 @@ async function opprettEiendom(
       beskrivelse: "",
       kjopesum: data.kjopesum,
       salgssum: data.salgssum,
+      // Fordelingstestene under regner uten salgskostnad, så tallene kan følges for hånd.
+      salgskostnad: data.salgskostnad === undefined ? 0 : data.salgskostnad,
     },
   });
 }
@@ -328,7 +333,7 @@ describe("beregnFortjenestefordeling – estimat før salg", () => {
   it("bruker forventet salgspris og det høyeste av budsjett og faktiske utgifter når salgssum mangler", async () => {
     const prisma = await createTestDb();
     const eiendom = await prisma.bolig.create({
-      data: { tittel: "A", adresse: "A", by: "Ålesund", type: "salg", beskrivelse: "", kjopesum: 4_060_000, estimertVerdiEtterOppussing: 7_000_000 },
+      data: { tittel: "A", adresse: "A", by: "Ålesund", type: "salg", beskrivelse: "", kjopesum: 4_060_000, estimertVerdiEtterOppussing: 7_000_000, salgskostnad: 0 },
     });
     for (const navn of ["Magnus", "Øystein", "Oskar", "Simen"]) {
       await prisma.adminUser.create({ data: { brukernavn: navn.toLowerCase(), passord: "x", navn, rolle: "eier" } });
@@ -356,7 +361,7 @@ describe("beregnFortjenestefordeling – estimat før salg", () => {
   it("bruker faktisk salgssum og faktiske utgifter når eiendommen er solgt, selv om budsjettet er høyere", async () => {
     const prisma = await createTestDb();
     const eiendom = await prisma.bolig.create({
-      data: { tittel: "A", adresse: "A", by: "Ålesund", type: "salg", beskrivelse: "", kjopesum: 1_000_000, salgssum: 1_500_000, estimertVerdiEtterOppussing: 9_000_000 },
+      data: { tittel: "A", adresse: "A", by: "Ålesund", type: "salg", beskrivelse: "", kjopesum: 1_000_000, salgssum: 1_500_000, estimertVerdiEtterOppussing: 9_000_000, salgskostnad: 0 },
     });
     await prisma.adminUser.create({ data: { brukernavn: "magnus", passord: "x", navn: "Magnus", rolle: "eier" } });
     await prisma.delprosjekt.create({ data: { eiendomId: eiendom.id, navn: "Bad", budsjett: 400_000 } });
@@ -384,7 +389,7 @@ describe("beregnFortjenestefordeling – kostnadsramme uten detaljert budsjett",
     if (!resultat.beregnet) return;
     expect(resultat.budsjettert).toBe(800_000);
     expect(resultat.kostnadsgrunnlag).toBe(800_000);
-    expect(resultat.fortjeneste).toBe(700_000);
+    expect(resultat.fortjeneste).toBe(resultat.salgssum - resultat.salgskostnad - 3_000_000 - 800_000);
   });
 
   it("lar det detaljerte budsjettet gå foran kostnadsrammen når det finnes", async () => {
@@ -398,6 +403,121 @@ describe("beregnFortjenestefordeling – kostnadsramme uten detaljert budsjett",
     const resultat = await beregnFortjenestefordeling(prisma, eiendom.id);
     if (!resultat.beregnet) throw new Error("ikke beregnet");
     expect(resultat.kostnadsgrunnlag).toBe(600_000);
-    expect(resultat.fortjeneste).toBe(900_000);
+    expect(resultat.fortjeneste).toBe(resultat.salgssum - resultat.salgskostnad - 3_000_000 - 600_000);
+  });
+});
+
+describe("beregnProsjektresultat", () => {
+  const grunn: ProsjektresultatInput = {
+    kjopesum: 3_000_000, kjopsomkostninger: 76_000, salgssum: 4_500_000, forventetSalgspris: 5_000_000,
+    salgskostnad: 90_000, salgskostnadProsent: 2.5, skattProsent: 22,
+    totalUtgifter: 600_000, budsjettert: 800_000, laan: [], renterTil: "2026-06-30",
+  };
+
+  it("trekker salgskostnader, kjøpsomkostninger og utgifter fra salgssummen, og regner skatt av overskuddet", () => {
+    const r = beregnProsjektresultat(grunn)!;
+    // 4 500 000 − 90 000 − 3 000 000 − 76 000 − 600 000
+    expect(r).toMatchObject({
+      estimert: false, salgssum: 4_500_000, salgskostnad: 90_000, salgskostnadEstimert: false,
+      kjopsomkostninger: 76_000, kjopsomkostningerSatt: true, kostnadsgrunnlag: 600_000, finanskostnad: 0,
+      fortjeneste: 734_000, skatt: 161_480, fortjenesteEtterSkatt: 572_520,
+    });
+  });
+
+  it("regner salgskostnaden fra standardprosenten når den ikke er satt", () => {
+    const r = beregnProsjektresultat({ ...grunn, salgskostnad: null })!;
+    expect(r.salgskostnad).toBe(112_500);
+    expect(r.salgskostnadEstimert).toBe(true);
+    expect(r.fortjeneste).toBe(734_000 + 90_000 - 112_500);
+  });
+
+  it("bruker forventet salgspris og det høyeste av budsjett og utgifter før salget", () => {
+    const r = beregnProsjektresultat({ ...grunn, salgssum: null, salgskostnad: null })!;
+    // 5 000 000 − 125 000 − 3 000 000 − 76 000 − 800 000
+    expect(r).toMatchObject({ estimert: true, salgssum: 5_000_000, salgskostnad: 125_000, kostnadsgrunnlag: 800_000, fortjeneste: 999_000 });
+  });
+
+  it("tomme kjøpsomkostninger teller som 0 og merkes som ikke satt", () => {
+    const r = beregnProsjektresultat({ ...grunn, kjopsomkostninger: null })!;
+    expect(r.kjopsomkostninger).toBe(0);
+    expect(r.kjopsomkostningerSatt).toBe(false);
+    expect(r.fortjeneste).toBe(810_000);
+  });
+
+  it("trekker renter og gebyrer på lånene frem til datoen", () => {
+    // Avdragsfritt lån på 2 400 000 til 6 %: 12 000 i renter og 50 i gebyr per termin. Seks terminer har forfalt.
+    const laan = { belop: 2_400_000, rente: 6, type: "avdragsfri" as const, lopetidAar: 25, startDato: "2025-12-30", termingebyr: 50 };
+    expect(laanekostnadTil(laan, "2026-06-30")).toEqual({ renter: 72_000, gebyr: 300 });
+    const r = beregnProsjektresultat({ ...grunn, laan: [laan] })!;
+    expect(r.finanskostnad).toBe(72_300);
+    expect(r.fortjeneste).toBe(734_000 - 72_300);
+  });
+
+  it("gir ingen skatt på et underskudd", () => {
+    const r = beregnProsjektresultat({ ...grunn, salgssum: 3_000_000 })!;
+    expect(r.fortjeneste).toBe(-766_000);
+    expect(r.skatt).toBe(0);
+    expect(r.fortjenesteEtterSkatt).toBe(-766_000);
+  });
+
+  it("gir null uten salgssum og forventet salgspris", () => {
+    expect(beregnProsjektresultat({ ...grunn, salgssum: null, forventetSalgspris: null })).toBeNull();
+  });
+});
+
+describe("laanekostnadTil", () => {
+  it("regner renter på synkende restgjeld for et serielån, og stopper når lånet er nedbetalt", () => {
+    // 120 000 over 1 år til 12 %: avdrag 10 000 per termin, 1 % rente per måned av restgjelden.
+    const laan = { belop: 120_000, rente: 12, type: "serie" as const, lopetidAar: 1, startDato: "2025-01-01", termingebyr: 0 };
+    expect(laanekostnadTil(laan, "2025-01-31")).toEqual({ renter: 0, gebyr: 0 });
+    // 1 200 + 1 100 + 1 000
+    expect(laanekostnadTil(laan, "2025-04-01").renter).toBe(3_300);
+    // Alle tolv terminene: 1 % av 120 000 + 110 000 + … + 10 000 = 7 800.
+    expect(laanekostnadTil(laan, "2030-01-01").renter).toBe(7_800);
+  });
+});
+
+describe("renterTilDato", () => {
+  const tom = { salgssum: null, salgsdato: null, planlagtSalgDato: null, planlagtFerdig: null };
+
+  it("bruker salgsdatoen når den er satt, ellers i dag for en solgt bolig", () => {
+    expect(renterTilDato({ ...tom, salgssum: 1, salgsdato: "2026-03-01" }, "2026-06-01")).toBe("2026-03-01");
+    expect(renterTilDato({ ...tom, salgssum: 1, planlagtSalgDato: "2027-01-01" }, "2026-06-01")).toBe("2026-06-01");
+  });
+
+  it("regner frem til planlagt salg eller ferdigdato for en bolig som ikke er solgt, og aldri kortere enn til i dag", () => {
+    expect(renterTilDato({ ...tom, planlagtSalgDato: "2027-01-01", planlagtFerdig: "2026-09-01" }, "2026-06-01")).toBe("2027-01-01");
+    expect(renterTilDato({ ...tom, planlagtFerdig: "2026-09-01" }, "2026-06-01")).toBe("2026-09-01");
+    expect(renterTilDato({ ...tom, planlagtFerdig: "2026-01-01" }, "2026-06-01")).toBe("2026-06-01");
+    expect(renterTilDato(tom, "2026-06-01")).toBe("2026-06-01");
+  });
+});
+
+describe("beregnFortjenestefordeling – omkostninger, salgskostnad og renter", () => {
+  it("fordeler fortjenesten etter alle kostnadene, og viser skatten", async () => {
+    const prisma = await createTestDb();
+    const eiendom = await prisma.bolig.create({
+      data: {
+        tittel: "A", adresse: "A", by: "Ålesund", type: "salg", beskrivelse: "",
+        kjopesum: 3_000_000, kjopsomkostninger: 76_000, salgssum: 4_500_000, salgsdato: new Date("2026-06-30T00:00:00.000Z"),
+      },
+    });
+    await prisma.adminUser.create({ data: { brukernavn: "magnus", passord: "x", navn: "Magnus", rolle: "eier" } });
+    await prisma.adminUser.create({ data: { brukernavn: "oskar", passord: "x", navn: "Oskar", rolle: "eier" } });
+    await prisma.utgift.create({ data: { eiendomId: eiendom.id, dato: new Date("2026-02-01T00:00:00.000Z"), kategori: "x", belop: 600_000 } });
+    await prisma.laan.create({
+      data: { eiendomId: eiendom.id, navn: "Lån", belop: 2_400_000, rente: 6, type: "avdragsfri", lopetidAar: 25, startDato: new Date("2025-12-30T00:00:00.000Z"), termingebyr: 50 },
+    });
+
+    const resultat = await beregnFortjenestefordeling(prisma, eiendom.id, new Date("2026-12-16T12:00:00.000Z"));
+    expect(resultat.beregnet).toBe(true);
+    if (!resultat.beregnet) return;
+    // Salgskostnad 2,5 % av 4 500 000 = 112 500. Renter og gebyr til salgsdatoen: 72 300.
+    // 4 500 000 − 112 500 − 3 000 000 − 76 000 − 600 000 − 72 300
+    expect(resultat).toMatchObject({
+      salgskostnad: 112_500, salgskostnadEstimert: true, kjopsomkostninger: 76_000, finanskostnad: 72_300, renterTil: "2026-06-30",
+      fortjeneste: 639_200, skatt: 140_624, fortjenesteEtterSkatt: 498_576,
+    });
+    expect(resultat.perEier.reduce((s, e) => s + e.totalt, 0)).toBeCloseTo(639_200);
   });
 });

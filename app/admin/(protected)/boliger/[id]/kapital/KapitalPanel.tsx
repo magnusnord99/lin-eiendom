@@ -39,7 +39,7 @@ export default function KapitalPanel({ eiendomId, eiere, innskudd }: KapitalPane
   const [slettendeId, setSlettendeId] = useState<number | null>(null);
   const [sletteFeil, setSletteFeil] = useState("");
 
-  const inputKlasse = "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-white";
+  const inputKlasse = "w-full px-3 py-2 border border-[var(--border)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent bg-[var(--card)]";
   const labelKlasse = "block text-sm font-medium text-[var(--foreground)] mb-1";
 
   const effectiveBrukerId =
@@ -144,7 +144,7 @@ export default function KapitalPanel({ eiendomId, eiere, innskudd }: KapitalPane
           </div>
         </div>
 
-        {feil && <p className="text-red-600 text-sm">{feil}</p>}
+        {feil && <p className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
 
         <button
           type="submit"
@@ -155,7 +155,7 @@ export default function KapitalPanel({ eiendomId, eiere, innskudd }: KapitalPane
         </button>
       </form>
 
-      {sletteFeil && <p className="text-red-600 text-sm">{sletteFeil}</p>}
+      {sletteFeil && <p className="text-red-600 dark:text-red-400 text-sm">{sletteFeil}</p>}
 
       {innskudd.length === 0 ? (
         <p className="text-sm text-[var(--muted)]">Ingen innskudd registrert.</p>
@@ -176,7 +176,7 @@ export default function KapitalPanel({ eiendomId, eiere, innskudd }: KapitalPane
                 type="button"
                 onClick={() => handleSlett(rad.id)}
                 disabled={slettendeId === rad.id}
-                className="text-sm text-red-600 hover:text-red-700 disabled:opacity-50"
+                className="text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 disabled:opacity-50"
               >
                 {slettendeId === rad.id ? "Sletter..." : "Slett"}
               </button>

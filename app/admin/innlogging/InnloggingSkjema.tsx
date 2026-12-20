@@ -22,7 +22,10 @@ export default function InnloggingSkjema() {
     });
 
     if (res?.ok) {
-      router.push("/admin");
+      // «neste» brukes når innloggingen var et steg på veien (f.eks. samtykke for
+      // Claude). Kun interne adresser under /admin godtas, aldri en ekstern adresse.
+      const neste = new URLSearchParams(window.location.search).get("neste");
+      router.push(neste && /^\/admin\/[^/\\]/.test(neste) ? neste : "/admin");
       router.refresh();
     } else {
       setFeil("Feil e-post eller passord");
@@ -56,7 +59,7 @@ export default function InnloggingSkjema() {
           placeholder="••••••••"
         />
       </div>
-      {feil && <p className="text-red-600 text-sm">{feil}</p>}
+      {feil && <p className="text-red-600 dark:text-red-400 text-sm">{feil}</p>}
       <button
         type="submit"
         disabled={laster}

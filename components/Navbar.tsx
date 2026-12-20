@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
+import TemaKnapp from "@/components/TemaKnapp";
 
 const navLinks = [
   { href: "/boliger", label: "Boliger" },
@@ -17,16 +18,15 @@ export default function Navbar() {
   const pathname = usePathname();
 
   return (
-    <header className="bg-white border-b border-[var(--border)] sticky top-0 z-50 shadow-sm">
+    <header className="bg-[var(--card)] border-b border-[var(--border)] sticky top-0 z-50 shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
-          <Link href="/" className="flex items-center gap-2">
-            <div className="w-9 h-9 bg-[var(--primary)] rounded-md flex items-center justify-center">
-              <span className="text-white font-bold text-lg leading-none">Y</span>
-            </div>
-            <span className="font-semibold text-[var(--primary)] text-lg tracking-tight">
-              Yappuccino <span className="font-light">AS</span>
+          <Link href="/" className="flex items-center gap-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo" alt="" width={36} height={36} className="w-9 h-9 rounded-md object-contain" />
+            <span className="font-black text-xl tracking-tight uppercase leading-none">
+              <span className="text-[var(--primary-text)]">YAPPU</span><span className="text-[var(--accent)]">CCINO</span>
             </span>
           </Link>
 
@@ -38,8 +38,8 @@ export default function Navbar() {
                 href={link.href}
                 className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname === link.href
-                    ? "bg-[var(--surface)] text-[var(--primary)]"
-                    : "text-gray-600 hover:text-[var(--primary)] hover:bg-[var(--surface)]"
+                    ? "bg-[var(--surface)] text-[var(--primary-text)]"
+                    : "text-[var(--muted)] hover:text-[var(--primary-text)] hover:bg-[var(--surface)]"
                 }`}
               >
                 {link.label}
@@ -48,7 +48,8 @@ export default function Navbar() {
           </nav>
 
           {/* CTA */}
-          <div className="hidden md:block">
+          <div className="hidden md:flex items-center gap-2">
+            <TemaKnapp className="text-[var(--muted)] hover:text-[var(--primary-text)] hover:bg-[var(--surface)]" />
             <Link
               href="/selg-til-oss"
               className="bg-[var(--primary)] text-white px-5 py-2 rounded-md text-sm font-medium hover:bg-[var(--primary-light)] transition-colors"
@@ -58,13 +59,16 @@ export default function Navbar() {
           </div>
 
           {/* Hamburger */}
-          <button
-            className="md:hidden p-2 rounded-md text-gray-600 hover:bg-[var(--surface)]"
-            onClick={() => setOpen(!open)}
-            aria-label="Åpne meny"
-          >
-            {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
+          <div className="md:hidden flex items-center gap-1">
+            <TemaKnapp className="text-[var(--muted)] hover:text-[var(--primary-text)] hover:bg-[var(--surface)]" />
+            <button
+              className="p-2 rounded-md text-[var(--muted)] hover:bg-[var(--surface)]"
+              onClick={() => setOpen(!open)}
+              aria-label="Åpne meny"
+            >
+              {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+          </div>
         </div>
 
         {/* Mobile menu */}
@@ -77,8 +81,8 @@ export default function Navbar() {
                 onClick={() => setOpen(false)}
                 className={`block px-4 py-2 rounded-md text-sm font-medium ${
                   pathname === link.href
-                    ? "bg-[var(--surface)] text-[var(--primary)]"
-                    : "text-gray-600 hover:bg-[var(--surface)]"
+                    ? "bg-[var(--surface)] text-[var(--primary-text)]"
+                    : "text-[var(--muted)] hover:bg-[var(--surface)]"
                 }`}
               >
                 {link.label}
