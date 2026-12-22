@@ -139,3 +139,40 @@ export function tolkVare(tekst: string): TolketVare {
     .trim();
   return { etikett: rest || domene, url, domene };
 }
+
+export const UGYLDIG_LENKE = "Lenken ser ikke ut som en nettadresse.";
+
+// Gjør det som skrives i lenkefeltet om til en adresse. «byggmakker.no/p/1» får https:// foran.
+// Gir null for et tomt felt og UGYLDIG_LENKE for noe som ikke er en nettadresse.
+export function rensLenke(lenke: string): string | null | typeof UGYLDIG_LENKE {
+  const ren = lenke.trim();
+  if (ren === "") return null;
+  if (/\s/.test(ren)) return UGYLDIG_LENKE;
+  const url = /^https?:\/\//i.test(ren) ? ren : `https://${ren.replace(/^\/+/, "")}`;
+  try {
+    const host = new URL(url).hostname;
+    if (!host.includes(".")) return UGYLDIG_LENKE;
+  } catch {
+    return UGYLDIG_LENKE;
+  }
+  // Adressen må gjenkjennes som lenke når teksten leses igjen.
+  return tolkVare(url).url === url ? url : UGYLDIG_LENKE;
+}
+
+// Tittel og lenke blir én varetekst, «Tittel https://…», slik tolkVare leser den.
+// Gir en feilmelding i stedet når lenken ikke er gyldig.
+export function settSammenVare(tittel: string, lenke: string): { tekst: string } | { feil: string } {
+  const url = rensLenke(lenke);
+  if (url === UGYLDIG_LENKE) return { feil: UGYLDIG_LENKE };
+  const ren = tittel.trim().replace(/\s+/g, " ");
+  if (url === null) return { tekst: ren };
+  if (tolkVare(ren).url) return { feil: "Tittelen har allerede en lenke. Ta den bort fra tittelen." };
+  return { tekst: ren ? `${ren} ${url}` : url };
+}
+
+// Det motsatte av settSammenVare, for redigering: «Gipsplate https://…» gir tittel og lenke hver for seg.
+export function delVare(tekst: string): { tittel: string; lenke: string } {
+  const { etikett, url, domene } = tolkVare(tekst);
+  if (!url) return { tittel: tekst, lenke: "" };
+  return { tittel: etikett === domene ? "" : etikett, lenke: url };
+}

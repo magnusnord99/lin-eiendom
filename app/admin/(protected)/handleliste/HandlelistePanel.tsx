@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { CalendarDays, Check, ChevronLeft, ChevronRight, ExternalLink, GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, ExternalLink, GripVertical, Link2, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
   delOppVarer,
+  delVare,
+  settSammenVare,
   tolkVare,
   validerNavn,
   validerVaretekst,
@@ -107,6 +109,8 @@ export default function HandlelistePanel({ start, iDag, startListe }: { start: H
   const dato = start.dato;
   const [liste, setListe] = useState(start);
   const [ny, setNy] = useState("");
+  // Lenkefeltet under «Legg til». null når det er skjult.
+  const [lenke, setLenke] = useState<string | null>(null);
   const [feil, setFeil] = useState("");
   const [melding, setMelding] = useState("");
   const [redigerer, setRedigerer] = useState<number | null>(null);
@@ -718,11 +722,19 @@ export default function HandlelistePanel({ start, iDag, startListe }: { start: H
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          leggTil(ny);
+          if (lenke?.trim()) {
+            const svar = settSammenVare(ny, lenke);
+            if ("feil" in svar) return setFeil(svar.feil);
+            setLenke(null);
+            leggTil(svar.tekst);
+          } else {
+            leggTil(ny);
+          }
           nyRef.current?.focus();
         }}
-        className="flex gap-2 mb-2"
+        className="mb-2"
       >
+        <div className="flex gap-2">
         <label htmlFor="ny-vare" className="sr-only">
           Ny vare
         </label>
@@ -738,20 +750,68 @@ export default function HandlelistePanel({ start, iDag, startListe }: { start: H
               leggTil(tekst);
             }
           }}
-          placeholder={butikk ? `Legg til vare fra ${butikk.navn}` : "Legg til vare eller lim inn lenke"}
+          placeholder={lenke !== null ? "Tittel, f.eks. Gipsplate 12,5 mm" : butikk ? `Legg til vare fra ${butikk.navn}` : "Legg til vare eller lim inn lenke"}
           autoComplete="off"
           enterKeyHint="enter"
           maxLength={2000}
           className="flex-1 min-w-0 rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-3 text-base text-[var(--foreground)] placeholder:text-[var(--muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
         />
         <button
+          type="button"
+          onClick={() => {
+            if (lenke === null) {
+              setLenke("");
+              setTimeout(() => document.getElementById("ny-lenke")?.focus(), 0);
+            } else {
+              setLenke(null);
+              nyRef.current?.focus();
+            }
+          }}
+          aria-label={lenke === null ? "Legg ved lenke" : "Fjern lenke"}
+          aria-expanded={lenke !== null}
+          aria-controls="ny-lenke"
+          title={lenke === null ? "Legg ved lenke" : "Fjern lenke"}
+          className={`shrink-0 rounded-xl border px-3 transition-colors ${
+            lenke !== null
+              ? "border-[var(--accent)] bg-[var(--surface)] text-[var(--primary-text)]"
+              : "border-[var(--border)] bg-[var(--card)] text-[var(--muted)] hover:text-[var(--foreground)]"
+          }`}
+        >
+          <Link2 size={20} />
+        </button>
+        <button
           type="submit"
-          disabled={!ny.trim()}
+          disabled={!ny.trim() && !lenke?.trim()}
           aria-label="Legg til"
           className="shrink-0 rounded-xl bg-[var(--primary)] text-white px-4 disabled:opacity-40 hover:bg-[var(--primary-light)] transition-colors"
         >
           <Plus size={22} />
         </button>
+        </div>
+        {lenke !== null && (
+          <div className="mt-2">
+            <label htmlFor="ny-lenke" className="sr-only">
+              Lenke
+            </label>
+            <input
+              id="ny-lenke"
+              inputMode="url"
+              value={lenke}
+              onChange={(e) => setLenke(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setLenke(null);
+                  nyRef.current?.focus();
+                }
+              }}
+              placeholder="Lenke, f.eks. https://www.byggmakker.no/…"
+              autoComplete="off"
+              enterKeyHint="enter"
+              maxLength={2000}
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-3 text-base text-[var(--foreground)] placeholder:text-[var(--muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+            />
+          </div>
+        )}
       </form>
       <div className="min-h-6 mb-2 text-sm" aria-live="polite">
         {feil ? <p className="text-red-600 dark:text-red-400">{feil}</p> : melding ? <p className="text-[var(--muted)]">{melding}</p> : null}
@@ -956,7 +1016,8 @@ function VareRad({
   onKjopt: (kjopt: boolean) => void;
   handtak: ReactNode;
 }) {
-  const [utkast, setUtkast] = useState(vare.tekst);
+  const [utkast, setUtkast] = useState(() => delVare(vare.tekst));
+  const [utkastFeil, setUtkastFeil] = useState("");
   const [utkastButikk, setUtkastButikk] = useState(vare.butikkId);
   const [utkastListe, setUtkastListe] = useState(vare.listeId);
   const lagret = vare.id > 0;
@@ -965,40 +1026,67 @@ function VareRad({
 
   function startRediger() {
     if (!lagret) return;
-    setUtkast(vare.tekst);
+    setUtkast(delVare(vare.tekst));
+    setUtkastFeil("");
     setUtkastButikk(vare.butikkId);
     setUtkastListe(vare.listeId);
     onRediger();
   }
 
-  const lagreUtkast = () => onLagre({ tekst: utkast, butikkId: utkastButikk, listeId: utkastListe });
+  function lagreUtkast() {
+    const svar = settSammenVare(utkast.tittel, utkast.lenke);
+    if ("feil" in svar) return setUtkastFeil(svar.feil);
+    onLagre({ tekst: svar.tekst, butikkId: utkastButikk, listeId: utkastListe });
+  }
   const velg = "min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2 py-1.5 text-base sm:text-sm text-[var(--foreground)]";
 
   if (redigerer) {
     return (
       <li ref={radRef} className="px-3 py-2 bg-[var(--surface)]">
-        <div className="flex items-center gap-2">
+        <div className="flex items-start gap-2">
           <form
-            className="flex-1 flex items-center gap-2 min-w-0"
+            className="flex-1 flex items-start gap-2 min-w-0"
             onSubmit={(e) => {
               e.preventDefault();
               lagreUtkast();
             }}
           >
             <label htmlFor={`vare-${vare.id}`} className="sr-only">
-              Endre vare
+              Tittel
             </label>
-            <input
-              id={`vare-${vare.id}`}
-              autoFocus
-              value={utkast}
-              onChange={(e) => setUtkast(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") onAvbryt();
-              }}
-              maxLength={2000}
-              className="flex-1 min-w-0 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-base text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-            />
+            <div className="flex-1 min-w-0 flex flex-col gap-2">
+              <input
+                id={`vare-${vare.id}`}
+                autoFocus
+                value={utkast.tittel}
+                onChange={(e) => setUtkast((u) => ({ ...u, tittel: e.target.value }))}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") onAvbryt();
+                }}
+                placeholder="Tittel"
+                maxLength={2000}
+                className="w-full rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-base text-[var(--foreground)] placeholder:text-[var(--muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+              />
+              <label htmlFor={`vare-lenke-${vare.id}`} className="sr-only">
+                Lenke
+              </label>
+              <input
+                id={`vare-lenke-${vare.id}`}
+                inputMode="url"
+                value={utkast.lenke}
+                onChange={(e) => {
+                  setUtkast((u) => ({ ...u, lenke: e.target.value }));
+                  setUtkastFeil("");
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") onAvbryt();
+                }}
+                placeholder="Lenke (valgfri)"
+                maxLength={2000}
+                className="w-full rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-base sm:text-sm text-[var(--foreground)] placeholder:text-[var(--muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+              />
+              {utkastFeil && <p className="text-sm text-red-600 dark:text-red-400">{utkastFeil}</p>}
+            </div>
             <button type="submit" aria-label="Lagre" className="shrink-0 p-2 rounded-lg bg-[var(--primary)] text-white hover:bg-[var(--primary-light)]">
               <Check size={18} />
             </button>
