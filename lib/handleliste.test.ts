@@ -14,6 +14,10 @@ import {
   sorterVarer,
   tolkVare,
   validerVaretekst,
+  rensLenke,
+  settSammenVare,
+  delVare,
+  UGYLDIG_LENKE,
   nyListe,
   endreListe,
   slettListe,
@@ -47,6 +51,41 @@ async function oppsett() {
 }
 
 const tekster = (liste: { tekst: string }[]) => liste.map((v) => v.tekst);
+
+describe("tittel og lenke", () => {
+  it("setter https:// foran og godtar adresser uten sti", () => {
+    expect(rensLenke("")).toBeNull();
+    expect(rensLenke("  byggmakker.no/p/1 ")).toBe("https://byggmakker.no/p/1");
+    expect(rensLenke("www.obsbygg.no")).toBe("https://www.obsbygg.no");
+    expect(rensLenke("http://vg.no/a")).toBe("http://vg.no/a");
+  });
+
+  it("avviser det som ikke er nettadresser", () => {
+    expect(rensLenke("gipsplate")).toBe(UGYLDIG_LENKE);
+    expect(rensLenke("javascript:alert(1)")).toBe(UGYLDIG_LENKE);
+    expect(rensLenke("https://a.no/x y")).toBe(UGYLDIG_LENKE);
+  });
+
+  it("blir en tekst som leses tilbake som samme tittel og lenke", () => {
+    const svar = settSammenVare(" Gipsplate  12,5 mm ", "byggmakker.no/p/1");
+    expect(svar).toEqual({ tekst: "Gipsplate 12,5 mm https://byggmakker.no/p/1" });
+    if (!("tekst" in svar)) throw new Error();
+    expect(tolkVare(svar.tekst)).toMatchObject({ etikett: "Gipsplate 12,5 mm", url: "https://byggmakker.no/p/1" });
+    expect(delVare(svar.tekst)).toEqual({ tittel: "Gipsplate 12,5 mm", lenke: "https://byggmakker.no/p/1" });
+  });
+
+  it("klarer seg uten tittel eller uten lenke", () => {
+    expect(settSammenVare("Skruer", "")).toEqual({ tekst: "Skruer" });
+    expect(settSammenVare("", "https://vg.no/a")).toEqual({ tekst: "https://vg.no/a" });
+    expect(delVare("https://vg.no/a")).toEqual({ tittel: "", lenke: "https://vg.no/a" });
+    expect(delVare("Skruer 4x40")).toEqual({ tittel: "Skruer 4x40", lenke: "" });
+  });
+
+  it("gir feil for ugyldig lenke eller to lenker", () => {
+    expect(settSammenVare("Skruer", "skruer")).toEqual({ feil: UGYLDIG_LENKE });
+    expect(settSammenVare("Se https://a.no/1", "https://b.no/2")).toHaveProperty("feil");
+  });
+});
 
 describe("tolkVare", () => {
   it("lar fritekst være fritekst", () => {
